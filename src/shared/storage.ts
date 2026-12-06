@@ -1,7 +1,7 @@
 import type { PlayerNote, PlayerStats, Settings } from './types';
 import {
-  DEFAULT_MODEL, MANUAL_LOG_PULL_HANDS, RETIRED_MODELS, SEEN_HAND_IDS_LIMIT,
-  STORAGE_KEYS, isKnownModel,
+  DEFAULT_MODEL, HAND_CURSOR_GAMES_LIMIT, MANUAL_LOG_PULL_HANDS, RETIRED_MODELS,
+  SEEN_HAND_IDS_LIMIT, STORAGE_KEYS, isKnownModel,
 } from './constants';
 
 const DEFAULT_SETTINGS: Settings = {
@@ -97,6 +97,32 @@ export async function saveSeenHandIds(ids: string[]): Promise<void> {
   await chrome.storage.local.set({
     [STORAGE_KEYS.SEEN_HAND_IDS]: ids.slice(-SEEN_HAND_IDS_LIMIT),
   });
+}
+
+/**
+ * Last hand number pulled from each game's log.
+ *
+ * The log endpoint cannot say which hand is in play (see logApi), so the pull
+ * walks forward from here instead: one request per new hand, none for hands
+ * that were already counted. Survives a page reload, which would otherwise
+ * mean searching for the newest hand again and re-reading the recent past.
+ */
+export async function getHandCursor(gameId: string): Promise<number> {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.HAND_CURSORS);
+  const map = result[STORAGE_KEYS.HAND_CURSORS] as Record<string, unknown> | undefined;
+  const n = map?.[gameId];
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0;
+}
+export async function setHandCursor(gameId: string, handNumber: number): Promise<void> {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.HAND_CURSORS);
+  const map: Record<string, number> = { ...(result[STORAGE_KEYS.HAND_CURSORS] ?? {}) };
+  // Never move backwards: a backfill of old hands must not undo newer progress.
+  const next = Math.max(handNumber, map[gameId] ?? 0);
+  delete map[gameId];          // re-insert last, so insertion order is recency
+  map[gameId] = next;
+  const ids = Object.keys(map);
+  for (const stale of ids.slice(0, Math.max(0, ids.length - HAND_CURSOR_GAMES_LIMIT))) delete map[stale];
+  await chrome.storage.local.set({ [STORAGE_KEYS.HAND_CURSORS]: map });
 }
 
 // Session name map (displayName → playerId) — content-script accessible via local

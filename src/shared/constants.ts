@@ -133,6 +133,9 @@ export const MANUAL_LOG_PULL_HANDS = 10;
 // twice if it is pulled again much later.
 export const SEEN_HAND_IDS_LIMIT = 5000;
 
+// Games whose log cursor (last hand pulled) is remembered; least recent drop first.
+export const HAND_CURSOR_GAMES_LIMIT = 50;
+
 // Storage keys
 export const STORAGE_KEYS = {
   SETTINGS: 'copilot_settings',
@@ -140,6 +143,7 @@ export const STORAGE_KEYS = {
   HERO_STATS: 'copilot_hero_stats',
   SESSION_NAME_MAP: 'copilot_name_map',
   SEEN_HAND_IDS: 'copilot_seen_hand_ids',
+  HAND_CURSORS: 'copilot_hand_cursors',
   AGENT_ENGINE_SESSION: 'copilot_agent_session',
   PLAYER_NOTE_PREFIX: 'player_note_',
 } as const;

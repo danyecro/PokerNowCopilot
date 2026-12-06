@@ -22,8 +22,12 @@
     ALL_PLAYERS: ".table-player",
     HERO: ".table-player.you-player",
     // ── Per-seat elements ────────────────────────────────────
-    // href="/players/{stableId}" — use as cross-session key
+    // href="/players/{stableId}" — use as cross-session key. PokerNow dropped this
+    // link from the seats (checked on a live table, Dec 2026); the id now only
+    // appears in the log and on chat authors. Older tables may still have it.
     PLAYER_NAME_LINK: ".table-player-name a",
+    // The visible name, present with or without the link.
+    PLAYER_NAME_TEXT: ".table-player-name .table-player-name-text",
     PLAYER_STACK: ".table-player-stack .normal-value",
     // only in DOM when player has active bet > 0
     PLAYER_BET: ".table-player-bet-value .normal-value",
@@ -61,19 +65,19 @@
       console.warn("[PokerNow Copilot] GAME_ROOT not found — not on a live game page");
       return false;
     }
+    return true;
+  }
+  function reportMissingSelectors() {
     const checks = [
       ["SEATS", SEL.SEATS],
       ["POT_VALUE", SEL.POT_VALUE],
-      ["LOG_OPEN_BUTTON", SEL.LOG_OPEN_BUTTON]
+      ["PLAYER_NAME_TEXT", SEL.PLAYER_NAME_TEXT]
     ];
-    let ok = true;
-    for (const [name, selector] of checks) {
-      if (!document.querySelector(selector)) {
-        console.warn(`[PokerNow Copilot] Selector missing: ${name} (${selector})`);
-        ok = false;
-      }
+    const missing = checks.filter(([, selector]) => !document.querySelector(selector)).map(([name]) => name);
+    if (missing.length > 0) {
+      console.warn(`[PokerNow Copilot] Not on the page (yet): ${missing.join(", ")}`);
     }
-    return ok;
+    return missing;
   }
   const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
   const AVAILABLE_MODELS = [
@@ -145,11 +149,14 @@
   const HAND_END_DEBOUNCE_MS = 600;
   const LOG_MODAL_TIMEOUT_MS = 3e3;
   const MANUAL_LOG_PULL_HANDS = 10;
+  const HAND_CURSOR_GAMES_LIMIT = 50;
   const STORAGE_KEYS = {
     SETTINGS: "copilot_settings",
     ALL_PLAYER_STATS: "copilot_player_stats",
     HERO_STATS: "copilot_hero_stats",
-    SEEN_HAND_IDS: "copilot_seen_hand_ids"
+    SESSION_NAME_MAP: "copilot_name_map",
+    SEEN_HAND_IDS: "copilot_seen_hand_ids",
+    HAND_CURSORS: "copilot_hand_cursors"
   };
   const SUIT_SYMBOL_MAP = {
     "♥": "h",
@@ -198,6 +205,816 @@
     if (!rank || !suit) return null;
     return { rank, suit };
   }
+  function ringSize(playersDealt) {
+    if (playersDealt <= 2) return "hu";
+    return playersDealt <= 6 ? "short" : "full";
+  }
+  function middleLabels(count) {
+    switch (count) {
+      case 0:
+        return [];
+      case 1:
+        return ["CO"];
+      case 2:
+        return ["UTG", "CO"];
+      case 3:
+        return ["UTG", "HJ", "CO"];
+      case 4:
+        return ["UTG", "UTG+1", "HJ", "CO"];
+      case 5:
+        return ["UTG", "UTG+1", "MP", "HJ", "CO"];
+      default: {
+        const mid = Array.from({ length: Math.max(0, count - 4) }, (_, i) => i === 0 ? "MP" : `MP+${i}`);
+        return ["UTG", "UTG+1", ...mid, "HJ", "CO"];
+      }
+    }
+  }
+  function positionLabels(n2) {
+    if (n2 <= 1) return ["BTN"];
+    if (n2 === 2) return ["BTN/SB", "BB"];
+    return ["BTN", "SB", "BB", ...middleLabels(n2 - 3)];
+  }
+  function positionBucket(label) {
+    switch (label) {
+      case "BTN":
+      case "BTN/SB":
+        return "BTN";
+      case "SB":
+        return "SB";
+      case "BB":
+        return "BB";
+      case "CO":
+        return "CO";
+      case "UTG":
+      case "UTG+1":
+        return "EP";
+      default:
+        return "MP";
+    }
+  }
+  function postflopRank(label) {
+    switch (label) {
+      case "SB":
+        return 0;
+      case "BB":
+        return 1;
+      case "UTG":
+        return 2;
+      case "UTG+1":
+        return 3;
+      case "MP":
+        return 4;
+      case "HJ":
+        return 50;
+      case "CO":
+        return 51;
+      case "BTN":
+      case "BTN/SB":
+        return 52;
+      default: {
+        const plus = label.match(/^MP\+(\d+)$/);
+        return plus ? 4 + Number(plus[1]) : 4;
+      }
+    }
+  }
+  function assignHandPositions(input) {
+    const players = Object.keys(input.seats).sort((a, b) => input.seats[a] - input.seats[b]);
+    const n2 = players.length;
+    if (n2 < 2) return {};
+    const out = {};
+    const dealer = input.dealer && input.seats[input.dealer] !== void 0 ? input.dealer : void 0;
+    if (n2 === 2) {
+      const [a, b] = players;
+      const btn = dealer ?? input.smallBlindPoster ?? (input.bigBlindPoster === a ? b : a);
+      out[btn] = "BTN";
+      out[btn === a ? b : a] = "BB";
+      return out;
+    }
+    let bb = input.bigBlindPoster && input.seats[input.bigBlindPoster] !== void 0 ? input.bigBlindPoster : void 0;
+    let inferredSb;
+    if (!bb && dealer) {
+      const d = players.indexOf(dealer);
+      inferredSb = players[(d + 1) % n2];
+      bb = players[(d + 2) % n2];
+    }
+    if (!bb) return {};
+    const bbIdx = players.indexOf(bb);
+    const clockwise = [];
+    for (let i = 1; i < n2; i++) clockwise.push(players[(bbIdx + i) % n2]);
+    const sbCandidate = input.smallBlindPoster ?? inferredSb;
+    const sbPoster = sbCandidate && clockwise.includes(sbCandidate) ? sbCandidate : void 0;
+    out[bb] = "BB";
+    if (sbPoster) out[sbPoster] = "SB";
+    const middle = clockwise.filter((p) => p !== sbPoster && p !== dealer);
+    if (dealer && dealer !== bb && dealer !== sbPoster) {
+      out[dealer] = "BTN";
+    } else if (!dealer && middle.length > 0) {
+      out[middle.pop()] = "BTN";
+    }
+    const labels = middleLabels(middle.length);
+    middle.forEach((p, i) => {
+      out[p] = labels[i];
+    });
+    return out;
+  }
+  const emptyTally = () => ({
+    bets: 0,
+    raises: 0,
+    calls: 0,
+    checks: 0,
+    folds: 0,
+    facingBet: 0,
+    foldToBet: 0,
+    cbetOpp: false,
+    cbet: false,
+    foldToCbetOpp: false,
+    foldToCbet: false
+  });
+  function newPlayer(ref, hand, ring) {
+    const label = hand.positions[ref] ?? "";
+    return {
+      ref,
+      label,
+      bucket: label ? positionBucket(label) : void 0,
+      ring,
+      vpip: false,
+      pfr: false,
+      limp: false,
+      rfiOpp: false,
+      rfi: false,
+      raiseLevel: 0,
+      entry: "check",
+      sawFlop: false,
+      showdown: false,
+      wonPot: false,
+      postflop: {}
+    };
+  }
+  function moveOf(type) {
+    switch (type) {
+      case "fold":
+        return "fold";
+      case "check":
+        return "check";
+      case "call":
+        return "call";
+      case "raise":
+      case "bet":
+      case "allin":
+        return "raise";
+      default:
+        return null;
+    }
+  }
+  function analyzeHand(hand) {
+    const playersDealt = hand.players.length;
+    const ring = ringSize(playersDealt);
+    const out = {};
+    for (const ref of hand.players) out[ref] = newPlayer(ref, hand, ring);
+    const bucketOfRef = (ref) => {
+      const label = ref ? hand.positions[ref] : void 0;
+      return label ? positionBucket(label) : void 0;
+    };
+    let raises = 0;
+    let limpers = 0;
+    let opener;
+    let lastRaiser;
+    const folded = /* @__PURE__ */ new Set();
+    const calledARaise = /* @__PURE__ */ new Set();
+    for (const a of hand.actions) {
+      if (a.street !== "preflop" || a.type === "post") continue;
+      const move = moveOf(a.type);
+      const p = out[a.player];
+      if (!move || !p) continue;
+      const facing = raises === 0 ? limpers === 0 ? "unopened" : "limped" : raises === 1 ? "open" : raises === 2 ? "3bet" : "4bet+";
+      if (facing === "unopened" && p.label !== "BB" && !p.rfiOpp) {
+        p.rfiOpp = true;
+        if (move === "raise") p.rfi = true;
+      }
+      if (facing === "open" && !p.vsOpen) {
+        p.vsOpen = { opener: bucketOfRef(opener), move };
+      }
+      if (facing === "3bet" && !p.vs3bet) {
+        p.vs3bet = { move, asOpener: a.player === opener };
+      }
+      if (move === "call") {
+        p.vpip = true;
+        if (raises === 0) {
+          p.limp = true;
+          limpers++;
+        } else calledARaise.add(a.player);
+      } else if (move === "raise") {
+        p.vpip = true;
+        p.pfr = true;
+        raises++;
+        p.raiseLevel = Math.max(p.raiseLevel, raises);
+        if (raises === 1) opener = a.player;
+        lastRaiser = a.player;
+      } else if (move === "fold") {
+        folded.add(a.player);
+      }
+    }
+    for (const p of Object.values(out)) {
+      p.entry = p.raiseLevel >= 3 ? "4bet" : p.raiseLevel === 2 ? "3bet" : p.raiseLevel === 1 ? "open" : calledARaise.has(p.ref) ? "call" : p.limp ? "limp" : folded.has(p.ref) ? "fold" : "check";
+    }
+    const streets = ["flop", "turn", "river"];
+    const flopSeen = hand.board.length >= 3;
+    const stillIn = new Set(hand.players.filter((r) => !folded.has(r)));
+    if (flopSeen) for (const ref of stillIn) out[ref].sawFlop = true;
+    for (const street of streets) {
+      const acts = hand.actions.filter((a) => a.street === street);
+      if (acts.length === 0) continue;
+      const ranked = [...stillIn].map((ref) => ({ ref, rank: hand.positions[ref] ? postflopRank(hand.positions[ref]) : -1 })).sort((x, y) => y.rank - x.rank);
+      const lastToAct = ranked[0]?.rank >= 0 ? ranked[0].ref : void 0;
+      let betsOnStreet = 0;
+      let firstBettor;
+      const cbetResponders = /* @__PURE__ */ new Set();
+      const isFlop = street === "flop";
+      const aggressor = lastRaiser;
+      let cbetOppDecided = false;
+      for (const a of acts) {
+        const move = moveOf(a.type);
+        const p = out[a.player];
+        if (!move || !p) continue;
+        const role = lastToAct !== void 0 && a.player === lastToAct ? "ip" : "oop";
+        const t = p.postflop[role] ??= emptyTally();
+        const facingBet = betsOnStreet > 0 && move !== "check";
+        if (facingBet) {
+          t.facingBet++;
+          if (move === "fold") t.foldToBet++;
+        }
+        if (isFlop && a.player === aggressor && !cbetOppDecided && betsOnStreet === 0) {
+          t.cbetOpp = true;
+          if (move === "raise") t.cbet = true;
+          cbetOppDecided = true;
+        }
+        if (isFlop && betsOnStreet === 1 && firstBettor === aggressor && a.player !== aggressor && !cbetResponders.has(a.player)) {
+          cbetResponders.add(a.player);
+          t.foldToCbetOpp = true;
+          if (move === "fold") t.foldToCbet = true;
+        }
+        switch (move) {
+          case "fold":
+            t.folds++;
+            folded.add(a.player);
+            stillIn.delete(a.player);
+            break;
+          case "check":
+            t.checks++;
+            break;
+          case "call":
+            t.calls++;
+            break;
+          case "raise":
+            if (betsOnStreet === 0) t.bets++;
+            else t.raises++;
+            p.lastAggressionStreet = street;
+            if (betsOnStreet === 0) firstBettor = a.player;
+            betsOnStreet++;
+            break;
+        }
+      }
+    }
+    const survivors = [...stillIn];
+    const wentToShowdown = survivors.length >= 2;
+    for (const ref of hand.players) {
+      const p = out[ref];
+      if (hand.winner.includes(ref)) p.wonPot = true;
+      if (wentToShowdown && stillIn.has(ref)) p.showdown = true;
+    }
+    return { ring, playersDealt, players: out };
+  }
+  function showdownRecord(hand, facts) {
+    const cards = hand.showdownCards[facts.ref];
+    if (!cards || cards.length !== 2 || !facts.bucket || !facts.showdown) return null;
+    return {
+      handNum: hand.handNum,
+      cards,
+      pos: facts.bucket,
+      ring: facts.ring,
+      entry: facts.entry === "fold" ? "check" : facts.entry,
+      aggressionStreet: facts.lastAggressionStreet,
+      won: facts.wonPot,
+      potBB: hand.bigBlind > 0 ? Math.round(hand.pot / hand.bigBlind * 10) / 10 : 0
+    };
+  }
+  function ratio(numerator, denominator) {
+    if (denominator === 0) return 0;
+    return Math.round(numerator / denominator * 1e3) / 1e3;
+  }
+  const n = (v) => v ?? 0;
+  function createEmptyStats(playerId, displayName) {
+    return {
+      playerId,
+      displayName,
+      handsSeen: 0,
+      vpip: 0,
+      pfr: 0,
+      threeBet: 0,
+      foldToCbet: 0,
+      af: 0,
+      counters: {
+        vpipOpp: 0,
+        vpipAct: 0,
+        pfrOpp: 0,
+        pfrAct: 0,
+        threeBetOpp: 0,
+        threeBetAct: 0,
+        cbetOpp: 0,
+        cbetFold: 0,
+        bets: 0,
+        raises: 0,
+        calls: 0,
+        rfiOpp: 0,
+        rfiAct: 0,
+        limp: 0,
+        fourBetOpp: 0,
+        fourBetAct: 0,
+        foldTo3betOpp: 0,
+        foldTo3betAct: 0,
+        cbetMadeOpp: 0,
+        cbetMade: 0,
+        sawFlop: 0,
+        showdowns: 0,
+        showdownWins: 0
+      },
+      positional: {},
+      postflop: {},
+      showdowns: [],
+      showdownRanges: [],
+      tags: [],
+      lastUpdated: Date.now()
+    };
+  }
+  function emptyPositionCounters() {
+    return {
+      hands: 0,
+      vpip: 0,
+      pfr: 0,
+      limp: 0,
+      rfiOpp: 0,
+      rfi: 0,
+      vsOpen: {},
+      vs3betOpp: 0,
+      vs3betFold: 0,
+      vs3betCall: 0,
+      vs3bet4bet: 0
+    };
+  }
+  function emptyPostflopCounters() {
+    return {
+      bets: 0,
+      raises: 0,
+      calls: 0,
+      checks: 0,
+      folds: 0,
+      facingBet: 0,
+      foldToBet: 0,
+      cbetOpp: 0,
+      cbet: 0,
+      foldToCbetOpp: 0,
+      foldToCbet: 0
+    };
+  }
+  function normalizeStats(stats) {
+    const fresh = createEmptyStats(stats.playerId, stats.displayName);
+    const legacy = stats.positional === void 0;
+    const counters = { ...fresh.counters, ...stats.counters };
+    if (legacy) {
+      counters.threeBetOpp = 0;
+      counters.threeBetAct = 0;
+      counters.cbetOpp = 0;
+      counters.cbetFold = 0;
+      counters.bets = 0;
+      counters.raises = 0;
+      counters.calls = 0;
+    }
+    return recomputeRatios({
+      ...fresh,
+      ...stats,
+      counters,
+      positional: stats.positional ?? {},
+      postflop: stats.postflop ?? {},
+      showdowns: stats.showdowns ?? [],
+      showdownRanges: stats.showdownRanges ?? []
+    });
+  }
+  function recomputeRatios(stats) {
+    const c = stats.counters;
+    return {
+      ...stats,
+      vpip: ratio(c.vpipAct, c.vpipOpp),
+      pfr: ratio(c.pfrAct, c.pfrOpp),
+      threeBet: ratio(c.threeBetAct, c.threeBetOpp),
+      foldToCbet: ratio(c.cbetFold, c.cbetOpp),
+      // Postflop only: bets and raises per call.
+      af: c.calls === 0 ? c.bets + c.raises : ratio(c.bets + c.raises, c.calls),
+      lastUpdated: Date.now()
+    };
+  }
+  function addCounters(a, b) {
+    const out = { ...a };
+    for (const [k, v] of Object.entries(b)) {
+      if (typeof v === "number") out[k] = n(out[k]) + v;
+    }
+    return out;
+  }
+  function addPosition(a, b) {
+    const vsOpen = { ...a.vsOpen };
+    for (const [opener, cell] of Object.entries(b.vsOpen)) {
+      vsOpen[opener] = addCounters(vsOpen[opener] ?? { opp: 0, fold: 0, call: 0, threeBet: 0 }, cell);
+    }
+    const { vsOpen: _a, ...restA } = a;
+    const { vsOpen: _b, ...restB } = b;
+    return { ...addCounters(restA, restB), vsOpen };
+  }
+  function mergeStats(into, from) {
+    const a = normalizeStats(into);
+    const b = normalizeStats(from);
+    const positional = { ...a.positional };
+    for (const [key, cell] of Object.entries(b.positional ?? {})) {
+      positional[key] = addPosition(positional[key] ?? emptyPositionCounters(), cell);
+    }
+    const postflop = { ...a.postflop };
+    for (const [key, cell] of Object.entries(b.postflop ?? {})) {
+      postflop[key] = addCounters(postflop[key] ?? emptyPostflopCounters(), cell);
+    }
+    return recomputeRatios({
+      ...a,
+      handsSeen: a.handsSeen + b.handsSeen,
+      counters: addCounters(a.counters, b.counters),
+      positional,
+      postflop,
+      showdowns: [...b.showdowns ?? [], ...a.showdowns ?? []].slice(-60),
+      showdownRanges: [...b.showdownRanges, ...a.showdownRanges].slice(-20)
+    });
+  }
+  function ingestHandForPlayer(player, hand, current, facts = analyzeHand(hand)) {
+    const f = facts.players[player];
+    if (!f) return current;
+    const base = normalizeStats(current);
+    const stats = {
+      ...base,
+      counters: { ...base.counters },
+      positional: { ...base.positional },
+      postflop: { ...base.postflop }
+    };
+    const c = stats.counters;
+    stats.handsSeen++;
+    c.vpipOpp++;
+    if (f.vpip) c.vpipAct++;
+    c.pfrOpp++;
+    if (f.pfr) c.pfrAct++;
+    if (f.limp) c.limp = n(c.limp) + 1;
+    if (f.rfiOpp) {
+      c.rfiOpp = n(c.rfiOpp) + 1;
+      if (f.rfi) c.rfiAct = n(c.rfiAct) + 1;
+    }
+    if (f.vsOpen) {
+      c.threeBetOpp++;
+      if (f.vsOpen.move === "raise") c.threeBetAct++;
+    }
+    if (f.vs3bet) {
+      c.fourBetOpp = n(c.fourBetOpp) + 1;
+      if (f.vs3bet.move === "raise") c.fourBetAct = n(c.fourBetAct) + 1;
+      if (f.vs3bet.asOpener) {
+        c.foldTo3betOpp = n(c.foldTo3betOpp) + 1;
+        if (f.vs3bet.move === "fold") c.foldTo3betAct = n(c.foldTo3betAct) + 1;
+      }
+    }
+    if (f.sawFlop) c.sawFlop = n(c.sawFlop) + 1;
+    for (const [role, t] of Object.entries(f.postflop)) {
+      c.bets += t.bets;
+      c.raises += t.raises;
+      c.calls += t.calls;
+      if (t.cbetOpp) {
+        c.cbetMadeOpp = n(c.cbetMadeOpp) + 1;
+        if (t.cbet) c.cbetMade = n(c.cbetMade) + 1;
+      }
+      if (t.foldToCbetOpp) {
+        c.cbetOpp++;
+        if (t.foldToCbet) c.cbetFold++;
+      }
+      const key = `${f.ring}:${role}`;
+      const cell = { ...stats.postflop?.[key] ?? emptyPostflopCounters() };
+      cell.bets += t.bets;
+      cell.raises += t.raises;
+      cell.calls += t.calls;
+      cell.checks += t.checks;
+      cell.folds += t.folds;
+      cell.facingBet += t.facingBet;
+      cell.foldToBet += t.foldToBet;
+      if (t.cbetOpp) {
+        cell.cbetOpp++;
+        if (t.cbet) cell.cbet++;
+      }
+      if (t.foldToCbetOpp) {
+        cell.foldToCbetOpp++;
+        if (t.foldToCbet) cell.foldToCbet++;
+      }
+      stats.postflop[key] = cell;
+    }
+    if (f.showdown) {
+      c.showdowns = n(c.showdowns) + 1;
+      if (f.wonPot) c.showdownWins = n(c.showdownWins) + 1;
+    }
+    if (f.bucket) {
+      const key = `${f.ring}:${f.bucket}`;
+      const cell = {
+        ...stats.positional?.[key] ?? emptyPositionCounters()
+      };
+      cell.vsOpen = { ...cell.vsOpen };
+      cell.hands++;
+      if (f.vpip) cell.vpip++;
+      if (f.pfr) cell.pfr++;
+      if (f.limp) cell.limp++;
+      if (f.rfiOpp) {
+        cell.rfiOpp++;
+        if (f.rfi) cell.rfi++;
+      }
+      if (f.vsOpen?.opener) {
+        const opener = f.vsOpen.opener;
+        const v = { ...cell.vsOpen[opener] ?? { opp: 0, fold: 0, call: 0, threeBet: 0 } };
+        v.opp++;
+        if (f.vsOpen.move === "fold") v.fold++;
+        else if (f.vsOpen.move === "call") v.call++;
+        else if (f.vsOpen.move === "raise") v.threeBet++;
+        cell.vsOpen[opener] = v;
+      }
+      if (f.vs3bet?.asOpener) {
+        cell.vs3betOpp++;
+        if (f.vs3bet.move === "fold") cell.vs3betFold++;
+        else if (f.vs3bet.move === "call") cell.vs3betCall++;
+        else if (f.vs3bet.move === "raise") cell.vs3bet4bet++;
+      }
+      stats.positional[key] = cell;
+    }
+    const shown = hand.showdownCards[player];
+    if (shown) {
+      stats.showdownRanges = [...stats.showdownRanges, shown].slice(-20);
+    }
+    const record = showdownRecord(hand, f);
+    if (record) {
+      stats.showdowns = [...stats.showdowns ?? [], record].slice(-60);
+    }
+    return recomputeRatios(stats);
+  }
+  function computeTags(stats) {
+    if (stats.handsSeen < MIN_HANDS_FOR_TAGS) return [];
+    const tags = [];
+    if (stats.vpip > 0.4 && stats.pfr < 0.12 && stats.af < 1.5) {
+      tags.push("Calling station");
+    }
+    if (stats.foldToCbet > 0.65 && stats.counters.cbetOpp >= 5) {
+      tags.push("Folds to turn pressure");
+    }
+    if (stats.af > 4 && stats.counters.bets + stats.counters.raises >= 8) {
+      tags.push("Bombs river");
+    }
+    if (stats.af > 3 && stats.pfr > 0.25 && stats.vpip > 0.35) {
+      tags.push("Bluffs draws");
+    }
+    if (stats.vpip > 0.3 && stats.pfr < 0.15 && stats.af > 2.5) {
+      tags.push("Slowplays monsters");
+    }
+    return tags;
+  }
+  const DEFAULT_SETTINGS = {
+    apiKey: "",
+    model: DEFAULT_MODEL,
+    autoAnalyze: false,
+    showOverlays: true,
+    showSidePanel: true,
+    // Never auto-acts unless you switch it on in the side panel, and it resets
+    // to 'off' the moment you touch the table again.
+    afkMode: "off",
+    logPullHands: MANUAL_LOG_PULL_HANDS,
+    agentEngineResource: "",
+    agentEngineMode: "exploit"
+  };
+  function migrateModel(model) {
+    if (!model) return DEFAULT_MODEL;
+    if (isKnownModel(model)) return model;
+    const retired = RETIRED_MODELS[model];
+    if (retired) return retired;
+    return model.includes("/") ? model : DEFAULT_MODEL;
+  }
+  async function getSettings() {
+    const stored = ((result) => result[STORAGE_KEYS.SETTINGS] ?? {})(
+      await chrome.storage.local.get(STORAGE_KEYS.SETTINGS)
+    );
+    const settings = { ...DEFAULT_SETTINGS, ...stored };
+    return {
+      ...settings,
+      // The key field used to be named after the only provider there was.
+      apiKey: settings.apiKey || stored.openRouterApiKey || "",
+      model: migrateModel(settings.model)
+    };
+  }
+  async function setSettings(settings) {
+    await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: settings });
+  }
+  async function getAllPlayerStats() {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.ALL_PLAYER_STATS);
+    return result[STORAGE_KEYS.ALL_PLAYER_STATS] ?? {};
+  }
+  async function saveAllPlayerStats(stats) {
+    await chrome.storage.local.set({ [STORAGE_KEYS.ALL_PLAYER_STATS]: stats });
+  }
+  async function getHeroStats() {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.HERO_STATS);
+    return result[STORAGE_KEYS.HERO_STATS] ?? null;
+  }
+  async function saveHeroStats(stats) {
+    await chrome.storage.local.set({ [STORAGE_KEYS.HERO_STATS]: stats });
+  }
+  async function getSeenHandIds() {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.SEEN_HAND_IDS);
+    const ids = result[STORAGE_KEYS.SEEN_HAND_IDS];
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  }
+  async function saveSeenHandIds(ids) {
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.SEEN_HAND_IDS]: ids.slice(-5e3)
+    });
+  }
+  async function getHandCursor(gameId) {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.HAND_CURSORS);
+    const map = result[STORAGE_KEYS.HAND_CURSORS];
+    const n2 = map?.[gameId];
+    return typeof n2 === "number" && Number.isFinite(n2) && n2 > 0 ? n2 : 0;
+  }
+  async function setHandCursor(gameId, handNumber) {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.HAND_CURSORS);
+    const map = { ...result[STORAGE_KEYS.HAND_CURSORS] ?? {} };
+    const next = Math.max(handNumber, map[gameId] ?? 0);
+    delete map[gameId];
+    map[gameId] = next;
+    const ids = Object.keys(map);
+    for (const stale of ids.slice(0, Math.max(0, ids.length - HAND_CURSOR_GAMES_LIMIT))) delete map[stale];
+    await chrome.storage.local.set({ [STORAGE_KEYS.HAND_CURSORS]: map });
+  }
+  async function getSessionNameMap() {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.SESSION_NAME_MAP);
+    return result[STORAGE_KEYS.SESSION_NAME_MAP] ?? {};
+  }
+  async function setSessionNameMap(map) {
+    await chrome.storage.local.set({ [STORAGE_KEYS.SESSION_NAME_MAP]: map });
+  }
+  const seenHandIds = /* @__PURE__ */ new Set();
+  let statsCache = {};
+  let heroStats = null;
+  let heroPlayerId = null;
+  let heroName = null;
+  let nameToIdMap = {};
+  let nameMapSaveTimer = null;
+  function updateNameMap(map) {
+    nameToIdMap = { ...nameToIdMap, ...map };
+    sweepLegacyKeys();
+  }
+  function lookupPlayerId(displayName) {
+    const exact = nameToIdMap[displayName];
+    if (exact && exact !== displayName) return exact;
+    if (displayName.length < 6) return void 0;
+    const hits = Object.keys(nameToIdMap).filter(
+      (known) => known !== displayName && nameToIdMap[known] !== known && (known.startsWith(displayName) || displayName.startsWith(known)) && Math.min(known.length, displayName.length) >= 6
+    );
+    return hits.length === 1 ? nameToIdMap[hits[0]] : void 0;
+  }
+  function learnIdentities(hand) {
+    let changed = false;
+    for (const ref of hand.players) {
+      const identity = hand.identities[ref];
+      if (!identity || identity.playerId === identity.displayName) continue;
+      if (nameToIdMap[identity.displayName] !== identity.playerId) changed = true;
+      delete nameToIdMap[identity.displayName];
+      nameToIdMap[identity.displayName] = identity.playerId;
+    }
+    if (changed) scheduleNameMapSave();
+  }
+  function scheduleNameMapSave() {
+    if (nameMapSaveTimer) return;
+    nameMapSaveTimer = setTimeout(() => {
+      nameMapSaveTimer = null;
+      const entries = Object.entries(nameToIdMap);
+      setSessionNameMap(Object.fromEntries(entries.slice(-600))).catch(() => {
+      });
+    }, 1500);
+  }
+  function setHeroName(name) {
+    heroName = name.trim() || null;
+  }
+  function isHeroPlayer(playerId, displayName) {
+    if (heroPlayerId !== null && playerId === heroPlayerId) return true;
+    if (heroName !== null && displayName === heroName) {
+      if (playerId !== displayName) setHeroPlayerId(playerId);
+      return true;
+    }
+    return false;
+  }
+  function sweepLegacyKeys() {
+    let changed = false;
+    for (const [name, id] of Object.entries(nameToIdMap)) {
+      if (name === id || !statsCache[name]) continue;
+      if (heroPlayerId !== null && id === heroPlayerId) {
+        const base = heroStats ?? createEmptyStats(id, name);
+        heroStats = { ...absorbLegacy(base, name, id) };
+        heroStats.tags = computeTags(heroStats);
+        saveHeroStats(heroStats).catch(() => {
+        });
+      } else {
+        const base = statsCache[id] ?? createEmptyStats(id, name);
+        statsCache[id] = absorbLegacy(base, name, id);
+      }
+      changed = true;
+    }
+    if (changed) saveAllPlayerStats(statsCache).catch(() => {
+    });
+  }
+  function setHeroPlayerId(id) {
+    if (!id) return;
+    heroPlayerId = id;
+    const stray = statsCache[id];
+    if (stray) {
+      heroStats = heroStats ? mergeStats(heroStats, stray) : stray;
+      delete statsCache[id];
+      saveHeroStats(heroStats).catch(() => {
+      });
+      saveAllPlayerStats(statsCache).catch(() => {
+      });
+    }
+  }
+  async function loadFromStorage() {
+    try {
+      const stored = await getAllPlayerStats();
+      statsCache = Object.fromEntries(
+        Object.entries(stored).map(([id, s]) => [id, normalizeStats(s)])
+      );
+      const hero = await getHeroStats();
+      heroStats = hero ? normalizeStats(hero) : null;
+      if (heroStats && heroStats.playerId && heroStats.playerId !== heroStats.displayName) {
+        heroPlayerId = heroStats.playerId;
+      }
+      nameToIdMap = { ...await getSessionNameMap(), ...nameToIdMap };
+      for (const id of await getSeenHandIds()) seenHandIds.add(id);
+    } catch {
+      statsCache = {};
+      heroStats = null;
+    }
+  }
+  function resolveIdentity(logRef, hand) {
+    const fromLog = hand.identities[logRef];
+    const displayName = fromLog?.displayName ?? logRef;
+    if (fromLog && fromLog.playerId !== fromLog.displayName) return fromLog;
+    const domId = nameToIdMap[displayName];
+    return { displayName, playerId: domId ?? displayName };
+  }
+  function absorbLegacy(target, displayName, playerId) {
+    if (displayName === playerId) return target;
+    const legacy = statsCache[displayName];
+    if (!legacy) return target;
+    delete statsCache[displayName];
+    console.info(
+      `[Copilot] Migrated legacy stats "${displayName}" (n=${legacy.handsSeen}) → ${playerId}`
+    );
+    return mergeStats(target, legacy);
+  }
+  function ingestHand(hand) {
+    learnIdentities(hand);
+    if (seenHandIds.has(hand.handId)) {
+      return { opponentStats: { ...statsCache }, heroStats, ingested: false };
+    }
+    seenHandIds.add(hand.handId);
+    saveSeenHandIds([...seenHandIds]).catch(() => {
+    });
+    const facts = analyzeHand(hand);
+    for (const logRef of hand.players) {
+      const { playerId, displayName } = resolveIdentity(logRef, hand);
+      const isHero = isHeroPlayer(playerId, displayName);
+      if (isHero) {
+        let current = heroStats ?? createEmptyStats(playerId, displayName);
+        current = absorbLegacy(current, displayName, playerId);
+        const updated = ingestHandForPlayer(logRef, hand, current, facts);
+        heroStats = { ...updated, playerId, displayName, tags: computeTags(updated) };
+        saveHeroStats(heroStats).catch(() => {
+        });
+      } else {
+        let current = statsCache[playerId] ?? createEmptyStats(playerId, displayName);
+        current = absorbLegacy(current, displayName, playerId);
+        const updated = ingestHandForPlayer(logRef, hand, current, facts);
+        statsCache[playerId] = { ...updated, playerId, displayName, tags: computeTags(updated) };
+      }
+    }
+    saveAllPlayerStats(statsCache).catch(() => {
+    });
+    return { opponentStats: { ...statsCache }, heroStats, ingested: true };
+  }
+  function getAllStats() {
+    return { ...statsCache };
+  }
+  function getHeroStatsSnapshot() {
+    return heroStats;
+  }
   const KIND_CLASSES = ["fold", "check", "call", "raise", "bet", "allin"];
   function isHeroTurn(root = document) {
     return root.querySelector(SEL.HERO_DECISION) !== null;
@@ -213,8 +1030,8 @@
   function parseAmount(label) {
     const match = label.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
     if (!match) return void 0;
-    const n = parseFloat(match[1]);
-    return Number.isFinite(n) ? n : void 0;
+    const n2 = parseFloat(match[1]);
+    return Number.isFinite(n2) ? n2 : void 0;
   }
   function readAvailableActions(root = document) {
     const options = [];
@@ -269,13 +1086,19 @@
     match.classList.add(HIGHLIGHT_CLASS);
     return true;
   }
-  function extractPlayerId(playerEl) {
+  function readSeatIdentity(playerEl) {
     const link = playerEl.querySelector(SEL.PLAYER_NAME_LINK);
-    return link?.getAttribute("href")?.split("/").pop() ?? "";
+    const nameEl = link ?? playerEl.querySelector(SEL.PLAYER_NAME_TEXT);
+    const displayName = nameEl?.textContent?.trim() ?? "";
+    const domId = link?.getAttribute("href")?.split("/").pop() ?? "";
+    return {
+      displayName,
+      playerId: domId || (displayName ? lookupPlayerId(displayName) ?? "" : ""),
+      idFromDom: domId !== ""
+    };
   }
   function extractDisplayName(playerEl) {
-    const link = playerEl.querySelector(SEL.PLAYER_NAME_LINK);
-    return link?.textContent?.trim() ?? "";
+    return readSeatIdentity(playerEl).displayName;
   }
   function extractNumber(el, selector) {
     const valueEl = el ? el.querySelector(selector) : document.querySelector(selector);
@@ -319,10 +1142,11 @@
     const seats = [];
     const nameToIdMap2 = {};
     document.querySelectorAll(SEL.ALL_PLAYERS).forEach((playerEl) => {
-      const playerId = extractPlayerId(playerEl);
-      const displayName = extractDisplayName(playerEl);
-      if (!playerId || !displayName) return;
-      nameToIdMap2[displayName] = playerId;
+      const identity = readSeatIdentity(playerEl);
+      const displayName = identity.displayName;
+      if (!displayName) return;
+      const playerId = identity.playerId || displayName;
+      if (identity.idFromDom) nameToIdMap2[displayName] = playerId;
       const seatMatch = playerEl.className.match(/table-player-(\d+)/);
       const seatIndex = seatMatch ? parseInt(seatMatch[1]) : 0;
       const isHero = playerEl.classList.contains("you-player");
@@ -365,11 +1189,11 @@
   function assignPositions(seats, buttonSeat) {
     if (buttonSeat === void 0 || seats.length < 2) return;
     const occupiedIndices = seats.map((s) => s.seatIndex).sort((a, b) => a - b);
-    const n = occupiedIndices.length;
-    if (n < 2) return;
+    const n2 = occupiedIndices.length;
+    if (n2 < 2) return;
     let btnIdx = occupiedIndices.indexOf(buttonSeat);
     if (btnIdx === -1) {
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n2; i++) {
         if (occupiedIndices[i] > buttonSeat) {
           btnIdx = i;
           break;
@@ -377,33 +1201,11 @@
       }
       if (btnIdx === -1) btnIdx = 0;
     }
-    const labels = positionLabels(n);
-    for (let i = 0; i < n; i++) {
-      const seatIdx = occupiedIndices[(btnIdx + i) % n];
+    const labels = positionLabels(n2);
+    for (let i = 0; i < n2; i++) {
+      const seatIdx = occupiedIndices[(btnIdx + i) % n2];
       const seat = seats.find((s) => s.seatIndex === seatIdx);
       if (seat) seat.position = labels[i];
-    }
-  }
-  function positionLabels(n) {
-    switch (n) {
-      case 2:
-        return ["BTN/SB", "BB"];
-      case 3:
-        return ["BTN", "SB", "BB"];
-      case 4:
-        return ["BTN", "SB", "BB", "UTG"];
-      case 5:
-        return ["BTN", "SB", "BB", "UTG", "CO"];
-      case 6:
-        return ["BTN", "SB", "BB", "UTG", "HJ", "CO"];
-      case 7:
-        return ["BTN", "SB", "BB", "UTG", "UTG+1", "HJ", "CO"];
-      case 8:
-        return ["BTN", "SB", "BB", "UTG", "UTG+1", "MP", "HJ", "CO"];
-      case 9:
-        return ["BTN", "SB", "BB", "UTG", "UTG+1", "MP", "MP+1", "HJ", "CO"];
-      default:
-        return ["BTN", "SB", "BB", ...Array.from({ length: n - 3 }, (_, i) => `P${i + 1}`)];
     }
   }
   let observer$1 = null;
@@ -600,75 +1402,19 @@
     ].join(";");
     document.body.appendChild(badge);
   }
-  const DEFAULT_SETTINGS = {
-    apiKey: "",
-    model: DEFAULT_MODEL,
-    autoAnalyze: false,
-    showOverlays: true,
-    showSidePanel: true,
-    // Never auto-acts unless you switch it on in the side panel, and it resets
-    // to 'off' the moment you touch the table again.
-    afkMode: "off",
-    logPullHands: MANUAL_LOG_PULL_HANDS,
-    agentEngineResource: "",
-    agentEngineMode: "exploit"
-  };
-  function migrateModel(model) {
-    if (!model) return DEFAULT_MODEL;
-    if (isKnownModel(model)) return model;
-    const retired = RETIRED_MODELS[model];
-    if (retired) return retired;
-    return model.includes("/") ? model : DEFAULT_MODEL;
-  }
-  async function getSettings() {
-    const stored = ((result) => result[STORAGE_KEYS.SETTINGS] ?? {})(
-      await chrome.storage.local.get(STORAGE_KEYS.SETTINGS)
-    );
-    const settings = { ...DEFAULT_SETTINGS, ...stored };
-    return {
-      ...settings,
-      // The key field used to be named after the only provider there was.
-      apiKey: settings.apiKey || stored.openRouterApiKey || "",
-      model: migrateModel(settings.model)
-    };
-  }
-  async function setSettings(settings) {
-    await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: settings });
-  }
-  async function getAllPlayerStats() {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.ALL_PLAYER_STATS);
-    return result[STORAGE_KEYS.ALL_PLAYER_STATS] ?? {};
-  }
-  async function saveAllPlayerStats(stats) {
-    await chrome.storage.local.set({ [STORAGE_KEYS.ALL_PLAYER_STATS]: stats });
-  }
-  async function getHeroStats() {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.HERO_STATS);
-    return result[STORAGE_KEYS.HERO_STATS] ?? null;
-  }
-  async function saveHeroStats(stats) {
-    await chrome.storage.local.set({ [STORAGE_KEYS.HERO_STATS]: stats });
-  }
-  async function getSeenHandIds() {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.SEEN_HAND_IDS);
-    const ids = result[STORAGE_KEYS.SEEN_HAND_IDS];
-    return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
-  }
-  async function saveSeenHandIds(ids) {
-    await chrome.storage.local.set({
-      [STORAGE_KEYS.SEEN_HAND_IDS]: ids.slice(-5e3)
-    });
-  }
   const LOG_PATTERNS = {
     HAND_START: /^-- starting hand #(\d+) \(id: ([a-z0-9]+)\)\s+(.+?) \(dealer: (.+?)\) --$/,
     HAND_START_DEAD: /^-- starting hand #(\d+) \(id: ([a-z0-9]+)\)\s+(.+?) \(dead button\) --$/,
     HAND_END: /^-- ending hand #(\d+) --$/,
     STACKS: /^Player stacks: (.+)$/,
     HERO_CARDS: /^Your hand is (.+)$/,
-    POSTS_SB: /^(.+?) posts a small blind of (\d+)$/,
-    POSTS_BB: /^(.+?) posts a big blind of (\d+)$/,
-    POSTS_MISSED_BB: /^(.+?) posts a missed big blind of (\d+)$/,
-    POSTS_MISSED_SB: /^(.+?) posts a missing small blind of (\d+)$/,
+    // A player who cannot cover the blind posts what he has: "… of 11 and go all in".
+    // Missing that suffix dropped the whole post, so the pot came out short and the
+    // big blind could not be told from the other players.
+    POSTS_SB: /^(.+?) posts a small blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
+    POSTS_BB: /^(.+?) posts a big blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
+    POSTS_MISSED_BB: /^(.+?) posts a missed big blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
+    POSTS_MISSED_SB: /^(.+?) posts a missing small blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
     RAISES_TO: /^(.+?) raises to (\d+)$/,
     BETS: /^(.+?) bets (\d+)$/,
     CALLS: /^(.+?) calls (\d+)$/,
@@ -684,9 +1430,16 @@
     SHOWS: /^(.+?) shows a (.+?)\.$/,
     COLLECTED: /^(.+?) collected (\d+) from pot(?: with (.+?))?$/,
     JOINED: /^The player (.+?) joined the game with a stack of (\d+)\.$/,
-    QUITS: /^The player (.+?) quits the game with a stack of (\d+)\.$/
+    QUITS: /^The player (.+?) quits the game with a stack of (\d+)\.$/,
+    // The part of a bet nobody called goes back to the bettor; it was never at risk.
+    UNCALLED: /^Uncalled bet of (\d+) returned to (.+)$/,
+    // Tournament blind levels. Logged between hands, occasionally inside one's page.
+    BLIND_CHANGE: /^The game's (small|big) blind was changed from (\d+) to (\d+)\.$/,
+    // Printed when the seat after the button is empty, so nobody posts the small blind.
+    DEAD_SB: /^Dead Small Blind$/
   };
-  const STACK_ENTRY = /#(\d+) (.+?)\s*\((\d+)\)/g;
+  const STACK_ENTRY = /#(\d+) ("(?:.+?) @ [A-Za-z0-9_-]+")\s*\((\d+)\)/g;
+  const STACK_ENTRY_NO_ID = /#(\d+) (.+?)\s*\((\d+)\)/g;
   function parseLogPlayer(raw) {
     const unquoted = raw.trim().replace(/^"(.*)"$/, "$1");
     const at = unquoted.lastIndexOf(" @ ");
@@ -698,7 +1451,8 @@
       playerId: unquoted.slice(at + 3).trim()
     };
   }
-  function tokenizeLine(line) {
+  function tokenizeLine(rawLine) {
+    const line = rawLine.trim();
     const p = LOG_PATTERNS;
     let m;
     m = line.match(p.HAND_START);
@@ -708,25 +1462,18 @@
     m = line.match(p.HAND_END);
     if (m) return { type: "hand_end", handNum: +m[1] };
     m = line.match(p.STACKS);
-    if (m) {
-      const entries = [];
-      const re = new RegExp(STACK_ENTRY.source, "g");
-      let entry;
-      while ((entry = re.exec(m[1])) !== null) {
-        entries.push({ seat: +entry[1], name: entry[2], stack: +entry[3] });
-      }
-      return { type: "stacks", entries };
-    }
+    if (m) return { type: "stacks", entries: parseStackEntries(m[1]) };
     m = line.match(p.HERO_CARDS);
     if (m) return { type: "hero_cards", raw: m[1] };
+    const postsAllIn = / all in$/.test(line);
     m = line.match(p.POSTS_SB);
-    if (m) return { type: "post", player: m[1], amount: +m[2], blind: "sb" };
+    if (m) return { type: "post", player: m[1], amount: +m[2], blind: "sb", isAllIn: postsAllIn };
     m = line.match(p.POSTS_BB);
-    if (m) return { type: "post", player: m[1], amount: +m[2], blind: "bb" };
+    if (m) return { type: "post", player: m[1], amount: +m[2], blind: "bb", isAllIn: postsAllIn };
     m = line.match(p.POSTS_MISSED_BB);
-    if (m) return { type: "post", player: m[1], amount: +m[2], blind: "missed_bb" };
+    if (m) return { type: "post", player: m[1], amount: +m[2], blind: "missed_bb", isAllIn: postsAllIn };
     m = line.match(p.POSTS_MISSED_SB);
-    if (m) return { type: "post", player: m[1], amount: +m[2], blind: "missed_sb" };
+    if (m) return { type: "post", player: m[1], amount: +m[2], blind: "missed_sb", isAllIn: postsAllIn };
     m = line.match(p.ALL_IN);
     if (m) {
       const actionType = line.includes("calls") ? "call" : line.includes("raises") ? "raise" : "bet";
@@ -756,24 +1503,56 @@
     if (m) return { type: "joined", player: m[1], stack: +m[2] };
     m = line.match(p.QUITS);
     if (m) return { type: "quit", player: m[1], stack: +m[2] };
+    m = line.match(p.UNCALLED);
+    if (m) return { type: "uncalled", player: m[2], amount: +m[1] };
+    m = line.match(p.BLIND_CHANGE);
+    if (m) return { type: "blind_change", blind: m[1] === "small" ? "sb" : "bb", from: +m[2], to: +m[3] };
+    if (p.DEAD_SB.test(line)) return { type: "dead_blind" };
     return { type: "unknown" };
+  }
+  function parseStackEntries(text) {
+    const read = (source) => {
+      const entries = [];
+      const re = new RegExp(source, "g");
+      let entry;
+      while ((entry = re.exec(text)) !== null) {
+        entries.push({ seat: +entry[1], name: entry[2], stack: +entry[3] });
+      }
+      return entries;
+    };
+    const withIds = read(STACK_ENTRY.source);
+    return withIds.length > 0 ? withIds : read(STACK_ENTRY_NO_ID.source);
   }
   function parseHand(lines) {
     let handId = "";
     let handNum = 0;
     let startedAt = Date.now();
     const players = [];
-    const positions = {};
+    const seats = {};
+    const stacks = {};
+    let dealer;
+    let smallBlindPoster;
+    let bigBlindPoster;
+    let smallBlind = 0;
+    let bigBlind = 0;
+    let smallBlindShort = false;
+    let bigBlindShort = false;
     let heroCards;
     const board = [];
     const actions = [];
-    let pot = 0;
     const winner = [];
     const showdownCards = {};
     let currentStreet2 = "preflop";
     let actionOrder = 0;
     let foundStart = false;
+    let collectedTotal = 0;
     const identities = {};
+    let streetBets = {};
+    const committed = {};
+    const closeStreet = () => {
+      for (const [p, v] of Object.entries(streetBets)) committed[p] = (committed[p] ?? 0) + v;
+      streetBets = {};
+    };
     const note = (raw) => {
       if (!identities[raw]) identities[raw] = parseLogPlayer(raw);
       if (!players.includes(raw)) players.push(raw);
@@ -786,9 +1565,14 @@
           handId = token.handId;
           handNum = token.handNum;
           startedAt = Date.now();
+          dealer = token.dealer || void 0;
           break;
         case "stacks":
-          for (const e of token.entries) note(e.name);
+          for (const e of token.entries) {
+            note(e.name);
+            seats[e.name] = e.seat;
+            stacks[e.name] = e.stack;
+          }
           break;
         case "hero_cards": {
           const cards = parseCards(token.raw);
@@ -801,11 +1585,23 @@
             street: "preflop",
             type: "post",
             amount: token.amount,
-            isAllIn: false,
+            isAllIn: token.isAllIn,
             order: actionOrder++
           });
-          pot += token.amount;
           note(token.player);
+          if (token.blind === "sb") {
+            smallBlindPoster = token.player;
+            smallBlind = token.amount;
+            smallBlindShort = token.isAllIn;
+            streetBets[token.player] = token.amount;
+          } else if (token.blind === "bb") {
+            bigBlindPoster = token.player;
+            bigBlind = token.amount;
+            bigBlindShort = token.isAllIn;
+            streetBets[token.player] = token.amount;
+          } else {
+            committed[token.player] = (committed[token.player] ?? 0) + token.amount;
+          }
           break;
         case "action":
           note(token.player);
@@ -818,12 +1614,16 @@
             order: actionOrder++
           });
           if (token.amount && (token.actionType === "call" || token.actionType === "bet" || token.actionType === "raise")) {
-            pot += token.amount;
+            streetBets[token.player] = token.amount;
           }
+          break;
+        case "uncalled":
+          streetBets[token.player] = Math.max(0, (streetBets[token.player] ?? 0) - token.amount);
           break;
         case "street": {
           const newCards = parseCards(token.cardsRaw);
           board.push(...newCards);
+          closeStreet();
           currentStreet2 = token.street;
           break;
         }
@@ -834,11 +1634,17 @@
         case "collected":
           note(token.player);
           if (!winner.includes(token.player)) winner.push(token.player);
-          if (pot === 0) pot = token.amount;
+          collectedTotal += token.amount;
           break;
       }
     }
     if (!foundStart || !handId) return null;
+    closeStreet();
+    const built = Object.values(committed).reduce((sum, v) => sum + v, 0);
+    const pot = built > 0 ? built : collectedTotal;
+    const positions = assignHandPositions({ seats, dealer, smallBlindPoster, bigBlindPoster });
+    if (bigBlindShort && !smallBlindShort && smallBlind > 0) bigBlind = Math.max(bigBlind, smallBlind * 2);
+    if (smallBlindShort && !bigBlindShort && bigBlind > 0) smallBlind = Math.max(smallBlind, Math.round(bigBlind / 2));
     return {
       handId,
       handNum,
@@ -846,6 +1652,11 @@
       players,
       identities,
       positions,
+      seats,
+      stacks,
+      dealer,
+      smallBlind,
+      bigBlind,
       heroCards,
       board,
       actions,
@@ -870,9 +1681,9 @@
     return blocks;
   }
   function logEntriesToLines(entries) {
-    return toLines(entries);
+    return toLines$1(entries);
   }
-  function toLines(entries) {
+  function toLines$1(entries) {
     return [...entries].reverse().map((el) => el.querySelector("p.content")?.textContent?.trim() ?? "").filter((l) => l.length > 0);
   }
   let pulling = false;
@@ -1096,279 +1907,164 @@
   function getGameId() {
     return location.pathname.match(/\/games\/([A-Za-z0-9_-]+)/)?.[1] ?? null;
   }
-  const HAND_START_NUM = /^-- starting hand #(\d+)/;
-  async function fetchHandLog(gameId, handNumber) {
-    const query = handNumber == null ? "" : `?hand_number=${handNumber}`;
-    const res = await fetch(`/api/games/${gameId}/log_v3${query}`, {
-      credentials: "include",
-      headers: { accept: "application/json, text/plain, */*" }
-    });
-    if (!res.ok) throw new Error(`log_v3 ${handNumber ?? "current"} → HTTP ${res.status}`);
-    const body = await res.json();
-    const entries = toEntries(body);
-    return entries.slice().sort((a, b) => Number(a.createdAt) - Number(b.createdAt)).map((e) => e.msg).filter((msg) => typeof msg === "string" && msg.length > 0);
+  class LogApiBusyError extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "LogApiBusyError";
+    }
   }
-  function toEntries(body) {
-    if (Array.isArray(body)) return body;
-    if (body && typeof body === "object") {
+  const AUTO_CATCHUP_HANDS = 25;
+  const BASE_GAP_MS = 900;
+  const MAX_GAP_MS = 4e3;
+  const RETRY_BASE_MS = 2500;
+  const RETRY_CAP_MS = 2e4;
+  const MAX_RETRIES = 5;
+  const MAX_HAND_NUMBER = 2e5;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  let queue = Promise.resolve();
+  let lastStartedAt = 0;
+  let gapMs = BASE_GAP_MS;
+  function noteResponse(rateLimited) {
+    gapMs = rateLimited ? Math.min(gapMs * 2, MAX_GAP_MS) : Math.max(BASE_GAP_MS, Math.round(gapMs * 0.9));
+  }
+  function enqueue(task) {
+    const run = queue.then(async () => {
+      const wait = lastStartedAt + gapMs - Date.now();
+      if (wait > 0) await sleep(wait);
+      lastStartedAt = Date.now();
+      return task();
+    });
+    queue = run.catch(() => void 0);
+    return run;
+  }
+  function retryDelayMs(res, attempt) {
+    const retryAfter = Number(res.headers.get("retry-after"));
+    if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.min(retryAfter * 1e3, RETRY_CAP_MS);
+    return Math.min(RETRY_BASE_MS * 2 ** attempt, RETRY_CAP_MS);
+  }
+  const completeHands = /* @__PURE__ */ new Map();
+  const COMPLETE_CACHE_LIMIT = 300;
+  async function fetchHand(gameId, handNumber) {
+    const cacheKey = `${gameId}:${handNumber}`;
+    const cached = completeHands.get(cacheKey);
+    if (cached) return cached;
+    for (let attempt = 0; ; attempt++) {
+      const res = await enqueue(() => fetch(`/api/games/${gameId}/log_v3?hand_number=${handNumber}`, {
+        credentials: "include",
+        cache: "no-store",
+        headers: { accept: "application/json, text/plain, */*" }
+      }));
+      noteResponse(res.status === 429);
+      if (res.status === 429 || res.status >= 500) {
+        if (attempt >= MAX_RETRIES) throw new LogApiBusyError(`log_v3 #${handNumber} → HTTP ${res.status} (gave up)`);
+        const wait = retryDelayMs(res, attempt);
+        console.info(`[Copilot] log_v3 #${handNumber} → HTTP ${res.status}, waiting ${Math.round(wait / 1e3)}s (attempt ${attempt + 1})`);
+        await sleep(wait);
+        continue;
+      }
+      if (!res.ok) throw new Error(`log_v3 #${handNumber} → HTTP ${res.status}`);
+      const lines = toLines(await res.json());
+      if (isCompleteHand(lines, handNumber)) {
+        if (completeHands.size >= COMPLETE_CACHE_LIMIT) {
+          const oldest = completeHands.keys().next().value;
+          if (oldest !== void 0) completeHands.delete(oldest);
+        }
+        completeHands.set(cacheKey, lines);
+      }
+      return lines;
+    }
+  }
+  function isCompleteHand(lines, handNumber) {
+    const end = `-- ending hand #${handNumber} --`;
+    return lines.some((line) => line === end);
+  }
+  function toLines(body) {
+    let entries = [];
+    if (Array.isArray(body)) {
+      entries = body;
+    } else if (body && typeof body === "object") {
       for (const key of ["entries", "log", "msgs", "data"]) {
         const val = body[key];
-        if (Array.isArray(val)) return val;
-      }
-    }
-    return [];
-  }
-  async function fetchRecentHands(gameId, count, onProgress) {
-    const currentLines = await fetchHandLog(gameId);
-    const currentNum = handNumberOf(currentLines);
-    if (currentNum == null) {
-      return { lines: currentLines, handNumbers: [], failed: 0 };
-    }
-    const targets = [];
-    for (let n = currentNum - 1; n >= 1 && targets.length < count; n--) targets.push(n);
-    const byHand = /* @__PURE__ */ new Map([[currentNum, currentLines]]);
-    let failed = 0;
-    let done = 0;
-    const total = targets.length;
-    onProgress?.(0, total);
-    const CONCURRENCY = 4;
-    const queue = targets.slice();
-    await Promise.all(
-      Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
-        for (let n = queue.shift(); n !== void 0; n = queue.shift()) {
-          try {
-            byHand.set(n, await fetchHandLog(gameId, n));
-          } catch (e) {
-            failed++;
-            console.warn(`[Copilot] Log fetch failed for hand #${n}:`, e);
-          }
-          onProgress?.(++done, total);
+        if (Array.isArray(val)) {
+          entries = val;
+          break;
         }
-      })
-    );
-    const handNumbers = [...byHand.keys()].sort((a, b) => b - a);
-    const lines = [...byHand.keys()].sort((a, b) => a - b).flatMap((n) => byHand.get(n) ?? []);
-    return { lines, handNumbers, failed };
-  }
-  function handNumberOf(lines) {
-    for (const line of lines) {
-      const m = line.match(HAND_START_NUM);
-      if (m) return Number(m[1]);
+      }
     }
-    return null;
+    return entries.filter((e) => e && typeof e.msg === "string" && e.msg.length > 0).sort((a, b) => Number(a.createdAt) - Number(b.createdAt)).map((e) => e.msg);
   }
-  function ratio(numerator, denominator) {
-    if (denominator === 0) return 0;
-    return Math.round(numerator / denominator * 1e3) / 1e3;
+  async function findLatestHandNumber(gameId, knownExisting = 0) {
+    let lo = Math.max(0, knownExisting);
+    let step = 1;
+    let hi = lo + 1;
+    for (; ; ) {
+      if (hi > MAX_HAND_NUMBER) break;
+      if ((await fetchHand(gameId, hi)).length === 0) break;
+      lo = hi;
+      step *= 2;
+      hi = lo + step;
+    }
+    hi = Math.min(hi, MAX_HAND_NUMBER + 1);
+    while (hi - lo > 1) {
+      const mid = lo + Math.floor((hi - lo) / 2);
+      if ((await fetchHand(gameId, mid)).length === 0) hi = mid;
+      else lo = mid;
+    }
+    return lo;
   }
-  function createEmptyStats(playerId, displayName) {
+  async function fetchNewHands(gameId, cursor, maxHands = AUTO_CATCHUP_HANDS) {
+    const result = { hands: [], latest: cursor, failed: 0 };
+    let n2 = cursor + 1;
+    if (cursor === 0) {
+      result.latest = await findLatestHandNumber(gameId, 0);
+      if (result.latest === 0) return result;
+      n2 = Math.max(1, result.latest - maxHands + 1);
+    }
+    while (result.hands.length < maxHands) {
+      let lines;
+      try {
+        lines = await fetchHand(gameId, n2);
+      } catch (e) {
+        result.failed++;
+        console.warn(`[Copilot] Log fetch failed for hand #${n2}:`, e);
+        break;
+      }
+      if (lines.length === 0) break;
+      result.latest = Math.max(result.latest, n2);
+      if (!isCompleteHand(lines, n2)) break;
+      result.hands.push({ handNumber: n2, lines });
+      n2++;
+    }
+    return result;
+  }
+  async function fetchRecentHands(gameId, count, cursorHint, onProgress) {
+    const latest = await findLatestHandNumber(gameId, cursorHint);
+    const empty = { lines: [], handNumbers: [], failed: 0, latest };
+    if (latest === 0) return empty;
+    const newest = isCompleteHand(await fetchHand(gameId, latest), latest) ? latest : latest - 1;
+    if (newest < 1) return empty;
+    const first = Math.max(1, newest - count + 1);
+    const total = newest - first + 1;
+    const byHand = /* @__PURE__ */ new Map();
+    let failed = 0;
+    onProgress?.(0, total);
+    for (let n2 = first; n2 <= newest; n2++) {
+      try {
+        const lines = await fetchHand(gameId, n2);
+        if (lines.length > 0) byHand.set(n2, lines);
+      } catch (e) {
+        failed++;
+        console.warn(`[Copilot] Log fetch failed for hand #${n2}:`, e);
+      }
+      onProgress?.(n2 - first + 1, total);
+    }
+    const numbers = [...byHand.keys()].sort((a, b) => a - b);
     return {
-      playerId,
-      displayName,
-      handsSeen: 0,
-      vpip: 0,
-      pfr: 0,
-      threeBet: 0,
-      foldToCbet: 0,
-      af: 0,
-      counters: {
-        vpipOpp: 0,
-        vpipAct: 0,
-        pfrOpp: 0,
-        pfrAct: 0,
-        threeBetOpp: 0,
-        threeBetAct: 0,
-        cbetOpp: 0,
-        cbetFold: 0,
-        bets: 0,
-        raises: 0,
-        calls: 0
-      },
-      showdownRanges: [],
-      tags: [],
-      lastUpdated: Date.now()
+      lines: numbers.flatMap((n2) => byHand.get(n2) ?? []),
+      handNumbers: numbers.slice().reverse(),
+      failed,
+      latest
     };
-  }
-  function recomputeRatios(stats) {
-    const c = stats.counters;
-    return {
-      ...stats,
-      vpip: ratio(c.vpipAct, c.vpipOpp),
-      pfr: ratio(c.pfrAct, c.pfrOpp),
-      threeBet: ratio(c.threeBetAct, c.threeBetOpp),
-      foldToCbet: ratio(c.cbetFold, c.cbetOpp),
-      af: c.calls === 0 ? c.bets + c.raises : ratio(c.bets + c.raises, c.calls),
-      lastUpdated: Date.now()
-    };
-  }
-  function ingestHandForPlayer(player, hand, current) {
-    const stats = { ...current, counters: { ...current.counters } };
-    const preflopActions = hand.actions.filter((a) => a.street === "preflop" && a.player === player);
-    const allActions = hand.actions.filter((a) => a.player === player);
-    const hadPreflopOpportunity = hand.players.includes(player);
-    if (hadPreflopOpportunity) {
-      stats.handsSeen++;
-      stats.counters.vpipOpp++;
-      const voluntaryPFAction = preflopActions.some(
-        (a) => a.type === "call" || a.type === "raise" || a.type === "bet" || a.type === "allin"
-      );
-      if (voluntaryPFAction) stats.counters.vpipAct++;
-      stats.counters.pfrOpp++;
-      const raisedPreflop = preflopActions.some((a) => a.type === "raise");
-      if (raisedPreflop) stats.counters.pfrAct++;
-      const preflopRaises = hand.actions.filter((a) => a.street === "preflop" && a.type === "raise");
-      const firstRaiseIdx = preflopRaises.findIndex((a) => a.player !== player);
-      if (firstRaiseIdx >= 0) {
-        stats.counters.threeBetOpp++;
-        const playerRaisedAfter = preflopRaises.some(
-          (a) => a.player === player && a.order > preflopRaises[firstRaiseIdx].order
-        );
-        if (playerRaisedAfter) stats.counters.threeBetAct++;
-      }
-    }
-    for (const a of allActions) {
-      if (a.type === "bet") stats.counters.bets++;
-      if (a.type === "raise") stats.counters.raises++;
-      if (a.type === "call") stats.counters.calls++;
-    }
-    const flopBets = hand.actions.filter((a) => a.street === "flop" && a.type === "bet");
-    if (flopBets.length > 0) {
-      const facedCbet = flopBets.some((a) => a.player !== player) && hand.players.includes(player) && !hand.actions.find((a) => a.street === "preflop" && a.player === player && a.type === "fold");
-      if (facedCbet) {
-        stats.counters.cbetOpp++;
-        const foldedToFlop = allActions.some((a) => a.street === "flop" && a.type === "fold");
-        if (foldedToFlop) stats.counters.cbetFold++;
-      }
-    }
-    if (hand.showdownCards[player]) {
-      const updated = [...stats.showdownRanges, hand.showdownCards[player]];
-      stats.showdownRanges = updated.slice(-20);
-    }
-    return recomputeRatios(stats);
-  }
-  function computeTags(stats) {
-    if (stats.handsSeen < MIN_HANDS_FOR_TAGS) return [];
-    const tags = [];
-    if (stats.vpip > 0.4 && stats.pfr < 0.12 && stats.af < 1.5) {
-      tags.push("Calling station");
-    }
-    if (stats.foldToCbet > 0.65 && stats.counters.cbetOpp >= 5) {
-      tags.push("Folds to turn pressure");
-    }
-    if (stats.af > 4 && stats.counters.bets + stats.counters.raises >= 8) {
-      tags.push("Bombs river");
-    }
-    if (stats.af > 3 && stats.pfr > 0.25 && stats.vpip > 0.35) {
-      tags.push("Bluffs draws");
-    }
-    if (stats.vpip > 0.3 && stats.pfr < 0.15 && stats.af > 2.5) {
-      tags.push("Slowplays monsters");
-    }
-    return tags;
-  }
-  const seenHandIds = /* @__PURE__ */ new Set();
-  let statsCache = {};
-  let heroStats = null;
-  let heroPlayerId = null;
-  let nameToIdMap = {};
-  function updateNameMap(map) {
-    nameToIdMap = { ...nameToIdMap, ...map };
-    sweepLegacyKeys();
-  }
-  function sweepLegacyKeys() {
-    let changed = false;
-    for (const [name, id] of Object.entries(nameToIdMap)) {
-      if (name === id || !statsCache[name]) continue;
-      if (heroPlayerId !== null && id === heroPlayerId) {
-        const base = heroStats ?? createEmptyStats(id, name);
-        heroStats = { ...absorbLegacy(base, name, id) };
-        heroStats.tags = computeTags(heroStats);
-        saveHeroStats(heroStats).catch(() => {
-        });
-      } else {
-        const base = statsCache[id] ?? createEmptyStats(id, name);
-        statsCache[id] = absorbLegacy(base, name, id);
-      }
-      changed = true;
-    }
-    if (changed) saveAllPlayerStats(statsCache).catch(() => {
-    });
-  }
-  function setHeroPlayerId(id) {
-    heroPlayerId = id;
-  }
-  async function loadFromStorage() {
-    try {
-      statsCache = await getAllPlayerStats();
-      heroStats = await getHeroStats();
-      for (const id of await getSeenHandIds()) seenHandIds.add(id);
-    } catch {
-      statsCache = {};
-      heroStats = null;
-    }
-  }
-  function resolveIdentity(logRef, hand) {
-    const fromLog = hand.identities[logRef];
-    const displayName = fromLog?.displayName ?? logRef;
-    if (fromLog && fromLog.playerId !== fromLog.displayName) return fromLog;
-    const domId = nameToIdMap[displayName];
-    return { displayName, playerId: domId ?? displayName };
-  }
-  function mergeStats(into, from) {
-    const counters = { ...into.counters };
-    for (const key of Object.keys(counters)) {
-      counters[key] += from.counters[key];
-    }
-    return recomputeRatios({
-      ...into,
-      handsSeen: into.handsSeen + from.handsSeen,
-      counters,
-      showdownRanges: [...from.showdownRanges, ...into.showdownRanges].slice(-20)
-    });
-  }
-  function absorbLegacy(target, displayName, playerId) {
-    if (displayName === playerId) return target;
-    const legacy = statsCache[displayName];
-    if (!legacy) return target;
-    delete statsCache[displayName];
-    console.info(
-      `[Copilot] Migrated legacy stats "${displayName}" (n=${legacy.handsSeen}) → ${playerId}`
-    );
-    return mergeStats(target, legacy);
-  }
-  function ingestHand(hand) {
-    if (seenHandIds.has(hand.handId)) {
-      return { opponentStats: { ...statsCache }, heroStats, ingested: false };
-    }
-    seenHandIds.add(hand.handId);
-    saveSeenHandIds([...seenHandIds]).catch(() => {
-    });
-    for (const logRef of hand.players) {
-      const { playerId, displayName } = resolveIdentity(logRef, hand);
-      const isHero = heroPlayerId !== null && playerId === heroPlayerId;
-      if (isHero) {
-        let current = heroStats ?? createEmptyStats(playerId, displayName);
-        current = absorbLegacy(current, displayName, playerId);
-        const updated = ingestHandForPlayer(logRef, hand, current);
-        heroStats = { ...updated, playerId, displayName, tags: computeTags(updated) };
-        saveHeroStats(heroStats).catch(() => {
-        });
-      } else {
-        let current = statsCache[playerId] ?? createEmptyStats(playerId, displayName);
-        current = absorbLegacy(current, displayName, playerId);
-        const updated = ingestHandForPlayer(logRef, hand, current);
-        statsCache[playerId] = { ...updated, playerId, displayName, tags: computeTags(updated) };
-      }
-    }
-    saveAllPlayerStats(statsCache).catch(() => {
-    });
-    return { opponentStats: { ...statsCache }, heroStats, ingested: true };
-  }
-  function getAllStats() {
-    return { ...statsCache };
-  }
-  function getHeroStatsSnapshot() {
-    return heroStats;
   }
   function getBadgeColor(stats) {
     if (stats.handsSeen < MIN_HANDS_FOR_STATS) return "gray";
@@ -1427,8 +2123,7 @@
     const overlay = ensureOverlay();
     seatMap.clear();
     document.querySelectorAll(SEL.ALL_PLAYERS).forEach((seatEl) => {
-      const link = seatEl.querySelector(SEL.PLAYER_NAME_LINK);
-      const pid = link?.getAttribute("href")?.split("/").pop() ?? "";
+      const pid = readSeatIdentity(seatEl).playerId;
       if (!pid || seatEl.classList.contains("you-player")) return;
       seatMap.set(pid, seatEl);
     });
@@ -1646,8 +2341,7 @@
           if (!popover) continue;
           const seatEl = popover.closest(".table-player");
           if (!seatEl) continue;
-          const link = seatEl.querySelector(".table-player-name a");
-          const playerId = link?.getAttribute("href")?.split("/").pop() ?? "";
+          const playerId = readSeatIdentity(seatEl).playerId;
           if (!playerId) continue;
           const stats = getStats();
           const playerStats = stats[playerId];
@@ -1661,19 +2355,25 @@
       observer.observe(seatsEl, { childList: true, subtree: true });
     }
   }
+  const SEATS_WAIT_MS = 3e4;
+  function detectHero() {
+    const heroEl = document.querySelector(SEL.HERO);
+    if (!heroEl) return;
+    const { displayName, playerId } = readSeatIdentity(heroEl);
+    if (displayName) setHeroName(displayName);
+    if (playerId) setHeroPlayerId(playerId);
+  }
   async function init() {
     await waitForGameRoot();
     if (!healthCheck()) return;
     await loadFromStorage();
-    const heroLink = document.querySelector(`${SEL.HERO} .table-player-name a`);
-    const heroId = heroLink?.getAttribute("href")?.split("/").pop() ?? "";
-    if (heroId) setHeroPlayerId(heroId);
+    detectHero();
     setOverlaysEnabled(true);
     updateOverlays(getAllStats(), (pid) => chrome.runtime.sendMessage({ type: "EXPLOIT_REQUEST", playerId: pid, stats: getAllStats() }));
-    startWatching(onHandEnd);
-    startStreetWatcher(onStreetChange);
-    startTurnWatcher(onHeroTurn, onTurnEnd);
-    startPopoverWatcher(getAllStats);
+    setTimeout(autoPull, INITIAL_PULL_DELAY_MS);
+    setInterval(() => {
+      if (Date.now() - lastPullAt >= SAFETY_POLL_MS) autoPull();
+    }, SAFETY_POLL_MS);
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg.type === "PULL_REQUEST") {
         handlePullRequest(sendResponse);
@@ -1695,7 +2395,15 @@
         console.log(`[Copilot] Suggested: ${msg.line}${shown ? "" : " (button no longer available)"}`);
       }
     });
-    console.log("[PokerNow Copilot] Active — hero:", heroId || "(unknown)");
+    await waitForSelector(SEL.SEATS, SEATS_WAIT_MS);
+    reportMissingSelectors();
+    detectHero();
+    startWatching(onHandEnd);
+    startStreetWatcher(onStreetChange);
+    startTurnWatcher(onHeroTurn, onTurnEnd);
+    startPopoverWatcher(getAllStats);
+    const heroEl = document.querySelector(SEL.HERO);
+    console.log("[PokerNow Copilot] Active — hero:", heroEl ? readSeatIdentity(heroEl).displayName || "(unnamed)" : "(not seated)");
   }
   function handlePullRequest(sendResponse) {
     const { gameState, nameToIdMap: nameToIdMap2 } = snapshotGameState();
@@ -1703,74 +2411,121 @@
     sendResponse({ gameState });
   }
   const MIN_PULL_INTERVAL_MS = 6e3;
+  const SAFETY_POLL_MS = 2e4;
+  const INITIAL_PULL_DELAY_MS = 1500;
   let lastPullAt = 0;
   let pullPending = null;
+  let handEndsSeen = 0;
   async function onHandEnd() {
+    handEndsSeen++;
+    await requestPull();
+  }
+  async function requestPull() {
     const since = Date.now() - lastPullAt;
     if (since < MIN_PULL_INTERVAL_MS) {
       if (pullPending) return;
       pullPending = setTimeout(() => {
         pullPending = null;
-        void runLogPull();
+        autoPull();
       }, MIN_PULL_INTERVAL_MS - since);
       return;
     }
-    await runLogPull();
+    autoPull();
   }
-  async function readLogLines(minHands) {
+  let pullChain = Promise.resolve();
+  let autoPullQueued = false;
+  function queuePull(task) {
+    const run = pullChain.then(task);
+    pullChain = run.catch(() => void 0);
+    return run;
+  }
+  function autoPull() {
+    if (autoPullQueued) return;
+    autoPullQueued = true;
+    queuePull(() => {
+      autoPullQueued = false;
+      return pullLog({});
+    }).catch((e) => console.warn("[Copilot] Log pull failed:", e));
+  }
+  function runLogPull(opts) {
+    return queuePull(() => pullLog(opts));
+  }
+  async function readLog(minHands) {
     const gameId = getGameId();
-    const count = minHands ?? 1;
     if (gameId) {
       try {
-        const result = await fetchRecentHands(gameId, count, (done, total) => {
-          if (minHands && total > 5) {
-            chrome.runtime.sendMessage({
-              type: "LOG_PULL_PROGRESS",
-              done,
-              total
-            });
+        const known = await getHandCursor(gameId);
+        if (minHands) {
+          const result = await fetchRecentHands(gameId, minHands, known, (done, total) => {
+            if (total > 5) {
+              chrome.runtime.sendMessage({ type: "LOG_PULL_PROGRESS", done, total });
+            }
+          });
+          if (result.failed > 0) {
+            console.warn(`[Copilot] ${result.failed} of ${minHands} hand logs failed to load`);
           }
-        });
-        if (result.failed > 0) {
-          console.warn(`[Copilot] ${result.failed} of ${count} hand logs failed to load`);
+          if (result.latest > 0) {
+            const nums = result.handNumbers;
+            console.log(
+              `[Copilot] Log API: ${result.lines.length} lines from ${nums.length} hands` + (nums.length ? ` (#${nums[nums.length - 1]}–#${nums[0]})` : "") + `, table at #${result.latest}`
+            );
+            return { lines: result.lines, cursor: nums[0] ?? null };
+          }
+        } else {
+          const result = await fetchNewHands(gameId, known);
+          if (result.failed > 0) {
+            console.warn(`[Copilot] ${result.failed} hand log request(s) failed — retrying from there next time`);
+          }
+          if (result.latest > 0) {
+            const hands = result.hands;
+            if (hands.length > 0) {
+              console.log(
+                `[Copilot] Log API: ${hands.length} new hand(s) #${hands[0].handNumber}–#${hands[hands.length - 1].handNumber}, table at #${result.latest}`
+              );
+            }
+            return {
+              lines: hands.flatMap((h) => h.lines),
+              cursor: hands.length > 0 ? hands[hands.length - 1].handNumber : null
+            };
+          }
         }
-        if (result.lines.length > 0) {
-          const nums = result.handNumbers;
-          console.log(
-            `[Copilot] Log API: ${result.lines.length} lines from ${nums.length} hands` + (nums.length ? ` (#${nums[nums.length - 1]}–#${nums[0]})` : "")
-          );
-          return result.lines;
-        }
-        console.warn("[Copilot] Log API returned nothing — falling back to the modal");
+        if (!minHands && handEndsSeen === 0) return { lines: [], cursor: null };
+        console.warn("[Copilot] Log API showed no hand at all — falling back to the modal");
       } catch (e) {
+        if (e instanceof LogApiBusyError) {
+          console.warn(`[Copilot] ${e.message} — will retry on the next pull`);
+          return { lines: [], cursor: null };
+        }
         console.warn("[Copilot] Log API failed — falling back to the modal:", e);
       }
     }
-    return minHands ? await pullLogPages({
+    const lines = minHands ? await pullLogPages({
       enough: (ls) => extractCompletedHandBlocksFromLines(ls).length >= minHands,
       maxPages: minHands * 3,
       waitForFree: true
     }) : logEntriesToLines(await pullLogEntries());
+    return { lines, cursor: null };
   }
-  async function runLogPull(opts = {}) {
+  async function pullLog(opts) {
     lastPullAt = Date.now();
+    if (!getGameId()) return { found: 0, ingested: 0 };
+    detectHero();
     const { gameState, nameToIdMap: nameToIdMap2 } = snapshotGameState();
     updateNameMap(nameToIdMap2);
-    const minHands = opts.minHands;
-    const lines = await readLogLines(minHands);
-    if (lines.length === 0) return { found: 0, ingested: 0 };
-    const blocks = extractCompletedHandBlocksFromLines(lines);
+    const log = await readLog(opts.minHands);
+    if (log.lines.length === 0) return { found: 0, ingested: 0 };
+    const blocks = extractCompletedHandBlocksFromLines(log.lines);
     if (blocks.length === 0) {
-      console.warn(`[Copilot] No completed hand among ${lines.length} log lines`);
+      console.warn(`[Copilot] No completed hand among ${log.lines.length} log lines`);
       return { found: 0, ingested: 0 };
     }
     let opponentStats = getAllStats();
     let heroStats2 = getHeroStatsSnapshot();
     let ingested = 0;
-    for (const lines2 of blocks) {
-      const hand = parseHand(lines2);
+    for (const lines of blocks) {
+      const hand = parseHand(lines);
       if (!hand) {
-        console.warn("[Copilot] Could not parse hand", lines2);
+        console.warn("[Copilot] Could not parse hand", lines);
         continue;
       }
       const result = ingestHand(hand);
@@ -1783,6 +2538,9 @@
       }
     }
     console.log(`[Copilot] Log pull: ${blocks.length} completed hands, ${ingested} new`);
+    detectHero();
+    const gameId = getGameId();
+    if (gameId && log.cursor !== null) await setHandCursor(gameId, log.cursor);
     updateOverlays(opponentStats, (pid) => chrome.runtime.sendMessage({ type: "EXPLOIT_REQUEST", playerId: pid, stats: opponentStats }));
     chrome.runtime.sendMessage({ type: "STATS_UPDATE", stats: opponentStats });
     chrome.runtime.sendMessage({ type: "GAME_STATE_UPDATE", gameState });
@@ -1830,21 +2588,28 @@
     if (settings.afkMode === "off") return;
     await setSettings({ ...settings, afkMode: "off" });
   }
-  function waitForGameRoot() {
+  function waitForSelector(selector, timeoutMs) {
     return new Promise((resolve) => {
-      if (document.querySelector(".game-main-container")) {
-        resolve();
+      if (document.querySelector(selector)) {
+        resolve(true);
         return;
       }
       const obs = new MutationObserver(() => {
-        if (document.querySelector(".game-main-container")) {
+        if (document.querySelector(selector)) {
           obs.disconnect();
-          resolve();
+          clearTimeout(timer);
+          resolve(true);
         }
       });
+      const timer = setTimeout(() => {
+        obs.disconnect();
+        resolve(false);
+      }, timeoutMs);
       obs.observe(document.body, { childList: true, subtree: true });
-      setTimeout(resolve, 1e4);
     });
+  }
+  async function waitForGameRoot() {
+    await waitForSelector(".game-main-container", 1e4);
   }
   init().catch(console.error);
 })();

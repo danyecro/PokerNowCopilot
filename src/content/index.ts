@@ -1,17 +1,17 @@
-import { healthCheck, SEL } from './selectors';
+import { healthCheck, reportMissingSelectors, SEL } from './selectors';
 import { startWatching, startStreetWatcher, startTurnWatcher } from './domWatcher';
 import { clearActionHighlight, highlightAction, findActionButton } from './actionReader';
 import { cancelAfkAction, scheduleAfkAction } from './afkFolder';
-import { setSettings } from '../shared/storage';
+import { getHandCursor, setHandCursor, setSettings } from '../shared/storage';
 import { pullLogEntries, pullLogPages } from './logPuller';
-import { fetchRecentHands, getGameId } from './logApi';
-import { snapshotGameState } from './gameStateReader';
+import { fetchNewHands, fetchRecentHands, getGameId, LogApiBusyError } from './logApi';
+import { readSeatIdentity, snapshotGameState } from './gameStateReader';
 import {
   extractCompletedHandBlocksFromLines, logEntriesToLines, parseHand,
 } from '../parser/handParser';
 import {
   ingestHand, updateNameMap, getAllStats, getHeroStatsSnapshot,
-  loadFromStorage, setHeroPlayerId,
+  loadFromStorage, setHeroName, setHeroPlayerId,
 } from '../stats/statsEngine';
 import { updateOverlays, setOverlaysEnabled } from './overlayManager';
 import { startPopoverWatcher } from './popoverWatcher';
@@ -21,25 +21,44 @@ import type { ExtMessage } from '../shared/messages';
 /** What a log pull found — reported back to the side panel for a manual pull. */
 interface LogPullResult { found: number; ingested: number; }
 
+/** How long the DOM watchers wait for the seats to be drawn before starting without them. */
+const SEATS_WAIT_MS = 30_000;
+
+/**
+ * Tells the stats engine who hero is, from the seat PokerNow marks as his.
+ * The name is enough at first; the id follows once the log has shown it. Run
+ * again whenever the table is read, because hero may sit down after the page
+ * loaded.
+ */
+function detectHero(): void {
+  const heroEl = document.querySelector(SEL.HERO);
+  if (!heroEl) return;
+  const { displayName, playerId } = readSeatIdentity(heroEl);
+  if (displayName) setHeroName(displayName);
+  if (playerId) setHeroPlayerId(playerId);
+}
+
 async function init(): Promise<void> {
   await waitForGameRoot();
+  // Only "not a game page" stops us. A selector that finds nothing right now
+  // (no pot between hands, no log button as a spectator) must not — the log pull
+  // below needs nothing from the DOM at all.
   if (!healthCheck()) return;
 
   // Load persisted stats (chrome.storage.local accessible in content scripts)
   await loadFromStorage();
-
-  // Detect hero player ID
-  const heroLink = document.querySelector<HTMLAnchorElement>(`${SEL.HERO} .table-player-name a`);
-  const heroId = heroLink?.getAttribute('href')?.split('/').pop() ?? '';
-  if (heroId) setHeroPlayerId(heroId);
+  detectHero();
 
   setOverlaysEnabled(true);
   // Also do an initial overlay render with whatever stats are already loaded
   updateOverlays(getAllStats(), (pid) => chrome.runtime.sendMessage({ type: 'EXPLOIT_REQUEST', playerId: pid, stats: getAllStats() }));
-  startWatching(onHandEnd);
-  startStreetWatcher(onStreetChange);
-  startTurnWatcher(onHeroTurn, onTurnEnd);
-  startPopoverWatcher(getAllStats);
+
+  // Catch up on hands played while this page was not open, then keep checking
+  // even if the DOM watcher misses a hand end (see SAFETY_POLL_MS).
+  setTimeout(autoPull, INITIAL_PULL_DELAY_MS);
+  setInterval(() => {
+    if (Date.now() - lastPullAt >= SAFETY_POLL_MS) autoPull();
+  }, SAFETY_POLL_MS);
 
   // Listen for pull requests from the side panel (routed via background)
   chrome.runtime.onMessage.addListener((msg: ExtMessage, _sender, sendResponse) => {
@@ -75,7 +94,18 @@ async function init(): Promise<void> {
     }
   });
 
-  console.log('[PokerNow Copilot] Active — hero:', heroId || '(unknown)');
+  // The seats are drawn after the page shell; the DOM watchers each look for
+  // their element once and give up if it is missing, so wait for it.
+  await waitForSelector(SEL.SEATS, SEATS_WAIT_MS);
+  reportMissingSelectors();
+  detectHero();
+  startWatching(onHandEnd);
+  startStreetWatcher(onStreetChange);
+  startTurnWatcher(onHeroTurn, onTurnEnd);
+  startPopoverWatcher(getAllStats);
+
+  const heroEl = document.querySelector(SEL.HERO);
+  console.log('[PokerNow Copilot] Active — hero:', heroEl ? readSeatIdentity(heroEl).displayName || '(unnamed)' : '(not seated)');
 }
 
 function handlePullRequest(
@@ -86,103 +116,199 @@ function handlePullRequest(
   sendResponse({ gameState });
 }
 
-// Opening the log modal makes PokerNow fetch that hand's log over the network.
-// With AFK auto-fold on, hands finish every few seconds, and pulling on every
-// single hand-end hammered the page hard enough that PokerNow's own socket
+// With AFK auto-fold on, hands finish every few seconds. Opening the log modal
+// on every one of them hammered the page hard enough that PokerNow's own socket
 // dropped and its log_v3 requests started failing — leaving the modal empty.
-//
-// Throttling is safe now that a pull ingests *all* completed hands in the log:
-// a skipped trigger is recovered by the next pull instead of losing a hand.
+// The API path is far lighter (one request when a hand is waiting), but the
+// throttle stays: it costs nothing, because a pull ingests *all* completed hands
+// after the cursor, so a skipped trigger is recovered by the next pull instead
+// of losing a hand.
 const MIN_PULL_INTERVAL_MS = 6000;
+/**
+ * Safety net: a pull this often even when no hand end was seen. Hand ends are
+ * detected from the DOM (pot and bets clearing), which can miss one — a layout
+ * change, a hidden tab, a hand that ends without a showdown. With nothing new
+ * a pull is a single request, so polling is cheap, and it makes the stats
+ * independent of that detection.
+ */
+const SAFETY_POLL_MS = 20_000;
+/** First pull after the page loads: catches up on hands played while away. */
+const INITIAL_PULL_DELAY_MS = 1500;
 let lastPullAt = 0;
 let pullPending: ReturnType<typeof setTimeout> | null = null;
+/** Hand ends noticed on screen so far. Proof that hands are being played. */
+let handEndsSeen = 0;
 
 async function onHandEnd(): Promise<void> {
+  handEndsSeen++;
+  await requestPull();
+}
+
+/** The throttled, automatic pull — hand ends and the safety poll both come through here. */
+async function requestPull(): Promise<void> {
   const since = Date.now() - lastPullAt;
   if (since < MIN_PULL_INTERVAL_MS) {
     // Trailing edge: make sure the hands we are skipping get read shortly.
     if (pullPending) return;
     pullPending = setTimeout(() => {
       pullPending = null;
-      void runLogPull();
+      autoPull();
     }, MIN_PULL_INTERVAL_MS - since);
     return;
   }
-  await runLogPull();
+  autoPull();
+}
+
+// Pulls never overlap. They share the cursor and the request queue, and two
+// reading the same hand at once would only waste requests. A manual pull can
+// take a minute, so automatic ones coalesce instead of piling up behind it.
+let pullChain: Promise<unknown> = Promise.resolve();
+let autoPullQueued = false;
+
+function queuePull<T>(task: () => Promise<T>): Promise<T> {
+  const run = pullChain.then(task);
+  pullChain = run.catch(() => undefined);
+  return run;
+}
+
+/** An automatic pull; a second one requested while one is still waiting adds nothing. */
+function autoPull(): void {
+  if (autoPullQueued) return;
+  autoPullQueued = true;
+  queuePull(() => {
+    // Cleared when it STARTS: a hand that ends mid-pull may be missed by it
+    // and needs its own.
+    autoPullQueued = false;
+    return pullLog({});
+  }).catch(e => console.warn('[Copilot] Log pull failed:', e));
+}
+
+/** A manual pull — runs now (after any pull in flight), bypassing the throttle. */
+function runLogPull(opts: { minHands?: number }): Promise<LogPullResult> {
+  return queuePull(() => pullLog(opts));
+}
+
+/** What reading the table log produced. */
+interface LogRead {
+  /** Completed hands, oldest first, as log lines. */
+  lines: string[];
+  /** Highest hand number covered; becomes the log cursor once the hands are ingested. */
+  cursor: number | null;
 }
 
 /**
- * Log lines for the last `minHands` hands (default: the current one and its
- * predecessor), via the API — falling back to the log modal if that fails.
+ * The completed hands not pulled yet — or, for a manual pull, the last
+ * `minHands` completed hands — via the log API, falling back to the log modal
+ * if the API is unusable.
+ *
+ * "Nothing new" is a normal answer between hands and is NOT a reason to fall
+ * back; only a table the API shows no hand for at all is.
  */
-async function readLogLines(minHands?: number): Promise<string[]> {
+async function readLog(minHands?: number): Promise<LogRead> {
   const gameId = getGameId();
-  const count = minHands ?? 1;
 
   if (gameId) {
     try {
-      const result = await fetchRecentHands(gameId, count, (done, total) => {
-        // Only worth reporting on a manual pull of many hands.
-        if (minHands && total > 5) {
-          chrome.runtime.sendMessage({
-            type: 'LOG_PULL_PROGRESS', done, total,
-          } as ExtMessage);
+      const known = await getHandCursor(gameId);
+
+      if (minHands) {
+        const result = await fetchRecentHands(gameId, minHands, known, (done, total) => {
+          // Only worth reporting on a manual pull of many hands.
+          if (total > 5) {
+            chrome.runtime.sendMessage({ type: 'LOG_PULL_PROGRESS', done, total } as ExtMessage);
+          }
+        });
+        if (result.failed > 0) {
+          console.warn(`[Copilot] ${result.failed} of ${minHands} hand logs failed to load`);
         }
-      });
-      if (result.failed > 0) {
-        console.warn(`[Copilot] ${result.failed} of ${count} hand logs failed to load`);
+        if (result.latest > 0) {
+          const nums = result.handNumbers;
+          console.log(
+            `[Copilot] Log API: ${result.lines.length} lines from ${nums.length} hands` +
+            (nums.length ? ` (#${nums[nums.length - 1]}–#${nums[0]})` : '') +
+            `, table at #${result.latest}`,
+          );
+          return { lines: result.lines, cursor: nums[0] ?? null };
+        }
+      } else {
+        const result = await fetchNewHands(gameId, known);
+        if (result.failed > 0) {
+          console.warn(`[Copilot] ${result.failed} hand log request(s) failed — retrying from there next time`);
+        }
+        if (result.latest > 0) {
+          const hands = result.hands;
+          if (hands.length > 0) {
+            console.log(
+              `[Copilot] Log API: ${hands.length} new hand(s) ` +
+              `#${hands[0].handNumber}–#${hands[hands.length - 1].handNumber}, table at #${result.latest}`,
+            );
+          }
+          return {
+            lines: hands.flatMap(h => h.lines),
+            cursor: hands.length > 0 ? hands[hands.length - 1].handNumber : null,
+          };
+        }
       }
-      if (result.lines.length > 0) {
-        const nums = result.handNumbers;
-        console.log(
-          `[Copilot] Log API: ${result.lines.length} lines from ${nums.length} hands` +
-          (nums.length ? ` (#${nums[nums.length - 1]}–#${nums[0]})` : ''),
-        );
-        return result.lines;
-      }
-      console.warn('[Copilot] Log API returned nothing — falling back to the modal');
+      // The API knows no hand at all. On a table that has not dealt yet that is
+      // simply true, and the modal would only be popped open over the table to
+      // find the same nothing. It means "broken" only when a hand has visibly
+      // finished on screen, or when someone asked for a pull by hand.
+      if (!minHands && handEndsSeen === 0) return { lines: [], cursor: null };
+      console.warn('[Copilot] Log API showed no hand at all — falling back to the modal');
     } catch (e) {
+      if (e instanceof LogApiBusyError) {
+        // Rate-limited, not broken: leave it for the next trigger.
+        console.warn(`[Copilot] ${e.message} — will retry on the next pull`);
+        return { lines: [], cursor: null };
+      }
       console.warn('[Copilot] Log API failed — falling back to the modal:', e);
     }
   }
 
   // Fallback: the modal shows one hand per page and only pages back through its
   // own buttons, so a backfill has to walk the pagination.
-  return minHands
+  const lines = minHands
     ? await pullLogPages({
         enough: ls => extractCompletedHandBlocksFromLines(ls).length >= minHands,
         maxPages: minHands * 3,
         waitForFree: true,
       })
     : logEntriesToLines(await pullLogEntries());
+  return { lines, cursor: null };
 }
 
 /**
  * Reads the table log and ingests every completed hand in it.
  *
- * `minHands` makes it a backfill of that many hands; without it only the hand
- * in play and the one before it are read — the normal per-hand path.
+ * `minHands` makes it a backfill of that many hands; without it every hand
+ * completed since the last pull is read — usually one, and one request.
  *
  * Both go through PokerNow's own log endpoint (see logApi). Scraping the modal
  * is kept as a fallback: it survives an API shape change, at the cost of one
  * hand per page and player ids the DOM does not expose.
  */
-async function runLogPull(opts: { minHands?: number } = {}): Promise<LogPullResult> {
+async function pullLog(opts: { minHands?: number }): Promise<LogPullResult> {
   lastPullAt = Date.now();
 
+  // The safety poll keeps running if the page moves on without a reload (a
+  // single-page navigation to a lobby). Off a table there is no log to read, and
+  // the modal fallback would go looking for a log button — or press "L" — on a
+  // page that has none.
+  if (!getGameId()) return { found: 0, ingested: 0 };
+
+  detectHero();
   const { gameState, nameToIdMap } = snapshotGameState();
   updateNameMap(nameToIdMap);
 
-  const minHands = opts.minHands;
-  const lines = await readLogLines(minHands);
-  if (lines.length === 0) return { found: 0, ingested: 0 };
+  const log = await readLog(opts.minHands);
+  if (log.lines.length === 0) return { found: 0, ingested: 0 };
 
   // Ingest every completed hand collected, not just the newest one: a hand that
   // ended while a previous pull was still open would otherwise be lost. Already
   // known hand ids are skipped inside ingestHand.
-  const blocks = extractCompletedHandBlocksFromLines(lines);
+  const blocks = extractCompletedHandBlocksFromLines(log.lines);
   if (blocks.length === 0) {
-    console.warn(`[Copilot] No completed hand among ${lines.length} log lines`);
+    console.warn(`[Copilot] No completed hand among ${log.lines.length} log lines`);
     return { found: 0, ingested: 0 };
   }
 
@@ -212,6 +338,16 @@ async function runLogPull(opts: { minHands?: number } = {}): Promise<LogPullResu
     }
   }
   console.log(`[Copilot] Log pull: ${blocks.length} completed hands, ${ingested} new`);
+
+  // The log has just told us which id goes with every name at the table, hero's
+  // included — settle any of his hands that were filed with the opponents.
+  detectHero();
+
+  // Remember how far the log has been read, so the next pull starts right after
+  // it. Written only now that the hands are in the stats: a crash in between
+  // re-reads them (harmless, they are deduplicated) instead of skipping them.
+  const gameId = getGameId();
+  if (gameId && log.cursor !== null) await setHandCursor(gameId, log.cursor);
 
   // Repaint even when nothing was new. A manual pull that silently changes
   // nothing is indistinguishable from a broken button, and the stats may still
@@ -292,15 +428,20 @@ async function disableAfkMode(): Promise<void> {
   await setSettings({ ...settings, afkMode: 'off' });
 }
 
-function waitForGameRoot(): Promise<void> {
+/** Resolves true once `selector` matches something, false if it never does within `timeoutMs`. */
+function waitForSelector(selector: string, timeoutMs: number): Promise<boolean> {
   return new Promise(resolve => {
-    if (document.querySelector('.game-main-container')) { resolve(); return; }
+    if (document.querySelector(selector)) { resolve(true); return; }
     const obs = new MutationObserver(() => {
-      if (document.querySelector('.game-main-container')) { obs.disconnect(); resolve(); }
+      if (document.querySelector(selector)) { obs.disconnect(); clearTimeout(timer); resolve(true); }
     });
+    const timer = setTimeout(() => { obs.disconnect(); resolve(false); }, timeoutMs);
     obs.observe(document.body, { childList: true, subtree: true });
-    setTimeout(resolve, 10000);
   });
+}
+
+async function waitForGameRoot(): Promise<void> {
+  await waitForSelector('.game-main-container', 10000);
 }
 
 init().catch(console.error);
