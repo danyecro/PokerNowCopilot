@@ -19,13 +19,17 @@ function apiKeyProblem(key) {
 }
 function providerFromKey(apiKey) {
   if (apiKey.startsWith("sk-or-")) return "openrouter";
-  if (apiKey.startsWith("ng-")) return "naga";
-  if (isGoogleKey(apiKey)) return "gemini";
   if (apiKey.startsWith("sk-")) return "openai";
   return null;
 }
 function isGoogleKey(apiKey) {
   return apiKey.startsWith("AIza") || apiKey.startsWith("AQ.");
+}
+function directCallKeyProblem(apiKey) {
+  const fix = "Paste an OpenRouter key (sk-or-…) in the extension settings — free ones are at openrouter.ai/keys.";
+  if (isGoogleKey(apiKey)) return `This is a Google key, but model calls go through OpenRouter now. ${fix}`;
+  if (apiKey.startsWith("ng-")) return `Naga is no longer supported. ${fix}`;
+  return null;
 }
 function engineBaseUrl(resource) {
   const location = resource.match(/\/locations\/([a-z0-9-]+)\//)?.[1];
@@ -83,6 +87,7 @@ function buildRunRequest(resource, sessionId, message) {
 export {
   apiKeyProblem as a,
   buildRunRequest as b,
+  directCallKeyProblem as d,
   engineBaseUrl as e,
   getSessionId as g,
   providerFromKey as p,

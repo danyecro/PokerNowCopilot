@@ -1,79 +1,87 @@
-export const DEFAULT_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
 
 /** Which upstream a model is routed to. Explicit tag beats guessing from the key. */
-export type Provider = 'openrouter' | 'naga' | 'openai' | 'gemini' | 'agentengine';
+export type Provider = 'openrouter' | 'openai' | 'agentengine';
 
 type ModelEntry = {
   id: string;
   label: string;
   provider: Provider;
   /**
-   * OpenRouter model whose `reasoning_config.default_reasoning_enabled` is true.
-   * Reasoning tokens are billed against `max_tokens`, so with our 400–600 token
-   * cap the thinking trace can eat the whole budget and the answer comes back
-   * empty. buildBody sends `reasoning: { enabled: false }` for these.
+   * OpenRouter model whose reasoning is optional (`reasoning.mandatory` is false
+   * in /api/v1/models) and may be on by default. Reasoning tokens are billed
+   * against `max_tokens`, so with our 400–600 token cap the thinking trace can
+   * eat the whole budget and the answer comes back empty. buildBody sends
+   * `reasoning: { enabled: false }` for these.
+   *
+   * Never set it on a model whose reasoning is mandatory: OpenRouter rejects
+   * the request instead of ignoring the flag.
    */
   reasoningDefaultOn?: boolean;
 };
 
 export const AVAILABLE_MODELS = [
-  // ── Google Gemini API (key: AIza...) — ai.google.dev/gemini-api ───────────
-  // The options page can refresh this list from the live /v1beta/models
-  // endpoint, which is authoritative; these are the stable ids to start from.
-  { id: 'gemini-2.5-flash',      label: '⭐ Gemini 2.5 Flash (fast, free tier)', provider: 'gemini' },
-  { id: 'gemini-2.5-pro',        label: 'Gemini 2.5 Pro (strongest)',            provider: 'gemini' },
-  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (cheapest)',      provider: 'gemini' },
-  { id: 'gemini-2.0-flash',      label: 'Gemini 2.0 Flash',                      provider: 'gemini' },
-  // ── OpenRouter FREE (key: sk-or-...) — catalog checked 2026-07-27 ─────────
-  // Excluded from the live free list on purpose:
-  //   google/gemma-4-31b-it:free            90% of requests rate-limited (11k ok / 103k limited per day)
-  //   poolside/laguna-s-2.1:free            31% rate-limited
-  //   poolside/laguna-m.1:free              deprecation_date 2026-07-28
-  //   poolside/laguna-xs-2.1:free           agentic-coding model, wrong fit
-  //   nvidia/nemotron-nano-12b-v2-vl:free   endpoint status -2 (deranked)
-  //   nvidia/nemotron-3.5-content-safety    guardrail classifier, not a chat model
-  //   *-embed-*, *-rerank-*                 embeddings/rerank endpoints
-  { id: 'inclusionai/ling-3.0-flash:free',           label: '⭐ Ling 3.0 Flash (Free, Fastest)',      provider: 'openrouter', reasoningDefaultOn: true },
-  { id: 'nvidia/nemotron-3-ultra-550b-a55b:free',    label: 'Nemotron 3 Ultra 550B (Free, Smartest)', provider: 'openrouter', reasoningDefaultOn: true },
-  { id: 'nvidia/nemotron-3-super-120b-a12b:free',    label: 'Nemotron 3 Super 120B (Free)',          provider: 'openrouter', reasoningDefaultOn: true },
-  { id: 'google/gemma-4-26b-a4b-it:free',            label: 'Gemma 4 26B (Free, no reasoning)',      provider: 'openrouter' },
-  { id: 'nvidia/nemotron-3-nano-30b-a3b:free',       label: 'Nemotron 3 Nano 30B (Free, lowest TTFB)', provider: 'openrouter', reasoningDefaultOn: true },
-  { id: 'openai/gpt-oss-20b:free',                   label: 'GPT-OSS 20B (Free)',                    provider: 'openrouter', reasoningDefaultOn: true },
-  { id: 'nvidia/nemotron-nano-9b-v2:free',           label: 'Nemotron Nano 9B v2 (Free)',            provider: 'openrouter', reasoningDefaultOn: true },
-  { id: 'cohere/north-mini-code:free',               label: 'North Mini Code (Free, 15 req/min)',    provider: 'openrouter', reasoningDefaultOn: true },
-  { id: 'openrouter/free',                           label: 'Free Models Router (random free model)', provider: 'openrouter' },
-  // ── Naga free tier — key prefix "ng-"; 10 req/min, 100 req/day ────────────
-  // docs.naga.ac/build/rate-limits
-  { id: 'llama-3.3-70b-instruct:free',               label: '⭐ Llama 3.3 70B (Free via Naga)',      provider: 'naga' },
-  { id: 'nemotron-3-super-120b-a12b:free',           label: 'Nemotron Super 120B (Free via Naga)',  provider: 'naga' },
-  // Perplexity route behind Naga's proxy. Verified 2026-07-27: returns 503
-  // "upstream source" for every request shape. Kept selectable because the
-  // route has worked before and may recover — the retry logic and the explicit
-  // 503 message in aiClient handle it while it is down.
-  { id: 'sonar:free',                                label: 'Sonar (Free via Naga) — upstream flaky', provider: 'naga' },
-  // ── OpenRouter PAID (key: sk-or-...) ─────────────────────────────────────
+  // ── OpenRouter FREE (key: sk-or-...) — catalog checked 2026-12-06 ─────────
+  // Source: openrouter.ai/models?variant=free. Each id below was confirmed in
+  // the public /api/v1/models catalog (chat completions, max_tokens,
+  // temperature) and its `reasoning` block read for the flag.
+  // Free limits: 20 requests/min and 50/day, or 1000/day once 10 credits have
+  // ever been bought — openrouter.ai/docs/api-reference/limits
+  //
+  // On that page but left out on purpose:
+  //   ~recursive/flint-latest:free, recursive/flint-v1.1:free
+  //       reasoning is mandatory — it cannot be switched off, so the trace eats
+  //       the whole 400–600 token cap; also a coding-agent model
+  //   liquid/lfm-3-1.7b:free       mandatory reasoning, and 1.7B is too small
+  //   scaledown/toolcall:free      constrained decoder: only ever returns a tool call
+  //   perplexity/pplx-decider-*, antdigital/lingdt-*, respan/span-*
+  //       scoring models: they answer with probabilities, not chat text
+  //   fish-audio/*, heygen/*       speech
+  //   nvidia/nemotron-*-embed-*, nvidia/nemotron-3.5-rerank-8b   embeddings / rerank
+  { id: 'nvidia/nemotron-3.5-super-vl:free',                   label: '⭐ Nemotron 3.5 Super 120B (Free)',          provider: 'openrouter', reasoningDefaultOn: true },
+  { id: 'nvidia/nemotron-3.5-lightning:free',                 label: 'Nemotron 3.5 Lightning 30B (Free, fast)',   provider: 'openrouter', reasoningDefaultOn: true },
+  { id: 'baidu/ernie-5.5-flash-preview:free',                 label: 'ERNIE 5.5 Flash (Free, fast)',              provider: 'openrouter', reasoningDefaultOn: true },
+  { id: 'nvidia/nemotron-3-ultra-550b-a55b:free',             label: 'Nemotron 3 Ultra 550B (Free, strongest)',   provider: 'openrouter', reasoningDefaultOn: true },
+  { id: 'google/gemma-4-31b-it:free',                         label: 'Gemma 4 31B (Free, no reasoning)',          provider: 'openrouter' },
+  { id: 'google/gemma-4-26b-a4b-it:free',                     label: 'Gemma 4 26B (Free, no reasoning)',          provider: 'openrouter' },
+  { id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', label: 'Nemotron 3 Nano Omni 30B (Free)',           provider: 'openrouter', reasoningDefaultOn: true },
+  { id: 'particle-ai/particle-1:free',                        label: 'Particle-1 (Free, coding-tuned)',           provider: 'openrouter', reasoningDefaultOn: true },
+  // The router is not on that page but is a live OpenRouter id (zero-priced in
+  // the catalog). It hands the request to any free model that fits it.
+  { id: 'openrouter/free',                                    label: 'Free Models Router (random free model)',    provider: 'openrouter' },
+  // ── OpenRouter PAID (key: sk-or-...) — both ids confirmed 2026-12-06 ──────
   // NOTE: the old 'anthropic/claude-sonnet-4-5' id used the wrong slug shape;
-  // OpenRouter's own traffic data lists 'anthropic/claude-sonnet-5-20260630'.
-  { id: 'anthropic/claude-sonnet-5',                 label: 'Claude Sonnet 5 (Paid)',               provider: 'openrouter' },
-  { id: 'openai/gpt-4o',                             label: 'GPT-4o via OpenRouter (Paid)',         provider: 'openrouter' },
+  // the catalog's canonical slug is 'anthropic/claude-sonnet-5-20260630'.
+  // Sonnet 5 reasons by default but accepts reasoning off, so it gets the same
+  // switch-off as the free models above.
+  { id: 'anthropic/claude-sonnet-5',                          label: 'Claude Sonnet 5 (Paid)',                    provider: 'openrouter', reasoningDefaultOn: true },
+  { id: 'openai/gpt-4o',                                      label: 'GPT-4o via OpenRouter (Paid)',              provider: 'openrouter' },
 ] as const satisfies ReadonlyArray<ModelEntry>;
 
 /**
  * Models that were selectable in an earlier version but are dead or removed.
  * Stored settings pointing at these are silently migrated on read, so a user
- * who picked sonar:free does not stay stuck on a 503 route.
+ * who picked one does not stay stuck on a 404.
+ *
+ * Gemini and Naga ids are not listed: they carry no vendor prefix, which every
+ * OpenRouter slug has, and migrateModel moves any such id to the default.
  */
 export const RETIRED_MODELS: Readonly<Record<string, string>> = {
-  // Naga (bare ids)
-  'llama-4-scout-17b-16e-instruct:free':             'llama-3.3-70b-instruct:free',
-  'nemotron-3-ultra-550b-a55b:free':                 'nemotron-3-super-120b-a12b:free',
-  // OpenRouter (vendor-prefixed ids) — gone from the free catalog as of 2026-07-27
-  'nousresearch/hermes-3-llama-3.1-405b:free':       'inclusionai/ling-3.0-flash:free',
-  'meta-llama/llama-3.3-70b-instruct:free':          'inclusionai/ling-3.0-flash:free',
-  'moonshotai/kimi-k2.6:free':                       'inclusionai/ling-3.0-flash:free',
-  'qwen/qwen3-next-80b-a3b-instruct:free':           'inclusionai/ling-3.0-flash:free',
-  'openai/gpt-oss-120b:free':                        'openai/gpt-oss-20b:free',
-  'meta-llama/llama-3.2-3b-instruct:free':           'nvidia/nemotron-3-nano-30b-a3b:free',
+  // OpenRouter free ids that left the catalog — confirmed absent from
+  // /api/v1/models on 2026-12-06. Successors where the family carried on.
+  'nvidia/nemotron-3-super-120b-a12b:free':          'nvidia/nemotron-3.5-super-vl:free',
+  'nvidia/nemotron-3-nano-30b-a3b:free':             'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+  'nvidia/nemotron-nano-9b-v2:free':                 'nvidia/nemotron-3.5-lightning:free',
+  'inclusionai/ling-3.0-flash:free':                 DEFAULT_MODEL,
+  'openai/gpt-oss-20b:free':                         DEFAULT_MODEL,
+  'openai/gpt-oss-120b:free':                        DEFAULT_MODEL,
+  'cohere/north-mini-code:free':                     DEFAULT_MODEL,
+  'nousresearch/hermes-3-llama-3.1-405b:free':       DEFAULT_MODEL,
+  'meta-llama/llama-3.3-70b-instruct:free':          DEFAULT_MODEL,
+  'meta-llama/llama-3.2-3b-instruct:free':           DEFAULT_MODEL,
+  'moonshotai/kimi-k2.6:free':                       DEFAULT_MODEL,
+  'qwen/qwen3-next-80b-a3b-instruct:free':           DEFAULT_MODEL,
+  // Wrong slug shape
   'anthropic/claude-sonnet-4-5':                     'anthropic/claude-sonnet-5',
 };
 
@@ -88,42 +96,10 @@ export function hasReasoningOnByDefault(id: string): boolean {
 
 export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1/chat/completions';
 export const OPENAI_BASE_URL = 'https://api.openai.com/v1/chat/completions';
-export const NAGA_BASE_URL = 'https://api.naga.ac/v1/chat/completions';
-
-// ── Gemini ────────────────────────────────────────────────────────────────────
-// Not OpenAI-compatible: model in the path, key in x-goog-api-key, its own
-// request and stream shapes. ai.google.dev/gemini-api/docs
-export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
-
-/** Server-sent-events variant of generateContent for the given model. */
-export function geminiStreamUrl(modelId: string): string {
-  return `${GEMINI_BASE_URL}/models/${modelId}:streamGenerateContent?alt=sse`;
-}
-
-/** Lists the models this key may call — the live truth about available ids. */
-export const GEMINI_MODELS_URL = `${GEMINI_BASE_URL}/models`;
-
-/**
- * True for Gemini models whose thinking budget can be set to zero.
- *
- * 2.5 models think by default and those tokens count against maxOutputTokens,
- * the same trap the OpenRouter reasoning models set: at a 600-token cap the
- * trace eats the budget and the visible answer arrives empty. Flash and
- * Flash-Lite accept a budget of 0; Pro rejects it (128 is its minimum), so it
- * keeps thinking and gets a larger cap instead.
- */
-export function canDisableThinking(modelId: string): boolean {
-  // Thinking arrived with the 2.5 series; sending thinkingConfig to an older
-  // model is a 400, so the generations that never had it are excluded rather
-  // than matched for — a future 3.x Flash should get the budget switched off.
-  if (/^gemini-(1\.|2\.0)/.test(modelId)) return false;
-  return modelId.includes('flash');
-}
 
 // ── Retry policy ──────────────────────────────────────────────────────────────
-// Naga documents 503 as "upstream service error — retry with capped backoff",
-// and the same for 429/500. 400/401/402/403/410/422 are terminal.
-// docs.naga.ac/build/error-handling
+// Rate limits (429), request timeouts (408) and upstream hiccups (5xx) are
+// transient and get a capped backoff. 400/401/402/403/404/410/422 are terminal.
 export const MAX_ATTEMPTS = 4;
 export const RETRYABLE_STATUSES: readonly number[] = [408, 429, 500, 502, 503, 504];
 export const BACKOFF_BASE_MS = 1000;

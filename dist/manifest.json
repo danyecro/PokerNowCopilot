@@ -15,7 +15,6 @@
     "https://*.pokernow.com/*",
     "https://*.googleapis.com/*",
     "https://openrouter.ai/*",
-    "https://api.naga.ac/*",
     "https://api.openai.com/*"
   ],
 

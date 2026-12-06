@@ -21,14 +21,18 @@ const DEFAULT_SETTINGS: Settings = {
 /**
  * Migrates a stored model id that has since been retired or removed.
  *
- * An id that is merely unknown is kept: the options page can pull the live
- * Gemini catalog, and resetting a model this build has never heard of would
- * silently undo that choice on the next read.
+ * A vendor-prefixed id this build merely does not list is kept — it may well be
+ * a valid OpenRouter slug, and resetting it would silently undo the choice. An
+ * id with no vendor prefix cannot be an OpenRouter slug at all: it is a leftover
+ * from the Gemini ("gemini-2.5-flash") or Naga ("sonar:free") providers, which
+ * are gone, so it falls back to the default instead of failing with a 404.
  */
 function migrateModel(model: string): string {
   if (!model) return DEFAULT_MODEL;
   if (isKnownModel(model)) return model;
-  return RETIRED_MODELS[model] ?? model;
+  const retired = RETIRED_MODELS[model];
+  if (retired) return retired;
+  return model.includes('/') ? model : DEFAULT_MODEL;
 }
 
 export async function getSettings(): Promise<Settings> {

@@ -11,13 +11,11 @@
 
     <div class="field">
       <label for="api-key">API Key</label>
-      <input type="password" id="api-key" placeholder="AIza… or AQ.…" autocomplete="off" />
+      <input type="password" id="api-key" placeholder="sk-or-…" autocomplete="off" />
       <small>
-        Gemini key from <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>
-        or the Cloud Console (<code>AIza…</code> and <code>AQ.…</code> both work). A Cloud key must have
-        the <em>Generative Language API</em> enabled, and no HTTP-referrer restriction — an extension
-        sends none. OpenRouter (<code>sk-or-</code>), Naga (<code>ng-</code>) and OpenAI (<code>sk-</code>)
-        keys still work too. Stored locally, sent only to that provider.
+        OpenRouter key (<code>sk-or-…</code>) from
+        <a href="https://openrouter.ai/keys" target="_blank">openrouter.ai/keys</a>. The free models
+        need no credits, just the key. Stored locally, sent only to OpenRouter.
       </small>
       <small id="key-provider" class="provider-hint"></small>
     </div>
@@ -25,12 +23,9 @@
     <div class="field">
       <label for="model">AI Model</label>
       <select id="model"></select>
-      <div class="model-actions">
-        <button type="button" id="btn-refresh-models">Load Gemini models</button>
-        <span id="models-status"></span>
-      </div>
-      <small>Gemini 2.5 Flash is the default: fast, free tier, thinking switched off so the
-        answer fits the token budget.</small>
+      <small>Nemotron 3.5 Super is the default: free, with thinking switched off so the answer
+        fits the token budget. Free models are capped at 20 requests a minute and 50 a day
+        (1000 a day once you have bought 10 credits).</small>
     </div>
 
     <div class="field">
@@ -39,8 +34,11 @@
              placeholder="projects/…/locations/…/reasoningEngines/…" />
       <small>
         Resource name of a deployed ADK agent — copy it from the Agent Engine console.
-        Uses the same API key, which must allow the <em>Agent Platform API</em>
-        (<code>aiplatform.googleapis.com</code>). Leave empty to always call the model directly.
+        The agent is called with the API key above, so for this the key has to be a Google one
+        (<code>AIza…</code> or <code>AQ.…</code>) that allows the <em>Agent Platform API</em>
+        (<code>aiplatform.googleapis.com</code>) — an OpenRouter key does not work here, and a Google
+        key cannot make the direct model calls, so choose “Everything” below. Leave empty to always
+        call the model directly.
       </small>
     </div>
 

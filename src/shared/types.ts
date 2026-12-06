@@ -144,7 +144,10 @@ export type AgentEngineMode = 'off' | 'exploit' | 'all';
 
 
 export interface Settings {
-  /** Provider-agnostic: Gemini (AIza…), OpenRouter (sk-or-…), Naga, OpenAI. */
+  /**
+   * OpenRouter key (sk-or-…) for model calls. A Google key (AIza…, AQ.…) is
+   * kept only for Agent Engine, which authenticates with it.
+   */
   apiKey: string;
   model: string;
   autoAnalyze: boolean;

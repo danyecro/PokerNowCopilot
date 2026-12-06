@@ -75,59 +75,60 @@
     }
     return ok;
   }
-  const DEFAULT_MODEL = "gemini-2.5-flash";
+  const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
   const AVAILABLE_MODELS = [
-    // ── Google Gemini API (key: AIza...) — ai.google.dev/gemini-api ───────────
-    // The options page can refresh this list from the live /v1beta/models
-    // endpoint, which is authoritative; these are the stable ids to start from.
-    { id: "gemini-2.5-flash", label: "⭐ Gemini 2.5 Flash (fast, free tier)", provider: "gemini" },
-    { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro (strongest)", provider: "gemini" },
-    { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite (cheapest)", provider: "gemini" },
-    { id: "gemini-2.0-flash", label: "Gemini 2.0 Flash", provider: "gemini" },
-    // ── OpenRouter FREE (key: sk-or-...) — catalog checked 2026-07-27 ─────────
-    // Excluded from the live free list on purpose:
-    //   google/gemma-4-31b-it:free            90% of requests rate-limited (11k ok / 103k limited per day)
-    //   poolside/laguna-s-2.1:free            31% rate-limited
-    //   poolside/laguna-m.1:free              deprecation_date 2026-07-28
-    //   poolside/laguna-xs-2.1:free           agentic-coding model, wrong fit
-    //   nvidia/nemotron-nano-12b-v2-vl:free   endpoint status -2 (deranked)
-    //   nvidia/nemotron-3.5-content-safety    guardrail classifier, not a chat model
-    //   *-embed-*, *-rerank-*                 embeddings/rerank endpoints
-    { id: "inclusionai/ling-3.0-flash:free", label: "⭐ Ling 3.0 Flash (Free, Fastest)", provider: "openrouter", reasoningDefaultOn: true },
-    { id: "nvidia/nemotron-3-ultra-550b-a55b:free", label: "Nemotron 3 Ultra 550B (Free, Smartest)", provider: "openrouter", reasoningDefaultOn: true },
-    { id: "nvidia/nemotron-3-super-120b-a12b:free", label: "Nemotron 3 Super 120B (Free)", provider: "openrouter", reasoningDefaultOn: true },
+    // ── OpenRouter FREE (key: sk-or-...) — catalog checked 2026-12-06 ─────────
+    // Source: openrouter.ai/models?variant=free. Each id below was confirmed in
+    // the public /api/v1/models catalog (chat completions, max_tokens,
+    // temperature) and its `reasoning` block read for the flag.
+    // Free limits: 20 requests/min and 50/day, or 1000/day once 10 credits have
+    // ever been bought — openrouter.ai/docs/api-reference/limits
+    //
+    // On that page but left out on purpose:
+    //   ~recursive/flint-latest:free, recursive/flint-v1.1:free
+    //       reasoning is mandatory — it cannot be switched off, so the trace eats
+    //       the whole 400–600 token cap; also a coding-agent model
+    //   liquid/lfm-3-1.7b:free       mandatory reasoning, and 1.7B is too small
+    //   scaledown/toolcall:free      constrained decoder: only ever returns a tool call
+    //   perplexity/pplx-decider-*, antdigital/lingdt-*, respan/span-*
+    //       scoring models: they answer with probabilities, not chat text
+    //   fish-audio/*, heygen/*       speech
+    //   nvidia/nemotron-*-embed-*, nvidia/nemotron-3.5-rerank-8b   embeddings / rerank
+    { id: "nvidia/nemotron-3.5-super-vl:free", label: "⭐ Nemotron 3.5 Super 120B (Free)", provider: "openrouter", reasoningDefaultOn: true },
+    { id: "nvidia/nemotron-3.5-lightning:free", label: "Nemotron 3.5 Lightning 30B (Free, fast)", provider: "openrouter", reasoningDefaultOn: true },
+    { id: "baidu/ernie-5.5-flash-preview:free", label: "ERNIE 5.5 Flash (Free, fast)", provider: "openrouter", reasoningDefaultOn: true },
+    { id: "nvidia/nemotron-3-ultra-550b-a55b:free", label: "Nemotron 3 Ultra 550B (Free, strongest)", provider: "openrouter", reasoningDefaultOn: true },
+    { id: "google/gemma-4-31b-it:free", label: "Gemma 4 31B (Free, no reasoning)", provider: "openrouter" },
     { id: "google/gemma-4-26b-a4b-it:free", label: "Gemma 4 26B (Free, no reasoning)", provider: "openrouter" },
-    { id: "nvidia/nemotron-3-nano-30b-a3b:free", label: "Nemotron 3 Nano 30B (Free, lowest TTFB)", provider: "openrouter", reasoningDefaultOn: true },
-    { id: "openai/gpt-oss-20b:free", label: "GPT-OSS 20B (Free)", provider: "openrouter", reasoningDefaultOn: true },
-    { id: "nvidia/nemotron-nano-9b-v2:free", label: "Nemotron Nano 9B v2 (Free)", provider: "openrouter", reasoningDefaultOn: true },
-    { id: "cohere/north-mini-code:free", label: "North Mini Code (Free, 15 req/min)", provider: "openrouter", reasoningDefaultOn: true },
+    { id: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", label: "Nemotron 3 Nano Omni 30B (Free)", provider: "openrouter", reasoningDefaultOn: true },
+    { id: "particle-ai/particle-1:free", label: "Particle-1 (Free, coding-tuned)", provider: "openrouter", reasoningDefaultOn: true },
+    // The router is not on that page but is a live OpenRouter id (zero-priced in
+    // the catalog). It hands the request to any free model that fits it.
     { id: "openrouter/free", label: "Free Models Router (random free model)", provider: "openrouter" },
-    // ── Naga free tier — key prefix "ng-"; 10 req/min, 100 req/day ────────────
-    // docs.naga.ac/build/rate-limits
-    { id: "llama-3.3-70b-instruct:free", label: "⭐ Llama 3.3 70B (Free via Naga)", provider: "naga" },
-    { id: "nemotron-3-super-120b-a12b:free", label: "Nemotron Super 120B (Free via Naga)", provider: "naga" },
-    // Perplexity route behind Naga's proxy. Verified 2026-07-27: returns 503
-    // "upstream source" for every request shape. Kept selectable because the
-    // route has worked before and may recover — the retry logic and the explicit
-    // 503 message in aiClient handle it while it is down.
-    { id: "sonar:free", label: "Sonar (Free via Naga) — upstream flaky", provider: "naga" },
-    // ── OpenRouter PAID (key: sk-or-...) ─────────────────────────────────────
+    // ── OpenRouter PAID (key: sk-or-...) — both ids confirmed 2026-12-06 ──────
     // NOTE: the old 'anthropic/claude-sonnet-4-5' id used the wrong slug shape;
-    // OpenRouter's own traffic data lists 'anthropic/claude-sonnet-5-20260630'.
-    { id: "anthropic/claude-sonnet-5", label: "Claude Sonnet 5 (Paid)", provider: "openrouter" },
+    // the catalog's canonical slug is 'anthropic/claude-sonnet-5-20260630'.
+    // Sonnet 5 reasons by default but accepts reasoning off, so it gets the same
+    // switch-off as the free models above.
+    { id: "anthropic/claude-sonnet-5", label: "Claude Sonnet 5 (Paid)", provider: "openrouter", reasoningDefaultOn: true },
     { id: "openai/gpt-4o", label: "GPT-4o via OpenRouter (Paid)", provider: "openrouter" }
   ];
   const RETIRED_MODELS = {
-    // Naga (bare ids)
-    "llama-4-scout-17b-16e-instruct:free": "llama-3.3-70b-instruct:free",
-    "nemotron-3-ultra-550b-a55b:free": "nemotron-3-super-120b-a12b:free",
-    // OpenRouter (vendor-prefixed ids) — gone from the free catalog as of 2026-07-27
-    "nousresearch/hermes-3-llama-3.1-405b:free": "inclusionai/ling-3.0-flash:free",
-    "meta-llama/llama-3.3-70b-instruct:free": "inclusionai/ling-3.0-flash:free",
-    "moonshotai/kimi-k2.6:free": "inclusionai/ling-3.0-flash:free",
-    "qwen/qwen3-next-80b-a3b-instruct:free": "inclusionai/ling-3.0-flash:free",
-    "openai/gpt-oss-120b:free": "openai/gpt-oss-20b:free",
-    "meta-llama/llama-3.2-3b-instruct:free": "nvidia/nemotron-3-nano-30b-a3b:free",
+    // OpenRouter free ids that left the catalog — confirmed absent from
+    // /api/v1/models on 2026-12-06. Successors where the family carried on.
+    "nvidia/nemotron-3-super-120b-a12b:free": "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3-nano-30b-a3b:free": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "nvidia/nemotron-nano-9b-v2:free": "nvidia/nemotron-3.5-lightning:free",
+    "inclusionai/ling-3.0-flash:free": DEFAULT_MODEL,
+    "openai/gpt-oss-20b:free": DEFAULT_MODEL,
+    "openai/gpt-oss-120b:free": DEFAULT_MODEL,
+    "cohere/north-mini-code:free": DEFAULT_MODEL,
+    "nousresearch/hermes-3-llama-3.1-405b:free": DEFAULT_MODEL,
+    "meta-llama/llama-3.3-70b-instruct:free": DEFAULT_MODEL,
+    "meta-llama/llama-3.2-3b-instruct:free": DEFAULT_MODEL,
+    "moonshotai/kimi-k2.6:free": DEFAULT_MODEL,
+    "qwen/qwen3-next-80b-a3b-instruct:free": DEFAULT_MODEL,
+    // Wrong slug shape
     "anthropic/claude-sonnet-4-5": "anthropic/claude-sonnet-5"
   };
   function isKnownModel(id) {
@@ -615,7 +616,9 @@
   function migrateModel(model) {
     if (!model) return DEFAULT_MODEL;
     if (isKnownModel(model)) return model;
-    return RETIRED_MODELS[model] ?? model;
+    const retired = RETIRED_MODELS[model];
+    if (retired) return retired;
+    return model.includes("/") ? model : DEFAULT_MODEL;
   }
   async function getSettings() {
     const stored = ((result) => result[STORAGE_KEYS.SETTINGS] ?? {})(

@@ -4,9 +4,6 @@ import {
   AVAILABLE_MODELS,
   OPENROUTER_BASE_URL,
   OPENAI_BASE_URL,
-  NAGA_BASE_URL,
-  canDisableThinking,
-  geminiStreamUrl,
   MAX_ATTEMPTS,
   RETRYABLE_STATUSES,
   BACKOFF_BASE_MS,
@@ -15,7 +12,7 @@ import {
   hasReasoningOnByDefault,
   type Provider,
 } from '../shared/constants';
-import { apiKeyProblem, providerFromKey, sanitizeApiKey } from '../shared/apiKey';
+import { apiKeyProblem, directCallKeyProblem, providerFromKey, sanitizeApiKey } from '../shared/apiKey';
 import { buildRunRequest, getSessionId, resetSession } from './agentEngineClient';
 import { buildPrompt, buildExploitPrompt } from './promptBuilder';
 
@@ -29,24 +26,25 @@ export type StatusCallback  = (label: string)  => void;
 // ── Endpoint resolver ─────────────────────────────────────────────────────────
 
 function resolveProvider(apiKey: string, model: string): Provider {
-  // Key prefix is authoritative: a Naga key cannot talk to OpenRouter no matter
-  // which model is selected. Fall back to the catalog tag for unknown prefixes,
-  // then to the model id — a freshly fetched Gemini id is not in the catalog.
+  // Key prefix is authoritative: an OpenAI key cannot talk to OpenRouter no
+  // matter which model is selected. Fall back to the catalog tag for unknown
+  // prefixes, then to OpenRouter — the one upstream a vendor-prefixed slug that
+  // is not in the catalog can still belong to.
   return providerFromKey(apiKey)
       ?? AVAILABLE_MODELS.find(m => m.id === model)?.provider
-      ?? (model.startsWith('gemini') ? 'gemini' : 'naga');
+      ?? 'openrouter';
 }
 
 /**
- * Catches the common misconfiguration of a model from provider A selected while
- * a provider-B key is saved — otherwise the user just gets a bare 404.
+ * Catches a saved key that cannot reach the selected model — otherwise the user
+ * just gets a bare 404. Every catalog model is served through OpenRouter, so an
+ * OpenAI key (the only other kind providerFromKey names) is always a mismatch.
  */
 function modelProviderMismatch(provider: Provider, model: string): string | null {
   const known = AVAILABLE_MODELS.find(m => m.id === model);
   if (!known || known.provider === provider) return null;
-  const usable = AVAILABLE_MODELS.filter(m => m.provider === provider).map(m => m.id);
-  return `Model "${model}" belongs to ${known.provider}, but the saved API key is a ${provider} key. `
-       + `Pick one of these in the extension settings: ${usable.join(', ')}`;
+  return `Model "${model}" is served through OpenRouter, but the saved API key is a ${provider} key. `
+       + `Paste an OpenRouter key (sk-or-…) in the extension settings.`;
 }
 
 function resolveEndpointAndHeaders(apiKey: string, model: string): {
@@ -56,19 +54,6 @@ function resolveEndpointAndHeaders(apiKey: string, model: string): {
   modelId: string;
 } {
   const provider = resolveProvider(apiKey, model);
-
-  if (provider === 'gemini') {
-    // Google authenticates with its own header, and the model lives in the URL
-    // rather than the body. A Bearer token here means an OAuth access token,
-    // which an AI Studio key is not.
-    const modelId = model.replace(/^models\//, '');
-    return {
-      provider,
-      url: geminiStreamUrl(modelId),
-      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
-      modelId,
-    };
-  }
 
   const headers: Record<string, string> = {
     'Authorization': `Bearer ${apiKey}`,
@@ -81,11 +66,6 @@ function resolveEndpointAndHeaders(apiKey: string, model: string): {
     return { provider, url: OPENROUTER_BASE_URL, headers, modelId: model };
   }
 
-  if (provider === 'naga') {
-    // Naga model ids are bare (e.g. "sonar:free") — no vendor prefix.
-    return { provider, url: NAGA_BASE_URL, headers, modelId: model };
-  }
-
   // OpenAI directly — strip the "openai/" prefix if it came from an OR id.
   const modelId = model.startsWith('openai/') ? model.slice(7) : model;
   return { provider, url: OPENAI_BASE_URL, headers, modelId };
@@ -93,12 +73,7 @@ function resolveEndpointAndHeaders(apiKey: string, model: string): {
 
 // ── Request body ──────────────────────────────────────────────────────────────
 
-/**
- * Naga's chat-completions schema has no `max_tokens` — the output cap is
- * `max_completion_tokens`. Sending the legacy name gets the request rejected
- * or forwarded malformed to the upstream provider.
- * docs.naga.ac/api-reference/chat-completions/create-a-chat-completion
- */
+/** The OpenAI-shaped chat body that both OpenRouter and OpenAI accept. */
 function buildBody(
   provider: Provider,
   modelId: string,
@@ -107,25 +82,6 @@ function buildBody(
   maxTokens: number,
   temperature: number,
 ): object {
-  if (provider === 'gemini') {
-    const generationConfig: Record<string, unknown> = {
-      temperature,
-      maxOutputTokens: maxTokens,
-    };
-    if (canDisableThinking(modelId)) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    } else {
-      // Pro cannot switch thinking off, so the cap has to cover the trace as
-      // well or the answer comes back empty with finishReason MAX_TOKENS.
-      generationConfig.maxOutputTokens = maxTokens * 4;
-    }
-    return {
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig,
-    };
-  }
-
   const base: Record<string, unknown> = {
     model: modelId,
     messages: [
@@ -136,14 +92,11 @@ function buildBody(
     temperature,
   };
 
-  if (provider === 'naga') {
-    return { ...base, max_completion_tokens: maxTokens };
-  }
-
   // Most of OpenRouter's current free models are reasoning models with thinking
   // on by default, and reasoning tokens count against max_tokens. At 400–600
   // tokens the trace can consume the entire budget and the visible answer comes
-  // back empty or truncated mid-sentence, so switch it off.
+  // back empty or truncated mid-sentence, so switch it off. Only models whose
+  // reasoning is optional carry the flag: a mandatory one rejects the request.
   if (provider === 'openrouter' && hasReasoningOnByDefault(modelId)) {
     base.reasoning = { enabled: false };
   }
@@ -152,7 +105,7 @@ function buildBody(
 
 // ── Retry-aware fetch ─────────────────────────────────────────────────────────
 
-/** Naga/OpenAI/OpenRouter all wrap errors as { error: { type, message } }. */
+/** OpenRouter and OpenAI both wrap errors as { error: { type, message } }. */
 function parseApiError(text: string): { type?: string; message?: string; retryAfterSec?: number } {
   try {
     const parsed = JSON.parse(text);
@@ -198,9 +151,9 @@ function backoffMs(attempt: number, resp: Response, parsed: { retryAfterSec?: nu
 }
 
 /**
- * Fetches a streaming OpenAI-compatible endpoint.
- * Retries the transient statuses (429/5xx — Naga documents 503 as an upstream
- * failure that should be retried with capped backoff) up to MAX_ATTEMPTS times,
+ * Fetches a streaming endpoint.
+ * Retries the transient statuses (408/429/5xx — a rate limit or upstream
+ * failure that a capped backoff can ride out) up to MAX_ATTEMPTS times,
  * calling onStatus each time so the UI can show what's happening. Client errors
  * (400/401/402/403/404/410/422) fail immediately with a readable message.
  */
@@ -256,8 +209,10 @@ async function fetchStreamWithRetry(
     if (attempt >= MAX_ATTEMPTS) {
       if (resp.status === 429) {
         onError(
-          `Rate limited — ${MAX_ATTEMPTS} attempts exhausted. Free tier allows ` +
-          `10 requests/min and 100/day. Wait a moment and try again.` +
+          `Rate limited — ${MAX_ATTEMPTS} attempts exhausted. Free usage is capped ` +
+          `(OpenRouter's free models: 20 requests/min and 50/day, 1000/day once 10 credits ` +
+          `have been bought), and a busy model can be limited upstream too. ` +
+          `Wait a moment or pick another model.` +
           (lastDetail ? ` (${lastDetail})` : ''),
         );
       } else {
@@ -288,11 +243,10 @@ async function fetchStreamWithRetry(
 /**
  * Pulls the visible text out of one streamed event.
  *
- * Gemini nests it under candidates[].content.parts[].text and can split a
- * single turn across several parts; the OpenAI-shaped providers put it in
- * choices[0].delta.content. Returns the text plus whether this event ends the
- * stream — Gemini never sends a [DONE] sentinel, it just marks a finishReason
- * and closes the body.
+ * The OpenAI-shaped providers put it in choices[0].delta.content — a reasoning
+ * model streams its trace separately, in delta.reasoning, which is ignored
+ * here. Agent Engine sends raw ADK events instead. Returns the text plus
+ * whether this event ends the stream.
  */
 function extractStreamChunk(payload: any, provider: Provider): { text: string; final: boolean } {
   if (provider === 'agentengine') {
@@ -308,22 +262,11 @@ function extractStreamChunk(payload: any, provider: Provider): { text: string; f
     return { text, final: Boolean(payload?.finish_reason) };
   }
 
-  if (provider === 'gemini') {
-    const candidate = payload?.candidates?.[0];
-    const parts = candidate?.content?.parts;
-    const text = Array.isArray(parts)
-      ? parts.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('')
-      : '';
-    // SAFETY / RECITATION / MAX_TOKENS all arrive as a finishReason, so a
-    // truncated answer still terminates cleanly instead of hanging.
-    return { text, final: Boolean(candidate?.finishReason) };
-  }
-
   const choice = payload?.choices?.[0];
   return {
     text: typeof choice?.delta?.content === 'string' ? choice.delta.content : '',
-    // Naga closes the stream after a chunk carrying finish_reason instead of
-    // sending the [DONE] sentinel, so treat that as terminal too.
+    // Some upstreams close the stream after a chunk carrying finish_reason
+    // instead of sending the [DONE] sentinel, so treat that as terminal too.
     final: Boolean(choice?.finish_reason),
   };
 }
@@ -454,6 +397,11 @@ async function run(
     await runOnAgentEngine(settings.agentEngineResource, apiKey, user, signal, cb);
     return;
   }
+
+  // A key left over from a provider this build no longer calls must not go out
+  // on the model request — see directCallKeyProblem.
+  const staleKey = directCallKeyProblem(apiKey);
+  if (staleKey) { cb.onError(staleKey); return; }
 
   const { provider, url, headers, modelId } = resolveEndpointAndHeaders(apiKey, settings.model);
   const mismatch = modelProviderMismatch(provider, settings.model);

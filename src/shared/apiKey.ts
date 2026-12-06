@@ -35,22 +35,34 @@ export function apiKeyProblem(key: string): string | null {
 /**
  * The provider a key can authenticate against, from its prefix.
  *
- * Authoritative where it answers: a Naga key cannot talk to OpenRouter no
- * matter which model is selected.
- *
- * Google issues two shapes. "AIza…" is the classic AI Studio key; keys created
- * in the Cloud Console come as "AQ.…". Both authenticate the same way, through
- * the x-goog-api-key header — only the prefix differs.
+ * Authoritative where it answers: an OpenAI key cannot talk to OpenRouter no
+ * matter which model is selected. Google and Naga keys are deliberately not
+ * answered here — see directCallKeyProblem.
  */
 export function providerFromKey(apiKey: string): Provider | null {
   if (apiKey.startsWith('sk-or-')) return 'openrouter';
-  if (apiKey.startsWith('ng-'))    return 'naga';
-  if (isGoogleKey(apiKey))         return 'gemini';
   if (apiKey.startsWith('sk-'))    return 'openai';
   return null;
 }
 
-/** Both Google key formats: AI Studio ("AIza…") and Cloud Console ("AQ.…"). */
+/**
+ * Both Google key formats: AI Studio ("AIza…") and Cloud Console ("AQ.…").
+ * Only Agent Engine still takes one, through the x-goog-api-key header.
+ */
 export function isGoogleKey(apiKey: string): boolean {
   return apiKey.startsWith('AIza') || apiKey.startsWith('AQ.');
+}
+
+/**
+ * Why this key must not go out on a direct model call, or null when it can.
+ *
+ * Google and Naga keys outlive the providers that took them: a stored one would
+ * otherwise be sent to OpenRouter as a Bearer token, which hands it to a third
+ * party and only comes back as a bare 401.
+ */
+export function directCallKeyProblem(apiKey: string): string | null {
+  const fix = 'Paste an OpenRouter key (sk-or-…) in the extension settings — free ones are at openrouter.ai/keys.';
+  if (isGoogleKey(apiKey)) return `This is a Google key, but model calls go through OpenRouter now. ${fix}`;
+  if (apiKey.startsWith('ng-')) return `Naga is no longer supported. ${fix}`;
+  return null;
 }

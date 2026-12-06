@@ -1,33 +1,28 @@
-import { h as getSettings, s as setSettings, G as GEMINI_MODELS_URL, A as AVAILABLE_MODELS } from "./chunks/storage.js";
-import { s as sanitizeApiKey, e as engineBaseUrl, p as providerFromKey } from "./chunks/agentEngineClient.js";
+import { g as getSettings, s as setSettings, A as AVAILABLE_MODELS } from "./chunks/storage.js";
+import { s as sanitizeApiKey, e as engineBaseUrl, p as providerFromKey, d as directCallKeyProblem } from "./chunks/agentEngineClient.js";
 const apiKeyInput = document.getElementById("api-key");
 const modelSelect = document.getElementById("model");
 const showOverlays = document.getElementById("show-overlays");
 const showSidePanel = document.getElementById("show-side-panel");
 const saveStatus = document.getElementById("save-status");
 const keyProviderHint = document.getElementById("key-provider");
-const modelsStatus = document.getElementById("models-status");
-const refreshBtn = document.getElementById("btn-refresh-models");
 const agentResource = document.getElementById("agent-resource");
 const agentMode = document.getElementById("agent-mode");
 const PROVIDER_LABEL = {
-  gemini: "Google Gemini",
   openrouter: "OpenRouter",
-  naga: "Naga",
   openai: "OpenAI",
   // Never inferred from a key — the agent is chosen by its resource name, and
   // it authenticates with whichever Google key is configured.
   agentengine: "Agent Engine"
 };
-function paintModels(extra = []) {
+function paintModels() {
   const selected = modelSelect.value;
   modelSelect.replaceChildren();
-  const all = [...extra, ...AVAILABLE_MODELS.filter((m) => !extra.some((e) => e.id === m.id))];
-  const providers = [...new Set(all.map((m) => m.provider))];
+  const providers = [...new Set(AVAILABLE_MODELS.map((m) => m.provider))];
   for (const provider of providers) {
     const group = document.createElement("optgroup");
     group.label = PROVIDER_LABEL[provider];
-    for (const m of all.filter((x) => x.provider === provider)) {
+    for (const m of AVAILABLE_MODELS.filter((x) => x.provider === provider)) {
       const opt = document.createElement("option");
       opt.value = m.id;
       opt.textContent = m.label;
@@ -44,67 +39,12 @@ function ensureOption(id) {
   opt.textContent = `${id} (saved)`;
   modelSelect.appendChild(opt);
 }
-async function loadGeminiModels() {
-  const key = sanitizeApiKey(apiKeyInput.value);
-  if (!key) {
-    setModelsStatus("Enter your Gemini key first.", "error");
-    return;
-  }
-  const owner = providerFromKey(key);
-  if (owner && owner !== "gemini") {
-    setModelsStatus(`That looks like a ${PROVIDER_LABEL[owner]} key, not a Google one.`, "error");
-    return;
-  }
-  refreshBtn.disabled = true;
-  setModelsStatus("Loading…");
-  try {
-    const resp = await fetch(GEMINI_MODELS_URL, {
-      headers: { "x-goog-api-key": key }
-    });
-    if (!resp.ok) {
-      const detail = await resp.text();
-      setModelsStatus(`HTTP ${resp.status} — ${shortError(detail)}`, "error");
-      return;
-    }
-    const body = await resp.json();
-    const usable = (body.models ?? []).filter((m) => m.supportedGenerationMethods?.includes("generateContent")).map((m) => ({
-      id: m.name.replace(/^models\//, ""),
-      label: m.displayName ? `${m.displayName} (${m.name.replace(/^models\//, "")})` : m.name,
-      provider: "gemini"
-    })).filter((m) => !m.id.includes("embedding") && !m.id.includes("aqa"));
-    if (usable.length === 0) {
-      setModelsStatus("Key works, but no chat models were returned.", "error");
-      return;
-    }
-    paintModels(usable);
-    ensureOption(modelSelect.value);
-    setModelsStatus(`${usable.length} models loaded.`);
-  } catch (e) {
-    setModelsStatus(e instanceof Error ? e.message : String(e), "error");
-  } finally {
-    refreshBtn.disabled = false;
-  }
-}
-function shortError(raw) {
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed?.error?.message ?? raw.slice(0, 120);
-  } catch {
-    return raw.slice(0, 120);
-  }
-}
-function setModelsStatus(text, kind = "") {
-  modelsStatus.textContent = text;
-  modelsStatus.className = kind;
-}
 function paintKeyHint() {
-  const provider = providerFromKey(sanitizeApiKey(apiKeyInput.value));
-  keyProviderHint.textContent = apiKeyInput.value.trim() === "" ? "" : provider ? `Detected: ${PROVIDER_LABEL[provider]}` : "Unrecognised key prefix — the model’s provider will be used.";
+  const key = sanitizeApiKey(apiKeyInput.value);
+  const provider = providerFromKey(key);
+  keyProviderHint.textContent = apiKeyInput.value.trim() === "" ? "" : provider ? `Detected: ${PROVIDER_LABEL[provider]}` : directCallKeyProblem(key) ?? "Unrecognised key prefix — the model’s provider will be used.";
 }
 apiKeyInput.addEventListener("input", paintKeyHint);
-refreshBtn.addEventListener("click", () => {
-  void loadGeminiModels();
-});
 async function load() {
   paintModels();
   const settings = await getSettings();

@@ -1,5 +1,5 @@
-import { h as getSettings, g as geminiStreamUrl, e as OPENROUTER_BASE_URL, N as NAGA_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, f as canDisableThinking, i as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/storage.js";
-import { s as sanitizeApiKey, a as apiKeyProblem, g as getSessionId, b as buildRunRequest, r as resetSession, p as providerFromKey } from "./chunks/agentEngineClient.js";
+import { g as getSettings, e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/storage.js";
+import { s as sanitizeApiKey, a as apiKeyProblem, d as directCallKeyProblem, g as getSessionId, b as buildRunRequest, r as resetSession, p as providerFromKey } from "./chunks/agentEngineClient.js";
 import { c as cardToString, b as boardToString } from "./chunks/cardUtils.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s) => s.isHero);
@@ -118,25 +118,15 @@ Keep each point to 1-2 sentences. Be direct and actionable.`;
 }
 let currentAbortController = null;
 function resolveProvider(apiKey, model) {
-  return providerFromKey(apiKey) ?? AVAILABLE_MODELS.find((m) => m.id === model)?.provider ?? (model.startsWith("gemini") ? "gemini" : "naga");
+  return providerFromKey(apiKey) ?? AVAILABLE_MODELS.find((m) => m.id === model)?.provider ?? "openrouter";
 }
 function modelProviderMismatch(provider, model) {
   const known = AVAILABLE_MODELS.find((m) => m.id === model);
   if (!known || known.provider === provider) return null;
-  const usable = AVAILABLE_MODELS.filter((m) => m.provider === provider).map((m) => m.id);
-  return `Model "${model}" belongs to ${known.provider}, but the saved API key is a ${provider} key. Pick one of these in the extension settings: ${usable.join(", ")}`;
+  return `Model "${model}" is served through OpenRouter, but the saved API key is a ${provider} key. Paste an OpenRouter key (sk-or-…) in the extension settings.`;
 }
 function resolveEndpointAndHeaders(apiKey, model) {
   const provider = resolveProvider(apiKey, model);
-  if (provider === "gemini") {
-    const modelId2 = model.replace(/^models\//, "");
-    return {
-      provider,
-      url: geminiStreamUrl(modelId2),
-      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-      modelId: modelId2
-    };
-  }
   const headers = {
     "Authorization": `Bearer ${apiKey}`,
     "Content-Type": "application/json"
@@ -146,29 +136,10 @@ function resolveEndpointAndHeaders(apiKey, model) {
     headers["X-Title"] = "PokerNow Copilot";
     return { provider, url: OPENROUTER_BASE_URL, headers, modelId: model };
   }
-  if (provider === "naga") {
-    return { provider, url: NAGA_BASE_URL, headers, modelId: model };
-  }
   const modelId = model.startsWith("openai/") ? model.slice(7) : model;
   return { provider, url: OPENAI_BASE_URL, headers, modelId };
 }
 function buildBody(provider, modelId, system, user, maxTokens, temperature) {
-  if (provider === "gemini") {
-    const generationConfig = {
-      temperature,
-      maxOutputTokens: maxTokens
-    };
-    if (canDisableThinking(modelId)) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    } else {
-      generationConfig.maxOutputTokens = maxTokens * 4;
-    }
-    return {
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig
-    };
-  }
   const base = {
     model: modelId,
     messages: [
@@ -178,9 +149,6 @@ function buildBody(provider, modelId, system, user, maxTokens, temperature) {
     stream: true,
     temperature
   };
-  if (provider === "naga") {
-    return { ...base, max_completion_tokens: maxTokens };
-  }
   if (provider === "openrouter" && hasReasoningOnByDefault(modelId)) {
     base.reasoning = { enabled: false };
   }
@@ -265,7 +233,7 @@ async function fetchStreamWithRetry(url, body, headers, model, signal, onStatus,
     if (attempt >= MAX_ATTEMPTS) {
       if (resp.status === 429) {
         onError(
-          `Rate limited — ${MAX_ATTEMPTS} attempts exhausted. Free tier allows 10 requests/min and 100/day. Wait a moment and try again.` + (lastDetail ? ` (${lastDetail})` : "")
+          `Rate limited — ${MAX_ATTEMPTS} attempts exhausted. Free usage is capped (OpenRouter's free models: 20 requests/min and 50/day, 1000/day once 10 credits have been bought), and a busy model can be limited upstream too. Wait a moment or pick another model.` + (lastDetail ? ` (${lastDetail})` : "")
         );
       } else {
         onError(
@@ -289,17 +257,11 @@ function extractStreamChunk(payload, provider) {
     const text = Array.isArray(parts) ? parts.filter((p) => p?.thought !== true).map((p) => typeof p?.text === "string" ? p.text : "").join("") : "";
     return { text, final: Boolean(payload?.finish_reason) };
   }
-  if (provider === "gemini") {
-    const candidate = payload?.candidates?.[0];
-    const parts = candidate?.content?.parts;
-    const text = Array.isArray(parts) ? parts.map((p) => typeof p?.text === "string" ? p.text : "").join("") : "";
-    return { text, final: Boolean(candidate?.finishReason) };
-  }
   const choice = payload?.choices?.[0];
   return {
     text: typeof choice?.delta?.content === "string" ? choice.delta.content : "",
-    // Naga closes the stream after a chunk carrying finish_reason instead of
-    // sending the [DONE] sentinel, so treat that as terminal too.
+    // Some upstreams close the stream after a chunk carrying finish_reason
+    // instead of sending the [DONE] sentinel, so treat that as terminal too.
     final: Boolean(choice?.finish_reason)
   };
 }
@@ -374,6 +336,11 @@ async function run(kind, system, user, maxTokens, temperature, cb) {
   }
   if (usesAgentEngine(settings, kind)) {
     await runOnAgentEngine(settings.agentEngineResource, apiKey, user, signal, cb);
+    return;
+  }
+  const staleKey = directCallKeyProblem(apiKey);
+  if (staleKey) {
+    cb.onError(staleKey);
     return;
   }
   const { provider, url, headers, modelId } = resolveEndpointAndHeaders(apiKey, settings.model);
