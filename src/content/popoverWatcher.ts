@@ -1,4 +1,5 @@
 import { SEL } from './selectors';
+import { readSeatIdentity } from './gameStateReader';
 import { writeStatsToOpenPopover } from './notesWriter';
 import type { PlayerStats } from '../shared/types';
 
@@ -29,8 +30,7 @@ export function startPopoverWatcher(getStats: StatsGetter): void {
         const seatEl = popover.closest('.table-player');
         if (!seatEl) continue;
 
-        const link = seatEl.querySelector<HTMLAnchorElement>('.table-player-name a');
-        const playerId = link?.getAttribute('href')?.split('/').pop() ?? '';
+        const playerId = readSeatIdentity(seatEl).playerId;
         if (!playerId) continue;
 
         const stats = getStats();

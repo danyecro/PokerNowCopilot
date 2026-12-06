@@ -1,16 +1,32 @@
 import type { Card, GameState, SeatState, Street } from '../shared/types';
 import { SEL } from './selectors';
 import { cardFromDom } from '../parser/cardUtils';
+import { positionLabels } from '../parser/positions';
+import { lookupPlayerId } from '../stats/statsEngine';
 import { isHeroTurn, readAvailableActions } from './actionReader';
 
-function extractPlayerId(playerEl: Element): string {
+/**
+ * Who sits in this seat: the name on screen and the stable player id.
+ *
+ * Seats used to carry a profile link (`href="/players/{id}"`) and the id came
+ * from there. PokerNow has since dropped the link, so the id is looked up by name
+ * in what the log has taught us — every log line names a player as `Name @ id`.
+ * `playerId` is '' while that is not known yet (nothing pulled so far).
+ */
+export function readSeatIdentity(playerEl: Element): { playerId: string; displayName: string; idFromDom: boolean } {
   const link = playerEl.querySelector(SEL.PLAYER_NAME_LINK);
-  return link?.getAttribute('href')?.split('/').pop() ?? '';
+  const nameEl = link ?? playerEl.querySelector(SEL.PLAYER_NAME_TEXT);
+  const displayName = nameEl?.textContent?.trim() ?? '';
+  const domId = link?.getAttribute('href')?.split('/').pop() ?? '';
+  return {
+    displayName,
+    playerId: domId || (displayName ? lookupPlayerId(displayName) ?? '' : ''),
+    idFromDom: domId !== '',
+  };
 }
 
 function extractDisplayName(playerEl: Element): string {
-  const link = playerEl.querySelector(SEL.PLAYER_NAME_LINK);
-  return link?.textContent?.trim() ?? '';
+  return readSeatIdentity(playerEl).displayName;
 }
 
 function extractNumber(el: Element | null, selector: string): number {
@@ -73,11 +89,15 @@ export function snapshotGameState(): {
   const nameToIdMap: Record<string, string> = {};
 
   document.querySelectorAll(SEL.ALL_PLAYERS).forEach(playerEl => {
-    const playerId = extractPlayerId(playerEl);
-    const displayName = extractDisplayName(playerEl);
-    if (!playerId || !displayName) return;
+    const identity = readSeatIdentity(playerEl);
+    const displayName = identity.displayName;
+    if (!displayName) return;
+    // An id we do not know yet (nothing pulled so far) must not drop the seat —
+    // the seat list, positions and pot odds do not need it. The name stands in
+    // as the key, which is also how stats for id-less log dialects are filed.
+    const playerId = identity.playerId || displayName;
 
-    nameToIdMap[displayName] = playerId;
+    if (identity.idFromDom) nameToIdMap[displayName] = playerId;
 
     const seatMatch = playerEl.className.match(/table-player-(\d+)/);
     const seatIndex = seatMatch ? parseInt(seatMatch[1]) : 0;
@@ -156,20 +176,5 @@ function assignPositions(seats: SeatState[], buttonSeat: number | undefined): vo
     const seatIdx = occupiedIndices[(btnIdx + i) % n];
     const seat = seats.find(s => s.seatIndex === seatIdx);
     if (seat) seat.position = labels[i];
-  }
-}
-
-/** Position label order starting at BTN, then SB, BB, UTG, … CO. */
-function positionLabels(n: number): string[] {
-  switch (n) {
-    case 2:  return ['BTN/SB', 'BB'];
-    case 3:  return ['BTN', 'SB', 'BB'];
-    case 4:  return ['BTN', 'SB', 'BB', 'UTG'];
-    case 5:  return ['BTN', 'SB', 'BB', 'UTG', 'CO'];
-    case 6:  return ['BTN', 'SB', 'BB', 'UTG', 'HJ', 'CO'];
-    case 7:  return ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'HJ', 'CO'];
-    case 8:  return ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'MP', 'HJ', 'CO'];
-    case 9:  return ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'MP', 'MP+1', 'HJ', 'CO'];
-    default: return ['BTN', 'SB', 'BB', ...Array.from({ length: n - 3 }, (_, i) => `P${i + 1}`)];
   }
 }

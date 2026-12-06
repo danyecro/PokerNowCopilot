@@ -1,5 +1,6 @@
 import type { PlayerStats } from '../shared/types';
 import { SEL } from './selectors';
+import { readSeatIdentity } from './gameStateReader';
 import { getBadgeColor, BADGE_COLORS } from '../ui/colors';
 import { MIN_HANDS_FOR_STATS } from '../shared/constants';
 
@@ -62,8 +63,7 @@ function syncBadges(): void {
   // Build current seat map from DOM
   seatMap.clear();
   document.querySelectorAll<Element>(SEL.ALL_PLAYERS).forEach(seatEl => {
-    const link = seatEl.querySelector<HTMLAnchorElement>(SEL.PLAYER_NAME_LINK);
-    const pid  = link?.getAttribute('href')?.split('/').pop() ?? '';
+    const pid = readSeatIdentity(seatEl).playerId;
     if (!pid || seatEl.classList.contains('you-player')) return;
     seatMap.set(pid, seatEl);
   });

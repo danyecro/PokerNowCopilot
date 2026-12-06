@@ -24,8 +24,12 @@ export const SEL = {
   HERO: '.table-player.you-player',
 
   // ── Per-seat elements ────────────────────────────────────
-  // href="/players/{stableId}" — use as cross-session key
+  // href="/players/{stableId}" — use as cross-session key. PokerNow dropped this
+  // link from the seats (checked on a live table, Dec 2026); the id now only
+  // appears in the log and on chat authors. Older tables may still have it.
   PLAYER_NAME_LINK: '.table-player-name a',
+  // The visible name, present with or without the link.
+  PLAYER_NAME_TEXT: '.table-player-name .table-player-name-text',
   PLAYER_STACK: '.table-player-stack .normal-value',
   // only in DOM when player has active bet > 0
   PLAYER_BET: '.table-player-bet-value .normal-value',
@@ -71,23 +75,31 @@ export const SEL = {
 // Card suit classes on .card-container: .card-h .card-d .card-c .card-s
 // Card rank class: .card-s-{rank}  (A K Q J T 2-9)
 
+/** True on a live game page. Everything else is a diagnostic, see reportMissingSelectors. */
 export function healthCheck(): boolean {
   const gameRoot = document.querySelector(SEL.GAME_ROOT);
   if (!gameRoot) {
     console.warn('[PokerNow Copilot] GAME_ROOT not found — not on a live game page');
     return false;
   }
+  return true;
+}
+
+/**
+ * Names the selectors that find nothing on the current page. Never a reason to
+ * stop: the log pull needs only the URL, and several of these (the pot, the log
+ * button) legitimately do not exist between hands or for a spectator. Failing
+ * init over them once silently disabled the whole extension on such tables.
+ */
+export function reportMissingSelectors(): string[] {
   const checks: [string, string][] = [
     ['SEATS', SEL.SEATS],
     ['POT_VALUE', SEL.POT_VALUE],
-    ['LOG_OPEN_BUTTON', SEL.LOG_OPEN_BUTTON],
+    ['PLAYER_NAME_TEXT', SEL.PLAYER_NAME_TEXT],
   ];
-  let ok = true;
-  for (const [name, selector] of checks) {
-    if (!document.querySelector(selector)) {
-      console.warn(`[PokerNow Copilot] Selector missing: ${name} (${selector})`);
-      ok = false;
-    }
+  const missing = checks.filter(([, selector]) => !document.querySelector(selector)).map(([name]) => name);
+  if (missing.length > 0) {
+    console.warn(`[PokerNow Copilot] Not on the page (yet): ${missing.join(', ')}`);
   }
-  return ok;
+  return missing;
 }
