@@ -1,23 +1,48 @@
 import type { Action, Card, Hand, PlayerIdentity, Street } from '../shared/types';
 import { parseCards } from './cardUtils';
 import { parseLogPlayer, tokenizeLine } from './logTokenizer';
+import { assignHandPositions } from './positions';
 
 export function parseHand(lines: string[]): Hand | null {
   let handId = '';
   let handNum = 0;
   let startedAt = Date.now();
   const players: string[] = [];
-  const positions: Record<string, string> = {};
+  const seats: Record<string, number> = {};
+  const stacks: Record<string, number> = {};
+  let dealer: string | undefined;
+  let smallBlindPoster: string | undefined;
+  let bigBlindPoster: string | undefined;
+  let smallBlind = 0;
+  let bigBlind = 0;
+  // A blind posted "and go all in" is the poster's whole stack, which can be far
+  // below the blind itself, so it says nothing certain about the blind level.
+  let smallBlindShort = false;
+  let bigBlindShort = false;
   let heroCards: [Card, Card] | undefined;
   const board: Card[] = [];
   const actions: Action[] = [];
-  let pot = 0;
   const winner: string[] = [];
   const showdownCards: Record<string, Card[]> = {};
   let currentStreet: Street = 'preflop';
   let actionOrder = 0;
   let foundStart = false;
+  let collectedTotal = 0;
   const identities: Record<string, PlayerIdentity> = {};
+
+  // The pot, built the way the table builds it. PokerNow writes "calls 50" and
+  // "raises to 50" as the total a player has in on that street, not the extra
+  // chips, so a player acting twice on one street (call a limp, then call a
+  // raise) must replace his figure instead of adding to it. Summing the
+  // amounts, as the first version did, double-counted every such player.
+  // Chips of finished streets move to `committed`; blinds missed and posted
+  // late are dead money and go there straight away.
+  let streetBets: Record<string, number> = {};
+  const committed: Record<string, number> = {};
+  const closeStreet = (): void => {
+    for (const [p, v] of Object.entries(streetBets)) committed[p] = (committed[p] ?? 0) + v;
+    streetBets = {};
+  };
 
   /** Records a player reference and its resolved identity exactly once. */
   const note = (raw: string): void => {
@@ -34,10 +59,15 @@ export function parseHand(lines: string[]): Hand | null {
         handId = token.handId;
         handNum = token.handNum;
         startedAt = Date.now();
+        dealer = token.dealer || undefined;
         break;
 
       case 'stacks':
-        for (const e of token.entries) note(e.name);
+        for (const e of token.entries) {
+          note(e.name);
+          seats[e.name] = e.seat;
+          stacks[e.name] = e.stack;
+        }
         break;
 
       case 'hero_cards': {
@@ -52,11 +82,23 @@ export function parseHand(lines: string[]): Hand | null {
           street: 'preflop',
           type: 'post',
           amount: token.amount,
-          isAllIn: false,
+          isAllIn: token.isAllIn,
           order: actionOrder++,
         });
-        pot += token.amount;
         note(token.player);
+        if (token.blind === 'sb') {
+          smallBlindPoster = token.player;
+          smallBlind = token.amount;
+          smallBlindShort = token.isAllIn;
+          streetBets[token.player] = token.amount;
+        } else if (token.blind === 'bb') {
+          bigBlindPoster = token.player;
+          bigBlind = token.amount;
+          bigBlindShort = token.isAllIn;
+          streetBets[token.player] = token.amount;
+        } else {
+          committed[token.player] = (committed[token.player] ?? 0) + token.amount;
+        }
         break;
 
       case 'action':
@@ -70,13 +112,19 @@ export function parseHand(lines: string[]): Hand | null {
           order: actionOrder++,
         });
         if (token.amount && (token.actionType === 'call' || token.actionType === 'bet' || token.actionType === 'raise')) {
-          pot += token.amount;
+          streetBets[token.player] = token.amount;
         }
+        break;
+
+      case 'uncalled':
+        // Taken back out of the street it came from, so it never counts as pot.
+        streetBets[token.player] = Math.max(0, (streetBets[token.player] ?? 0) - token.amount);
         break;
 
       case 'street': {
         const newCards = parseCards(token.cardsRaw);
         board.push(...newCards);
+        closeStreet();
         currentStreet = token.street as Street;
         break;
       }
@@ -89,8 +137,7 @@ export function parseHand(lines: string[]): Hand | null {
       case 'collected':
         note(token.player);
         if (!winner.includes(token.player)) winner.push(token.player);
-        // Use the collected amount as pot if we don't have it yet
-        if (pot === 0) pot = token.amount;
+        collectedTotal += token.amount;
         break;
 
       case 'hand_end':
@@ -101,6 +148,19 @@ export function parseHand(lines: string[]): Hand | null {
 
   if (!foundStart || !handId) return null;
 
+  closeStreet();
+  const built = Object.values(committed).reduce((sum, v) => sum + v, 0);
+  // What was paid out is the best witness of the pot; fall back to it when the
+  // betting could not be followed (a dialect this parser does not know).
+  const pot = built > 0 ? built : collectedTotal;
+
+  const positions = assignHandPositions({ seats, dealer, smallBlindPoster, bigBlindPoster });
+
+  // Blind levels run small : big = 1 : 2. When one blind came from a short
+  // all-in post, take the level from the other one — never below what was posted.
+  if (bigBlindShort && !smallBlindShort && smallBlind > 0) bigBlind = Math.max(bigBlind, smallBlind * 2);
+  if (smallBlindShort && !bigBlindShort && bigBlind > 0) smallBlind = Math.max(smallBlind, Math.round(bigBlind / 2));
+
   return {
     handId,
     handNum,
@@ -108,6 +168,11 @@ export function parseHand(lines: string[]): Hand | null {
     players,
     identities,
     positions,
+    seats,
+    stacks,
+    dealer,
+    smallBlind,
+    bigBlind,
     heroCards,
     board,
     actions,

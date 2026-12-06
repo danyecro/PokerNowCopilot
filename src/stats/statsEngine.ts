@@ -1,9 +1,10 @@
 import type { Hand, PlayerIdentity, PlayerStats } from '../shared/types';
-import { createEmptyStats, ingestHandForPlayer, recomputeRatios } from './metrics';
+import { createEmptyStats, ingestHandForPlayer, mergeStats, normalizeStats } from './metrics';
+import { analyzeHand } from './handFacts';
 import { computeTags } from './patternTagger';
 import {
   getAllPlayerStats, saveAllPlayerStats, getHeroStats, saveHeroStats,
-  getSeenHandIds, saveSeenHandIds,
+  getSeenHandIds, saveSeenHandIds, getSessionNameMap, setSessionNameMap,
 } from '../shared/storage';
 
 // Survives reloads: see saveSeenHandIds. A backfill re-reads hands the stats
@@ -13,13 +14,77 @@ const seenHandIds = new Set<string>();
 let statsCache: Record<string, PlayerStats> = {};
 let heroStats: PlayerStats | null = null;
 let heroPlayerId: string | null = null;
+/** Hero's name as the table shows it; stands in until the id is known. */
+let heroName: string | null = null;
 
-// displayName → playerId, built from gameStateReader
+// displayName → playerId. Learned from the log (every player there is written
+// `Name @ id`) and, on older tables, from the profile links in the seats.
 let nameToIdMap: Record<string, string> = {};
+
+/** Names remembered across sessions; the least recently seen drop out first. */
+const NAME_MAP_LIMIT = 600;
+let nameMapSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function updateNameMap(map: Record<string, string>): void {
   nameToIdMap = { ...nameToIdMap, ...map };
   sweepLegacyKeys();
+}
+
+/**
+ * Id of the player using this name, as far as the log has shown — undefined when
+ * unknown. The seats on screen show only the name, so this is how a seat is
+ * turned into the key its stats are filed under.
+ *
+ * A name the table shortens still resolves, if exactly one known name starts the
+ * same way; a guess between several would attach stats to the wrong player.
+ */
+export function lookupPlayerId(displayName: string): string | undefined {
+  const exact = nameToIdMap[displayName];
+  if (exact && exact !== displayName) return exact;
+
+  if (displayName.length < 6) return undefined;
+  const hits = Object.keys(nameToIdMap).filter(
+    known => known !== displayName && nameToIdMap[known] !== known
+      && (known.startsWith(displayName) || displayName.startsWith(known)) && Math.min(known.length, displayName.length) >= 6,
+  );
+  return hits.length === 1 ? nameToIdMap[hits[0]] : undefined;
+}
+
+/** Remembers who is behind each name in this hand. Runs for hands already counted too. */
+function learnIdentities(hand: Hand): void {
+  let changed = false;
+  for (const ref of hand.players) {
+    const identity = hand.identities[ref];
+    if (!identity || identity.playerId === identity.displayName) continue;
+    if (nameToIdMap[identity.displayName] !== identity.playerId) changed = true;
+    // Re-insert so insertion order is recency order.
+    delete nameToIdMap[identity.displayName];
+    nameToIdMap[identity.displayName] = identity.playerId;
+  }
+  if (changed) scheduleNameMapSave();
+}
+
+function scheduleNameMapSave(): void {
+  if (nameMapSaveTimer) return;
+  nameMapSaveTimer = setTimeout(() => {
+    nameMapSaveTimer = null;
+    const entries = Object.entries(nameToIdMap);
+    setSessionNameMap(Object.fromEntries(entries.slice(-NAME_MAP_LIMIT))).catch(() => {});
+  }, 1500);
+}
+
+/** Hero's name from the seat marked as his; lets hero be told apart before any id is known. */
+export function setHeroName(name: string): void {
+  heroName = name.trim() || null;
+}
+
+function isHeroPlayer(playerId: string, displayName: string): boolean {
+  if (heroPlayerId !== null && playerId === heroPlayerId) return true;
+  if (heroName !== null && displayName === heroName) {
+    if (playerId !== displayName) setHeroPlayerId(playerId);   // ids are stable: remember it
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -56,14 +121,33 @@ export function resolvePlayerId(displayName: string): string {
 }
 
 export function setHeroPlayerId(id: string): void {
+  if (!id) return;
   heroPlayerId = id;
+  // Hands read before hero was known filed him with the opponents; take him out.
+  const stray = statsCache[id];
+  if (stray) {
+    heroStats = heroStats ? mergeStats(heroStats, stray) : stray;
+    delete statsCache[id];
+    saveHeroStats(heroStats).catch(() => {});
+    saveAllPlayerStats(statsCache).catch(() => {});
+  }
 }
 
 /** Load persisted stats from chrome.storage.local (accessible from content scripts) */
 export async function loadFromStorage(): Promise<void> {
   try {
-    statsCache = await getAllPlayerStats();
-    heroStats = await getHeroStats();
+    // Entries written by an earlier build are brought up to the current shape
+    // here, once, so nothing downstream has to cope with missing fields.
+    const stored = await getAllPlayerStats();
+    statsCache = Object.fromEntries(
+      Object.entries(stored).map(([id, s]) => [id, normalizeStats(s)]),
+    );
+    const hero = await getHeroStats();
+    heroStats = hero ? normalizeStats(hero) : null;
+    if (heroStats && heroStats.playerId && heroStats.playerId !== heroStats.displayName) {
+      heroPlayerId = heroStats.playerId;
+    }
+    nameToIdMap = { ...(await getSessionNameMap()), ...nameToIdMap };
     for (const id of await getSeenHandIds()) seenHandIds.add(id);
   } catch {
     // Storage not available in this context — continue with empty cache
@@ -102,20 +186,6 @@ function resolveIdentity(logRef: string, hand: Hand): PlayerIdentity {
 
 let migratedCount = 0;
 
-/** Adds `from`'s counters into `into` and recomputes the derived ratios. */
-function mergeStats(into: PlayerStats, from: PlayerStats): PlayerStats {
-  const counters = { ...into.counters };
-  for (const key of Object.keys(counters) as Array<keyof PlayerStats['counters']>) {
-    counters[key] += from.counters[key];
-  }
-  return recomputeRatios({
-    ...into,
-    handsSeen: into.handsSeen + from.handsSeen,
-    counters,
-    showdownRanges: [...from.showdownRanges, ...into.showdownRanges].slice(-20),
-  });
-}
-
 /**
  * Folds a stale `statsCache[displayName]` entry into the given id-keyed bucket.
  * Returns the (possibly merged) stats. No-op when there is nothing to migrate.
@@ -139,30 +209,36 @@ export function ingestHand(hand: Hand): {
   /** False when this hand id had already been counted. */
   ingested: boolean;
 } {
+  // Even a hand already counted still says who is behind which name.
+  learnIdentities(hand);
+
   if (seenHandIds.has(hand.handId)) {
     return { opponentStats: { ...statsCache }, heroStats, ingested: false };
   }
   seenHandIds.add(hand.handId);
   saveSeenHandIds([...seenHandIds]).catch(() => {});
 
+  // The hand is read once; every player's counters come out of the same facts.
+  const facts = analyzeHand(hand);
+
   // `logRef` is the raw log string — hand.actions use the same string, so it
   // stays the key for action matching. Stats are keyed by the resolved id.
   for (const logRef of hand.players) {
     const { playerId, displayName } = resolveIdentity(logRef, hand);
-    const isHero = heroPlayerId !== null && playerId === heroPlayerId;
+    const isHero = isHeroPlayer(playerId, displayName);
 
     if (isHero) {
       // Hero must never sit in the opponent cache; older builds put it there
       // whenever the log carried no id, so absorb and remove that entry.
       let current = heroStats ?? createEmptyStats(playerId, displayName);
       current = absorbLegacy(current, displayName, playerId);
-      const updated = ingestHandForPlayer(logRef, hand, current);
+      const updated = ingestHandForPlayer(logRef, hand, current, facts);
       heroStats = { ...updated, playerId, displayName, tags: computeTags(updated) };
       saveHeroStats(heroStats).catch(() => {});
     } else {
       let current = statsCache[playerId] ?? createEmptyStats(playerId, displayName);
       current = absorbLegacy(current, displayName, playerId);
-      const updated = ingestHandForPlayer(logRef, hand, current);
+      const updated = ingestHandForPlayer(logRef, hand, current, facts);
       // Refresh displayName: players can rename between hands.
       statsCache[playerId] = { ...updated, playerId, displayName, tags: computeTags(updated) };
     }

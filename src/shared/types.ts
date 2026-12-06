@@ -29,6 +29,20 @@ export interface PlayerIdentity {
   playerId: string;
 }
 
+/**
+ * Where a player sat relative to the button, independent of table size.
+ * Stats are kept per bucket rather than per label ("UTG+1", "MP", …) because a
+ * label means something different at 8 players than at 5, and splitting by it
+ * would leave every cell too thin to read.
+ */
+export type PositionBucket = 'EP' | 'MP' | 'CO' | 'BTN' | 'SB' | 'BB';
+
+/** Table size class — ranges differ far more between these than between seats. */
+export type RingSize = 'hu' | 'short' | 'full';
+
+/** Postflop role on a street: last to act among the players still in, or not. */
+export type PostflopRole = 'ip' | 'oop';
+
 export interface Hand {
   handId: string;
   handNum: number;
@@ -37,10 +51,25 @@ export interface Hand {
   players: string[];
   /** Raw log reference → resolved identity. Keys match `players`. */
   identities: Record<string, PlayerIdentity>;
+  /**
+   * Raw log reference → position label for this hand (BTN, SB, BB, UTG, UTG+1,
+   * MP, HJ, CO), worked out from the seat order, the dealer and who posted the
+   * blinds. Empty when the log did not give enough to tell.
+   */
   positions: Record<string, string>;
+  /** Raw log reference → seat number, from the "Player stacks" line. */
+  seats: Record<string, number>;
+  /** Raw log reference → chips at the start of the hand. */
+  stacks: Record<string, number>;
+  /** Raw log reference of the dealer; undefined on a dead button. */
+  dealer?: string;
+  /** Blind amounts posted in this hand; 0 when that blind was not posted. */
+  smallBlind: number;
+  bigBlind: number;
   heroCards?: [Card, Card];
   board: Card[];
   actions: Action[];
+  /** Chips in the middle at the end, uncalled bets already taken back out. */
   pot: number;
   winner: string[];
   showdownCards: Record<string, Card[]>;
@@ -87,6 +116,63 @@ export interface GameState {
   availableActions?: ActionOption[];
 }
 
+/**
+ * Counters for one seat at one table size. Everything is a plain count so cells
+ * can be added together (merging legacy entries, summing a seat group); ratios
+ * are computed where they are shown.
+ */
+export interface PositionCounters {
+  /** Hands dealt in this seat. */
+  hands: number;
+  vpip: number;
+  pfr: number;
+  /** Called into an unopened pot, or completed from the small blind. */
+  limp: number;
+  /** Pot unopened and it was this player's turn to be the first to raise. */
+  rfiOpp: number;
+  rfi: number;
+  /** Decisions facing exactly one raise, split by the seat the raiser sat in. */
+  vsOpen: Partial<Record<PositionBucket, { opp: number; fold: number; call: number; threeBet: number }>>;
+  /** Decisions facing a 3-bet (usually as the opener). */
+  vs3betOpp: number;
+  vs3betFold: number;
+  vs3betCall: number;
+  vs3bet4bet: number;
+}
+
+/** Postflop counters for one table size and one role (in position or not). */
+export interface PostflopCounters {
+  bets: number;
+  raises: number;
+  calls: number;
+  checks: number;
+  folds: number;
+  /** Decisions made while facing a bet or raise. */
+  facingBet: number;
+  foldToBet: number;
+  /** As the preflop aggressor with the first chance to bet the flop. */
+  cbetOpp: number;
+  cbet: number;
+  /** Facing the preflop aggressor's first bet on the flop. */
+  foldToCbetOpp: number;
+  foldToCbet: number;
+}
+
+/** One hand a player showed down, with enough context to read a range from. */
+export interface ShowdownRecord {
+  handNum: number;
+  cards: Card[];
+  pos: PositionBucket;
+  ring: RingSize;
+  /** How they got into the pot: by their highest preflop aggression, else how they paid. */
+  entry: 'open' | '3bet' | '4bet' | 'call' | 'limp' | 'check';
+  /** Last street on which they bet or raised, if they did. */
+  aggressionStreet?: 'flop' | 'turn' | 'river';
+  won: boolean;
+  /** Pot in big blinds when the hand ended. */
+  potBB: number;
+}
+
 export interface PlayerStats {
   playerId: string;
   displayName: string;
@@ -101,14 +187,37 @@ export interface PlayerStats {
     vpipAct: number;
     pfrOpp: number;
     pfrAct: number;
+    /** Decisions facing exactly one raise — an open — and re-raises among them. */
     threeBetOpp: number;
     threeBetAct: number;
+    /** Faced a flop bet from the preflop aggressor, and folded to it. */
     cbetOpp: number;
     cbetFold: number;
     bets: number;
     raises: number;
     calls: number;
+    // The counters below came with the positional rework. Stats stored by an
+    // earlier build do not have them; normalizeStats fills in zeros.
+    rfiOpp?: number;
+    rfiAct?: number;
+    limp?: number;
+    fourBetOpp?: number;
+    fourBetAct?: number;
+    foldTo3betOpp?: number;
+    foldTo3betAct?: number;
+    /** Own c-bets: aggressor with the first chance to bet the flop. */
+    cbetMadeOpp?: number;
+    cbetMade?: number;
+    sawFlop?: number;
+    showdowns?: number;
+    showdownWins?: number;
   };
+  /** Per `${RingSize}:${PositionBucket}`. Absent on stats from before the rework. */
+  positional?: Record<string, PositionCounters>;
+  /** Per `${RingSize}:${PostflopRole}`. */
+  postflop?: Record<string, PostflopCounters>;
+  /** Most recent showdowns first-in-last; the raw material for ranges. */
+  showdowns?: ShowdownRecord[];
   showdownRanges: Card[][];
   tags: PatternTag[];
   lastUpdated: number;
