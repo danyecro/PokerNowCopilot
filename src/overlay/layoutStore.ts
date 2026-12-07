@@ -88,3 +88,18 @@ export function setAnchorOffset(id: string, offset: SeatOffset): void {
   layout.anchors[id] = { dx: offset.dx, dy: offset.dy };
   scheduleSave();
 }
+
+/**
+ * Calls `onReset` when the stored layout is removed (the popup's "Reset
+ * layout"), after dropping everything held in memory, so nothing writes the
+ * old places back.
+ */
+export function watchLayoutReset(onReset: () => void): void {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const change = area === 'local' ? changes[STORAGE_KEYS.LAYOUT] : undefined;
+    if (!change || change.newValue !== undefined) return;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    layout = { widgets: {}, seats: {}, anchors: {} };
+    onReset();
+  });
+}

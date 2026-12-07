@@ -26,43 +26,65 @@ button {
 
 /* ── Seat badges ─────────────────────────────────────────────────────────── */
 
-.seat-layer { position: absolute; inset: 0; pointer-events: none; }
+.seat-layer { position: absolute; inset: 0; pointer-events: none; --hs: 1; --badge-line: rgba(107, 218, 255, 0.35); --badge-hover: rgba(107, 218, 255, 0.8); }
+/* Badge colours, set in the popup. */
+.seat-layer[data-theme="gold"]  { --badge-line: rgba(251, 191, 36, 0.5);  --badge-hover: rgba(251, 191, 36, 0.9); }
+.seat-layer[data-theme="green"] { --badge-line: rgba(74, 222, 128, 0.45); --badge-hover: rgba(74, 222, 128, 0.9); }
+.seat-layer[data-theme="grey"]  { --badge-line: rgba(203, 213, 225, 0.3); --badge-hover: rgba(203, 213, 225, 0.75); }
 
+/* Sizes scale with --hs (the popup's badge size). */
 .seat-badge {
   position: absolute; top: 0; left: 0;
   display: flex; flex-direction: column; align-items: center;
-  padding: 1px 7px;
+  padding: 1px calc(7px * var(--hs));
   background: rgba(17, 24, 39, 0.9);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  font-size: 12px; line-height: 17px; white-space: nowrap;
+  border: 1px solid var(--badge-line);
+  border-radius: calc(9px * var(--hs));
+  font-size: calc(12px * var(--hs)); line-height: calc(17px * var(--hs)); white-space: nowrap;
   color: var(--text);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   cursor: grab; user-select: none; touch-action: none;
   pointer-events: auto;
 }
-.seat-badge:hover { border-color: rgba(107, 218, 255, 0.8); }
+.seat-badge:hover { border-color: var(--badge-hover); }
 .seat-badge.dragging { cursor: grabbing; opacity: 0.85; }
 .seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }
 .seat-badge.hero { border-style: dashed; }
 .sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }
-.sb-n { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-.sb-note { color: #fbbf24; font-size: 8px; }
-.sb-row { display: flex; align-items: center; gap: 4px; }
+.sb-lbl { color: var(--dim); font-size: calc(8px * var(--hs)); letter-spacing: 0.3px; }
+.sb-n { color: var(--muted); font-size: calc(10px * var(--hs)); font-variant-numeric: tabular-nums; }
+.sb-note { color: #fbbf24; font-size: calc(8px * var(--hs)); }
+.sb-row { display: flex; align-items: center; gap: calc(4px * var(--hs)); }
 /* Stand-out markers: filled when sure, hollow while only leaning. */
-.sb-mark { font-size: 10px; font-weight: 700; color: #fbbf24; }
+.sb-mark { font-size: calc(10px * var(--hs)); font-weight: 700; color: #fbbf24; }
 .sb-mark.lean { color: #a78b4f; }
+/* The seat or role where they are easiest to exploit. */
+.sb-spot {
+  font-size: calc(9px * var(--hs)); font-weight: 700; letter-spacing: 0.3px;
+  padding: 0 calc(3px * var(--hs)); border-radius: 4px;
+  color: #fcd34d; border: 1px solid rgba(252, 211, 77, 0.5);
+}
+.sb-spot.tendency { color: #a8a29e; border-color: rgba(168, 162, 158, 0.45); }
+.sb-x { font-size: calc(11px * var(--hs)); line-height: 1; padding: 0 1px; border-radius: 4px; }
+.sb-x:hover { background: rgba(255, 255, 255, 0.12); }
 .sb-edge {
-  max-width: 150px; overflow: hidden; text-overflow: ellipsis;
-  font-size: 10px; line-height: 14px; color: #fcd34d;
+  max-width: calc(150px * var(--hs)); overflow: hidden; text-overflow: ellipsis;
+  font-size: calc(10px * var(--hs)); line-height: calc(14px * var(--hs)); color: #fcd34d;
   border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;
 }
 .sb-edge.tendency { color: #a8a29e; }
+/* After a preflop raise: what that raise likely holds. */
+.sb-range {
+  max-width: calc(190px * var(--hs)); overflow: hidden; text-overflow: ellipsis;
+  font-size: calc(10px * var(--hs)); line-height: calc(14px * var(--hs)); color: #c4b5fd;
+  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;
+}
+.sb-range b { color: #ddd6fe; }
 
 /* Player types: targets warm, regulars cool, wild ones red. */
 .sb-type {
-  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
-  padding: 0 4px; border-radius: 4px; background: var(--bg-soft);
+  font-size: calc(9px * var(--hs, 1)); font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+  padding: 0 calc(4px * var(--hs, 1)); border-radius: 4px; background: var(--bg-soft);
 }
 .t-fish    { color: #f59e0b; }
 .t-station { color: #eab308; }
@@ -181,6 +203,11 @@ summary small { color: var(--muted); font-weight: 400; }
 .rd-tendency .rd-title { color: #cbd5e1; font-weight: 500; }
 .rd-val { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rd-adv { font-size: 12px; color: #fde68a; }
+/* Likely ranges. */
+.rg { display: grid; grid-template-columns: 86px 40px 1fr; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--line-soft); align-items: baseline; }
+.rg-k { font-size: 11px; color: var(--muted); }
+.rg-p { font-weight: 700; font-variant-numeric: tabular-nums; color: #ddd6fe; }
+.rg-t { font-size: 11px; color: #c4b5fd; overflow-wrap: anywhere; }
 .rd-tendency .rd-adv { color: #b8b09a; }
 
 /* ── Split tables (shared with the side panel's look) ────────────────────── */

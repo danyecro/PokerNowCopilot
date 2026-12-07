@@ -98,6 +98,14 @@ export interface AiRecommendationMessage {
   line: string;
 }
 
+/**
+ * The player database changed the stored stats (import, delete): open tables
+ * read them again instead of writing their older copy back over the change.
+ */
+export interface StatsReloadMessage {
+  type: 'STATS_RELOAD';
+}
+
 export type ExtMessage =
   | HandCompleteMessage
   | GameStateUpdateMessage
@@ -115,4 +123,5 @@ export type ExtMessage =
   | LogPullProgressMessage
   | LogPullResultMessage
   | ExploitRequestMessage
-  | AiRecommendationMessage;
+  | AiRecommendationMessage
+  | StatsReloadMessage;

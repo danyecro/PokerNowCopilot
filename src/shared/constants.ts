@@ -147,5 +147,7 @@ export const STORAGE_KEYS = {
   AGENT_ENGINE_SESSION: 'copilot_agent_session',
   /** Where the table overlay's badges and windows were put. */
   LAYOUT: 'copilot_layout',
+  /** Your own player tags (name, colour) and who carries which. */
+  TAGS: 'copilot_tags',
   PLAYER_NOTE_PREFIX: 'player_note_',
 } as const;

@@ -1,4 +1,5 @@
-import { g as getSettings, e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/storage.js";
+import { g as getSettings } from "./chunks/storage.js";
+import { e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, f as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/constants.js";
 import { s as sanitizeApiKey, a as apiKeyProblem, d as directCallKeyProblem, g as getSessionId, b as buildRunRequest, r as resetSession, p as providerFromKey } from "./chunks/agentEngineClient.js";
 import { c as cardToString, b as boardToString } from "./chunks/cardUtils.js";
 function buildPrompt(gameState, stats) {
@@ -451,10 +452,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   handleMessage(msg).catch(console.error);
   sendResponse({ ok: true });
   return true;
-});
-chrome.action.onClicked.addListener(async (tab) => {
-  if (tab.id == null) return;
-  await chrome.sidePanel.open({ tabId: tab.id });
 });
 async function handleMessage(msg) {
   switch (msg.type) {

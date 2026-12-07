@@ -1,0 +1,2188 @@
+import { S as STORAGE_KEYS } from "./chunks/constants.js";
+import { T as THIN, e as ringsWithData, p as positionalHands, R as RING_LABEL, b as renderSeatTables, a as renderPostflopTables, c as renderShowdownTable, P as POSITION_LEGEND } from "./chunks/positionTable.js";
+import "./chunks/cardUtils.js";
+function ratio(numerator, denominator) {
+  if (denominator === 0) return 0;
+  return Math.round(numerator / denominator * 1e3) / 1e3;
+}
+function createEmptyStats(playerId, displayName) {
+  return {
+    playerId,
+    displayName,
+    handsSeen: 0,
+    vpip: 0,
+    pfr: 0,
+    threeBet: 0,
+    foldToCbet: 0,
+    af: 0,
+    counters: {
+      vpipOpp: 0,
+      vpipAct: 0,
+      pfrOpp: 0,
+      pfrAct: 0,
+      threeBetOpp: 0,
+      threeBetAct: 0,
+      cbetOpp: 0,
+      cbetFold: 0,
+      bets: 0,
+      raises: 0,
+      calls: 0,
+      rfiOpp: 0,
+      rfiAct: 0,
+      limp: 0,
+      fourBetOpp: 0,
+      fourBetAct: 0,
+      foldTo3betOpp: 0,
+      foldTo3betAct: 0,
+      cbetMadeOpp: 0,
+      cbetMade: 0,
+      sawFlop: 0,
+      showdowns: 0,
+      showdownWins: 0
+    },
+    positional: {},
+    postflop: {},
+    showdowns: [],
+    showdownRanges: [],
+    tags: [],
+    lastUpdated: Date.now()
+  };
+}
+function normalizeStats(stats2) {
+  const fresh = createEmptyStats(stats2.playerId, stats2.displayName);
+  const legacy = stats2.positional === void 0;
+  const counters = { ...fresh.counters, ...stats2.counters };
+  if (legacy) {
+    counters.threeBetOpp = 0;
+    counters.threeBetAct = 0;
+    counters.cbetOpp = 0;
+    counters.cbetFold = 0;
+    counters.bets = 0;
+    counters.raises = 0;
+    counters.calls = 0;
+  }
+  return recomputeRatios({
+    ...fresh,
+    ...stats2,
+    counters,
+    positional: stats2.positional ?? {},
+    postflop: stats2.postflop ?? {},
+    showdowns: stats2.showdowns ?? [],
+    showdownRanges: stats2.showdownRanges ?? []
+  });
+}
+function recomputeRatios(stats2) {
+  const c = stats2.counters;
+  return {
+    ...stats2,
+    vpip: ratio(c.vpipAct, c.vpipOpp),
+    pfr: ratio(c.pfrAct, c.pfrOpp),
+    threeBet: ratio(c.threeBetAct, c.threeBetOpp),
+    foldToCbet: ratio(c.cbetFold, c.cbetOpp),
+    // Postflop only: bets and raises per call.
+    af: c.calls === 0 ? c.bets + c.raises : ratio(c.bets + c.raises, c.calls),
+    lastUpdated: Date.now()
+  };
+}
+const MIN_HANDS_FOR_TYPE = 20;
+const MIN_POSTFLOP_ACTIONS = 10;
+const TYPE_INFO = {
+  Maniac: {
+    plays: "Plays a lot of hands and raises most of them.",
+    counter: "Call down lighter, let them bluff, and 3-bet your strong hands for value."
+  },
+  LAG: {
+    plays: "Loose and aggressive: many hands, mostly raised.",
+    counter: "Defend a bit wider against their opens and do not fold too easily to one bet."
+  },
+  TAG: {
+    plays: "Tight and aggressive: few hands, usually raised.",
+    counter: "Respect their raises; steal when they fold their blinds too often."
+  },
+  Rock: {
+    plays: "Tight and passive: few hands, rarely raised.",
+    counter: "Steal their blinds; when they bet or raise, believe them."
+  },
+  Nit: {
+    plays: "Plays very few hands.",
+    counter: "Steal often and fold to their 3-bets unless you are strong."
+  },
+  Station: {
+    plays: "Plays many hands and calls rather than raises, before and after the flop.",
+    counter: "Value-bet thinner and do not bluff: they call."
+  },
+  Fish: {
+    plays: "Plays many hands, mostly by calling or limping.",
+    counter: "Isolate them preflop and value-bet; bluff less."
+  }
+};
+function playerType(stats2) {
+  if (stats2.handsSeen < MIN_HANDS_FOR_TYPE) return null;
+  const vpip = stats2.vpip * 100;
+  const pfr = stats2.pfr * 100;
+  const raiseShare = vpip > 0 ? pfr / vpip : 0;
+  const c = stats2.counters;
+  const postflopActions = c.bets + c.raises + c.calls;
+  if (vpip >= 40 && pfr >= 28) return "Maniac";
+  if (vpip >= 35 && raiseShare < 0.4) {
+    return postflopActions >= MIN_POSTFLOP_ACTIONS && stats2.af < 1.2 ? "Station" : "Fish";
+  }
+  if (vpip >= 28 && raiseShare >= 0.6) return "LAG";
+  if (vpip <= 12) return "Nit";
+  if (vpip <= 22 && raiseShare < 0.5) return "Rock";
+  if (vpip >= 14 && vpip < 28 && raiseShare >= 0.6) return "TAG";
+  return null;
+}
+const STAT_MEANING = {
+  VPIP: {
+    label: "VPIP",
+    measures: "Put money in voluntarily before the flop (a call or a raise, not a blind posted)",
+    high: { title: "Plays too many hands", advice: "Value-bet thinner and bluff less; isolate them with good hands.", edge: "Isolate, value-bet thin" },
+    low: { title: "Plays very few hands", advice: "Steal their blinds; when they do put money in, give them credit.", edge: "Steal their blinds" }
+  },
+  PFR: {
+    label: "PFR",
+    measures: "Raised before the flop",
+    high: { title: "Raises a lot before the flop", advice: "3-bet them lighter for value and call their opens wider.", edge: "3-bet them for value" },
+    low: { title: "Rarely raises before the flop", advice: "When they do raise it is strong; isolate their limps and calls.", edge: "Their raise = strong" }
+  },
+  "3B": {
+    label: "3B",
+    measures: "3-bet: re-raised when facing exactly one raise",
+    high: { title: "3-bets a lot", advice: "Open a bit tighter in front of them and 4-bet your strong hands.", edge: "4-bet your strong hands" },
+    low: { title: "Rarely 3-bets", advice: "A 3-bet from them is strong; open wider in front of them.", edge: "Their 3-bet = strong" }
+  },
+  F3B: {
+    label: "F3B",
+    measures: "Fold to 3-bet: opened, got re-raised, and folded",
+    high: { title: "Folds to 3-bets a lot", advice: "3-bet them more, bluffs included.", edge: "3-bet them light" },
+    low: { title: "Rarely folds to a 3-bet", advice: "3-bet them for value only, not as a bluff.", edge: "3-bet for value only" }
+  },
+  Limp: {
+    label: "Limp",
+    measures: "Called into a pot nobody had raised, or completed from the small blind",
+    high: { title: "Limps a lot", advice: "Raise to isolate them and take the pot after the flop.", edge: "Raise their limps" },
+    low: { title: "Hardly ever limps", advice: "Nothing to adjust: limping little is normal.", edge: "Nothing to adjust" }
+  },
+  RFI: {
+    label: "RFI",
+    measures: "Raised first in: opened a pot nobody had entered, from this seat",
+    high: { title: "Opens a lot from here", advice: "3-bet their opens from this seat lighter, and defend wider.", edge: "3-bet their opens" },
+    low: { title: "Opens little from here", advice: "Respect an open from this seat; steal when they fold.", edge: "Respect their opens" }
+  },
+  BBF: {
+    label: "BB fold",
+    measures: "In the big blind facing an open: folded",
+    high: { title: "Folds the big blind to opens a lot", advice: "Open wider when only they are left behind you.", edge: "Steal from their BB" },
+    low: { title: "Defends the big blind very wide", advice: "Open a little tighter and bet your good hands after the flop.", edge: "Value-bet vs their BB" }
+  },
+  CB: {
+    label: "CB",
+    measures: "C-bet: raised before the flop, then bet the flop with the first chance to",
+    high: { title: "C-bets almost every flop", advice: "Their c-bets are often air: call or raise them more.", edge: "Float and raise c-bets" },
+    low: { title: "Rarely c-bets", advice: "A c-bet from them means a hand; take the pot when they check.", edge: "Their c-bet = a hand" }
+  },
+  FCB: {
+    label: "FCB",
+    measures: "Fold to c-bet: folded to the preflop raiser's first flop bet",
+    high: { title: "Folds to c-bets a lot", advice: "C-bet them often, with weak hands too.", edge: "C-bet them often" },
+    low: { title: "Rarely folds to a c-bet", advice: "C-bet them for value and give up your bluffs.", edge: "C-bet for value only" }
+  },
+  FvB: {
+    label: "FvB",
+    measures: "Fold to a bet: folded when facing a bet or raise after the flop, any street",
+    high: { title: "Folds to bets a lot after the flop", advice: "Bet when they check; bluff them more.", edge: "Bet, bluff them more" },
+    low: { title: "Rarely folds to a bet", advice: "Value-bet thinner and stop bluffing them.", edge: "No bluffs, thin value" }
+  },
+  AGG: {
+    label: "Aggr",
+    measures: "Postflop aggression: bets and raises out of bets, raises and calls",
+    high: { title: "Very aggressive after the flop", advice: "Call down lighter and let them bluff into your good hands.", edge: "Call down lighter" },
+    low: { title: "Passive after the flop", advice: "Their bets and raises mean strength; bet your own hands for value.", edge: "Their bets = strong" }
+  },
+  WTSD: {
+    label: "WTSD",
+    measures: "Went to showdown: of the flops they saw, how many reached a showdown",
+    high: { title: "Goes to showdown a lot", advice: "Value-bet more streets; bluff less.", edge: "Value-bet, no bluffs" },
+    low: { title: "Rarely goes to showdown", advice: "Keep betting: they give up before the river.", edge: "Keep betting" }
+  },
+  "W$SD": {
+    label: "W$SD",
+    measures: "Won money at showdown: of their showdowns, how many they won",
+    high: { title: "Usually has it at showdown", advice: "Respect their river bets and raises.", edge: "Respect river bets" },
+    low: { title: "Often loses at showdown", advice: "They call or bluff with weak hands: value-bet thinner.", edge: "Value-bet thinner" }
+  }
+};
+const TYPICAL = {
+  VPIP: { full: [14, 30], short: [20, 34], hu: [45, 80] },
+  PFR: { full: [9, 22], short: [14, 27], hu: [35, 75] },
+  "3B": { full: [3, 9], short: [4, 11], hu: [8, 22] },
+  F3B: { full: [40, 70], short: [40, 70], hu: [35, 65] },
+  Limp: { full: [0, 10], short: [0, 10], hu: null },
+  BBF: { full: [30, 60], short: [25, 55], hu: [15, 45] },
+  CB: { full: [45, 75], short: [45, 75], hu: [45, 80] },
+  FCB: { full: [30, 60], short: [30, 60], hu: [25, 55] },
+  FvB: { full: [30, 60], short: [30, 60], hu: [25, 55] },
+  AGG: { full: [45, 75], short: [45, 75], hu: [45, 78] },
+  WTSD: { full: [22, 35], short: [22, 35], hu: [25, 40] },
+  "W$SD": { full: [44, 60], short: [44, 60], hu: [44, 60] }
+};
+const TYPICAL_RFI = {
+  full: { EP: [8, 18], MP: [12, 24], CO: [20, 35], BTN: [30, 55], SB: [20, 45] },
+  short: { EP: [12, 24], MP: [16, 28], CO: [22, 38], BTN: [35, 60], SB: [25, 50] },
+  hu: {}
+};
+function typicalRange(stat, ring, seat) {
+  if (stat === "RFI") return seat ? TYPICAL_RFI[ring][seat] ?? null : null;
+  return TYPICAL[stat][ring];
+}
+const Z = 1.645;
+const MIN_TENDENCY = 5;
+const TENDENCY_MARGIN = 2;
+const SELF_MIN = 8;
+const SELF_MARGIN = 0.1;
+const n$2 = (v) => v ?? 0;
+const pct = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
+function wilson(num, den) {
+  if (den <= 0) return [0, 1];
+  const p = num / den;
+  const z2 = Z * Z;
+  const centre = p + z2 / (2 * den);
+  const spread = Z * Math.sqrt(p * (1 - p) / den + z2 / (4 * den * den));
+  const scale = 1 + z2 / den;
+  return [Math.max(0, (centre - spread) / scale), Math.min(1, (centre + spread) / scale)];
+}
+function judge(num, den, range) {
+  if (!range || den < MIN_TENDENCY) return null;
+  const lo = range[0] / 100, hi = range[1] / 100;
+  const p = num / den;
+  const [wLo, wHi] = wilson(num, den);
+  if (wLo > hi) return { level: "notable", dir: "high" };
+  if (wHi < lo) return { level: "notable", dir: "low" };
+  const margin = TENDENCY_MARGIN / 100;
+  if (p > hi + margin) return { level: "tendency", dir: "high" };
+  if (p < lo - margin) return { level: "tendency", dir: "low" };
+  return null;
+}
+const SEATS = ["EP", "MP", "CO", "BTN", "SB", "BB"];
+function ringTotals(stats2, ring) {
+  const t = {
+    seats: [],
+    hands: 0,
+    vpip: 0,
+    pfr: 0,
+    limp: 0,
+    rfi: 0,
+    rfiOpp: 0,
+    vsOpenOpp: 0,
+    threeBet: 0,
+    vs3betOpp: 0,
+    vs3betFold: 0,
+    bbOpp: 0,
+    bbFold: 0,
+    roles: {},
+    post: { cbet: 0, cbetOpp: 0, fcb: 0, fcbOpp: 0, fvb: 0, facing: 0, aggr: 0, calls: 0 }
+  };
+  for (const seat of SEATS) {
+    const c = stats2.positional?.[`${ring}:${seat}`];
+    if (!c) continue;
+    t.seats.push({ seat, c });
+    t.hands += n$2(c.hands);
+    t.vpip += n$2(c.vpip);
+    t.pfr += n$2(c.pfr);
+    t.limp += n$2(c.limp);
+    t.rfi += n$2(c.rfi);
+    t.rfiOpp += n$2(c.rfiOpp);
+    t.vs3betOpp += n$2(c.vs3betOpp);
+    t.vs3betFold += n$2(c.vs3betFold);
+    for (const v of Object.values(c.vsOpen ?? {})) {
+      t.vsOpenOpp += n$2(v?.opp);
+      t.threeBet += n$2(v?.threeBet);
+      if (seat === "BB") {
+        t.bbOpp += n$2(v?.opp);
+        t.bbFold += n$2(v?.fold);
+      }
+    }
+  }
+  for (const role of ["ip", "oop"]) {
+    const c = stats2.postflop?.[`${ring}:${role}`];
+    if (!c) continue;
+    t.roles[role] = c;
+    t.post.cbet += n$2(c.cbet);
+    t.post.cbetOpp += n$2(c.cbetOpp);
+    t.post.fcb += n$2(c.foldToCbet);
+    t.post.fcbOpp += n$2(c.foldToCbetOpp);
+    t.post.fvb += n$2(c.foldToBet);
+    t.post.facing += n$2(c.facingBet);
+    t.post.aggr += n$2(c.bets) + n$2(c.raises);
+    t.post.calls += n$2(c.calls);
+  }
+  return t;
+}
+function statRead(id, stat, scope, num, den, ring, seat) {
+  const range = typicalRange(stat, ring, seat);
+  const verdict = judge(num, den, range);
+  if (!verdict || !range) return null;
+  const meaning = STAT_MEANING[stat];
+  const side = verdict.dir === "high" ? meaning.high : meaning.low;
+  return {
+    id,
+    kind: "stat",
+    level: verdict.level,
+    dir: verdict.dir,
+    stat,
+    label: seat ? `${meaning.label} ${seat}` : meaning.label,
+    scope,
+    num,
+    den,
+    typical: range,
+    title: side.title,
+    advice: side.advice,
+    edge: side.edge,
+    measures: meaning.measures
+  };
+}
+function clearlyAbove(a, an, b, bn) {
+  if (an < SELF_MIN || bn < SELF_MIN) return false;
+  const p1 = a / an, p2 = b / bn;
+  if (p1 - p2 < SELF_MARGIN) return false;
+  const p = (a + b) / (an + bn);
+  const se = Math.sqrt(p * (1 - p) * (1 / an + 1 / bn));
+  return se > 0 && (p1 - p2) / se >= Z;
+}
+function selfReads(t) {
+  const out = [];
+  for (const { seat, c } of t.seats) {
+    const restHands = t.hands - n$2(c.hands), restVpip = t.vpip - n$2(c.vpip);
+    if ((seat === "EP" || seat === "MP") && clearlyAbove(n$2(c.vpip), n$2(c.hands), restVpip, restHands)) {
+      out.push({
+        id: `self:vpip:${seat}`,
+        kind: "self",
+        level: "notable",
+        label: `VPIP ${seat}`,
+        scope: `from ${seat}`,
+        num: n$2(c.vpip),
+        den: n$2(c.hands),
+        detail: `${pct(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct(restVpip, restHands)}% elsewhere`,
+        title: `Looser from ${seat} than from later seats`,
+        advice: `Their ${seat} hands are weaker than an ${seat} range should be: isolate and value-bet them there.`,
+        edge: `Isolate their ${seat} entries`
+      });
+    }
+    if ((seat === "CO" || seat === "BTN") && clearlyAbove(restVpip, restHands, n$2(c.vpip), n$2(c.hands))) {
+      out.push({
+        id: `self:vpip:${seat}`,
+        kind: "self",
+        level: "notable",
+        label: `VPIP ${seat}`,
+        scope: `from ${seat}`,
+        num: n$2(c.vpip),
+        den: n$2(c.hands),
+        detail: `${pct(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct(restVpip, restHands)}% elsewhere`,
+        title: `Tighter from ${seat} than from earlier seats`,
+        advice: `They do not use position: when they play from ${seat}, give them credit.`,
+        edge: `Respect their ${seat} entries`
+      });
+    }
+  }
+  const ip = t.roles.ip, oop = t.roles.oop;
+  if (ip && oop) {
+    const a = n$2(ip.foldToBet), an = n$2(ip.facingBet), b = n$2(oop.foldToBet), bn = n$2(oop.facingBet);
+    if (clearlyAbove(a, an, b, bn)) {
+      out.push({
+        id: "self:fvb:ip",
+        kind: "self",
+        level: "notable",
+        label: "FvB IP",
+        scope: "in vs out of position",
+        num: a,
+        den: an,
+        detail: `${pct(a, an)}% in position vs ${pct(b, bn)}% out of position`,
+        title: "Folds to bets far more in position",
+        advice: "Lead into them when you are out of position; they let go when they act last.",
+        edge: "Lead into them"
+      });
+    } else if (clearlyAbove(b, bn, a, an)) {
+      out.push({
+        id: "self:fvb:oop",
+        kind: "self",
+        level: "notable",
+        label: "FvB OOP",
+        scope: "out of vs in position",
+        num: b,
+        den: bn,
+        detail: `${pct(b, bn)}% out of position vs ${pct(a, an)}% in position`,
+        title: "Folds to bets far more out of position",
+        advice: "Bet when you have position on them.",
+        edge: "Bet in position on them"
+      });
+    }
+  }
+  return out;
+}
+function comboReads(t) {
+  const out = [];
+  const vpip = t.hands > 0 ? t.vpip / t.hands : 0;
+  const raiseShare = t.vpip > 0 ? t.pfr / t.vpip : 0;
+  const fvb = t.post.facing > 0 ? t.post.fvb / t.post.facing : 0;
+  const actions = t.post.aggr + t.post.calls;
+  const aggr = actions > 0 ? t.post.aggr / actions : 0;
+  const vpipSure = wilson(t.vpip, t.hands)[0];
+  const fvbText = `FvB ${pct(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
+  if (t.hands >= 15 && vpip >= 0.4 && raiseShare < 0.35 && t.post.facing >= MIN_TENDENCY && fvb >= 0.5) {
+    out.push({
+      id: "combo:loose-folder",
+      kind: "combo",
+      level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[0] >= 0.4 ? "notable" : "tendency",
+      label: "Style",
+      scope: "all seats",
+      detail: `VPIP ${pct(t.vpip, t.hands)}%, PFR ${pct(t.pfr, t.hands)}%, ${fvbText}`,
+      title: "Calls a lot before the flop, then folds to bets",
+      advice: "C-bet and bet when they check; do not slowplay against them.",
+      edge: "Bet when they check"
+    });
+  }
+  if (t.hands >= 15 && vpip >= 0.4 && t.post.facing >= SELF_MIN && fvb <= 0.3 && actions >= 10 && aggr <= 0.45) {
+    out.push({
+      id: "combo:station",
+      kind: "combo",
+      level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[1] <= 0.4 ? "notable" : "tendency",
+      label: "Style",
+      scope: "all seats",
+      detail: `VPIP ${pct(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct(t.post.aggr, actions)}%`,
+      title: "Calls a lot and rarely folds to a bet",
+      advice: "Value-bet thin over several streets; never bluff them.",
+      edge: "Thin value, no bluffs"
+    });
+  }
+  if (t.hands >= 15 && vpip >= 0.35 && actions >= 12 && aggr >= 0.75) {
+    out.push({
+      id: "combo:maniac",
+      kind: "combo",
+      level: wilson(t.post.aggr, actions)[0] >= 0.65 ? "notable" : "tendency",
+      label: "Style",
+      scope: "all seats",
+      detail: `VPIP ${pct(t.vpip, t.hands)}%, aggression ${pct(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
+      title: "Plays many hands and bets or raises most of them",
+      advice: "Call down lighter and trap with strong hands; do not bluff into them.",
+      edge: "Trap, call down light"
+    });
+  }
+  for (const { seat, c } of t.seats) {
+    const hands = n$2(c.hands), played = n$2(c.vpip), raised = n$2(c.pfr);
+    if (seat === "BB" || hands < MIN_TENDENCY || played / hands < 0.6 || raised / Math.max(played, 1) >= 0.25) continue;
+    out.push({
+      id: `seat-loose:${seat}`,
+      kind: "combo",
+      level: wilson(played, hands)[0] >= 0.5 ? "notable" : "tendency",
+      label: `VPIP ${seat}`,
+      scope: `from ${seat}`,
+      num: played,
+      den: hands,
+      detail: `VPIP ${pct(played, hands)}% (${played}/${hands}), PFR ${pct(raised, hands)}% from ${seat}`,
+      title: `Plays almost every hand from ${seat}, rarely with a raise`,
+      advice: `Raise to isolate them when they limp or call from ${seat}; that range is wide and weak.`,
+      edge: `Isolate their ${seat} limps`
+    });
+  }
+  const rfi = t.rfiOpp > 0 ? t.rfi / t.rfiOpp : 0;
+  const f3b = t.vs3betOpp > 0 ? t.vs3betFold / t.vs3betOpp : 0;
+  if (t.rfiOpp >= 10 && rfi >= 0.3 && t.vs3betOpp >= MIN_TENDENCY && f3b >= 0.65) {
+    out.push({
+      id: "combo:open-fold",
+      kind: "combo",
+      level: wilson(t.vs3betFold, t.vs3betOpp)[0] >= 0.55 ? "notable" : "tendency",
+      label: "Style",
+      scope: "all seats",
+      detail: `RFI ${pct(t.rfi, t.rfiOpp)}%, F3B ${pct(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
+      title: "Opens wide but gives up to 3-bets",
+      advice: "3-bet their opens, light too.",
+      edge: "3-bet their opens"
+    });
+  }
+  return out;
+}
+function outside(r) {
+  if (r.num === void 0 || !r.den || !r.typical) return 0;
+  const p = r.num / r.den * 100;
+  return p > r.typical[1] ? p - r.typical[1] : r.typical[0] - p;
+}
+function computeReads(stats2, ring) {
+  const t = ringTotals(stats2, ring);
+  const c = stats2.counters;
+  const stat = [
+    statRead("vpip", "VPIP", "all seats", t.vpip, t.hands, ring),
+    statRead("pfr", "PFR", "all seats", t.pfr, t.hands, ring),
+    statRead("3b", "3B", "all seats", t.threeBet, t.vsOpenOpp, ring),
+    statRead("f3b", "F3B", "all seats", t.vs3betFold, t.vs3betOpp, ring),
+    statRead("limp", "Limp", "all seats", t.limp, t.hands, ring),
+    statRead("bbf", "BBF", "in the big blind", t.bbFold, t.bbOpp, ring),
+    ...t.seats.map(({ seat, c: s }) => statRead(`rfi:${seat}`, "RFI", `from ${seat}`, n$2(s.rfi), n$2(s.rfiOpp), ring, seat)),
+    statRead("cb", "CB", "flop", t.post.cbet, t.post.cbetOpp, ring),
+    statRead("fcb", "FCB", "flop", t.post.fcb, t.post.fcbOpp, ring),
+    statRead("fvb", "FvB", "after the flop", t.post.fvb, t.post.facing, ring),
+    statRead("agg", "AGG", "after the flop", t.post.aggr, t.post.aggr + t.post.calls, ring),
+    // Showdowns are not split by table size; judged against this size's range.
+    statRead("wtsd", "WTSD", "all tables", n$2(c.showdowns), n$2(c.sawFlop), ring),
+    statRead("wsd", "W$SD", "all tables", n$2(c.showdownWins), n$2(c.showdowns), ring)
+  ];
+  const reads = stat.filter((r) => r !== null);
+  for (const role of ["ip", "oop"]) {
+    const cell = t.roles[role];
+    if (!cell) continue;
+    const scope = role === "ip" ? "in position" : "out of position";
+    for (const r of [
+      statRead(`fvb:${role}`, "FvB", scope, n$2(cell.foldToBet), n$2(cell.facingBet), ring),
+      statRead(`cb:${role}`, "CB", scope, n$2(cell.cbet), n$2(cell.cbetOpp), ring)
+    ]) {
+      if (!r) continue;
+      const whole = reads.find((x) => x.kind === "stat" && x.stat === r.stat && x.scope !== scope && !x.scope.includes("position"));
+      if (whole && whole.dir === r.dir && (whole.level === "notable" || r.level === "tendency")) continue;
+      r.label = `${r.label} ${role.toUpperCase()}`;
+      reads.push(r);
+    }
+  }
+  const looseOverall = reads.some((r) => r.id === "vpip" && r.dir === "high");
+  const combos2 = comboReads(t).filter((r) => !(looseOverall && r.id.startsWith("seat-loose:") && r.level === "tendency"));
+  const looseSeats = new Set(combos2.filter((r) => r.id.startsWith("seat-loose:")).map((r) => r.id.slice("seat-loose:".length)));
+  const kept = reads.filter((r) => !(r.id.startsWith("rfi:") && r.dir === "low" && looseSeats.has(r.id.slice(4))));
+  const rank = (r) => (r.level === "notable" ? 0 : 10) + (r.kind === "combo" ? 0 : r.kind === "stat" ? 1 : 2);
+  return [...combos2, ...kept, ...selfReads(t)].sort((a, b) => rank(a) - rank(b) || outside(b) - outside(a));
+}
+function handsByRing(stats2) {
+  const out = {};
+  for (const [key, cell] of Object.entries(stats2.positional ?? {})) {
+    const ring = key.split(":")[0];
+    out[ring] = n$2(out[ring]) + n$2(cell.hands);
+  }
+  return out;
+}
+const PREFER_TABLE_RING = 8;
+function readRing(stats2, tableRing) {
+  const byRing = handsByRing(stats2);
+  if (tableRing && n$2(byRing[tableRing]) >= PREFER_TABLE_RING) return tableRing;
+  let best, most = 0;
+  for (const [ring, hands] of Object.entries(byRing)) {
+    if (hands > most) {
+      best = ring;
+      most = hands;
+    }
+  }
+  return best;
+}
+function dominantRing(stats2, share = 0.8) {
+  const byRing = handsByRing(stats2);
+  const total = Object.values(byRing).reduce((s, v) => s + n$2(v), 0);
+  if (total === 0) return void 0;
+  const ring = readRing(stats2);
+  return ring && n$2(byRing[ring]) / total >= share ? ring : void 0;
+}
+function summarizeReads(reads) {
+  return {
+    notable: reads.filter((r) => r.level === "notable").length,
+    tendency: reads.filter((r) => r.level === "tendency").length,
+    top: reads[0] ?? null
+  };
+}
+function readValue(r) {
+  if (r.kind !== "stat" || r.num === void 0 || !r.den) return r.detail ?? "";
+  return `${pct(r.num, r.den)}% (${r.num}/${r.den})`;
+}
+const GRID_STAT = {
+  VPIP: "VPIP",
+  PFR: "PFR",
+  "3B": "3B",
+  F3B: "F3B",
+  Limp: "Limp",
+  CB: "CB",
+  FCB: "FCB",
+  FvB: "FvB",
+  WTSD: "WTSD",
+  "W$SD": "W$SD"
+};
+function markCell(label, num, den, ring) {
+  let stat = GRID_STAT[label];
+  let a = num, b = den;
+  if (label === "AF") {
+    stat = "AGG";
+    b = num + den;
+  }
+  if (!stat) return null;
+  const range = typicalRange(stat, ring);
+  const verdict = judge(a, b, range);
+  if (!verdict || !range) return null;
+  const side = verdict.dir === "high" ? STAT_MEANING[stat].high : STAT_MEANING[stat].low;
+  return { ...verdict, typical: range, title: side.title, advice: side.advice };
+}
+const HAND_ORDER = [
+  "AA",
+  "KK",
+  "QQ",
+  "JJ",
+  "TT",
+  "99",
+  "AKs",
+  "AQs",
+  "88",
+  "AKo",
+  "AJs",
+  "KQs",
+  "ATs",
+  "AQo",
+  "AJo",
+  "77",
+  "KJs",
+  "KTs",
+  "A9s",
+  "ATo",
+  "KQo",
+  "QJs",
+  "A8s",
+  "66",
+  "KJo",
+  "A7s",
+  "QTs",
+  "K9s",
+  "A5s",
+  "KTo",
+  "A9o",
+  "A6s",
+  "QJo",
+  "JTs",
+  "A4s",
+  "Q9s",
+  "A8o",
+  "A3s",
+  "55",
+  "QTo",
+  "K8s",
+  "K9o",
+  "A7o",
+  "J9s",
+  "K7s",
+  "A2s",
+  "Q8s",
+  "K6s",
+  "JTo",
+  "A5o",
+  "T9s",
+  "A6o",
+  "A4o",
+  "K5s",
+  "Q9o",
+  "J8s",
+  "K8o",
+  "44",
+  "K4s",
+  "Q7s",
+  "A3o",
+  "J9o",
+  "T8s",
+  "K3s",
+  "T9o",
+  "K7o",
+  "98s",
+  "Q6s",
+  "A2o",
+  "K2s",
+  "K6o",
+  "Q8o",
+  "J7s",
+  "Q5s",
+  "T7s",
+  "97s",
+  "K5o",
+  "J8o",
+  "33",
+  "Q4s",
+  "J6s",
+  "Q3s",
+  "87s",
+  "Q7o",
+  "T8o",
+  "K4o",
+  "J5s",
+  "K3o",
+  "Q2s",
+  "T6s",
+  "Q6o",
+  "98o",
+  "J4s",
+  "96s",
+  "J3s",
+  "T7o",
+  "J7o",
+  "86s",
+  "K2o",
+  "76s",
+  "22",
+  "Q5o",
+  "T5s",
+  "95s",
+  "Q4o",
+  "J2s",
+  "97o",
+  "T4s",
+  "65s",
+  "87o",
+  "75s",
+  "J6o",
+  "85s",
+  "T3s",
+  "Q3o",
+  "T6o",
+  "J5o",
+  "T2s",
+  "Q2o",
+  "86o",
+  "96o",
+  "54s",
+  "94s",
+  "64s",
+  "J4o",
+  "76o",
+  "74s",
+  "93s",
+  "84s",
+  "J3o",
+  "92s",
+  "T5o",
+  "J2o",
+  "T4o",
+  "83s",
+  "53s",
+  "73s",
+  "95o",
+  "85o",
+  "63s",
+  "65o",
+  "43s",
+  "75o",
+  "82s",
+  "T3o",
+  "T2o",
+  "52s",
+  "94o",
+  "54o",
+  "42s",
+  "62s",
+  "72s",
+  "93o",
+  "84o",
+  "74o",
+  "64o",
+  "92o",
+  "32s",
+  "53o",
+  "83o",
+  "73o",
+  "63o",
+  "82o",
+  "43o",
+  "52o",
+  "62o",
+  "72o",
+  "42o",
+  "32o"
+];
+const RANKS = "AKQJT98765432";
+const combos = (h) => h.length === 2 ? 6 : h[2] === "s" ? 4 : 12;
+function topHands(share) {
+  const want = Math.max(0, Math.min(1, share)) * 1326;
+  const out = [];
+  let have = 0;
+  for (const h of HAND_ORDER) {
+    if (have >= want - 0.5 * combos(h)) break;
+    out.push(h);
+    have += combos(h);
+  }
+  return out;
+}
+function rangeText(hands) {
+  if (hands.length === 0) return "—";
+  if (hands.length === 169) return "any two";
+  const set = new Set(hands);
+  const parts = [];
+  parts.push(...runs(
+    [...RANKS].map((r, i) => ({ i, label: r + r, on: set.has(r + r) })),
+    (a, b, fromTop) => fromTop ? `${b}+` : a === b ? a : `${a}-${b}`
+  ));
+  for (const kind of ["s", "o"]) {
+    for (let hi = 0; hi < 12; hi++) {
+      const H = RANKS[hi];
+      const kickers = [...RANKS].slice(hi + 1).map((k, j) => ({ i: j, label: H + k + kind, on: set.has(H + k + kind) }));
+      parts.push(...runs(kickers, (a, b, fromTop) => fromTop ? `${b}+` : a === b ? a : `${a}-${b}`));
+    }
+  }
+  return parts.join(", ");
+}
+function runs(items, fmt) {
+  const out = [];
+  let start = -1;
+  for (let k = 0; k <= items.length; k++) {
+    const on = k < items.length && items[k].on;
+    if (on && start < 0) start = k;
+    if (!on && start >= 0) {
+      const first = items[start].label, last = items[k - 1].label;
+      out.push(start === 0 && k - 1 > 0 ? fmt(first, last, true) : fmt(first, last, false));
+      start = -1;
+    }
+  }
+  return out;
+}
+const MIN_RANGE_SAMPLE = 8;
+function openingRange(stats2, ring, seat) {
+  const cell = ring && seat ? stats2.positional?.[`${ring}:${seat}`] : void 0;
+  if (cell && cell.rfiOpp >= MIN_RANGE_SAMPLE) {
+    const share = cell.rfi / cell.rfiOpp;
+    return { share, sample: cell.rfiOpp, basis: `open from ${seat}`, text: rangeText(topHands(share)) };
+  }
+  const c = stats2.counters;
+  if (c.pfrOpp >= MIN_RANGE_SAMPLE) {
+    const share = c.pfrAct / c.pfrOpp;
+    return { share, sample: c.pfrOpp, basis: "raise before the flop", text: rangeText(topHands(share)) };
+  }
+  return null;
+}
+function threeBetRange(stats2) {
+  const c = stats2.counters;
+  if (c.threeBetOpp < MIN_RANGE_SAMPLE) return null;
+  const share = c.threeBetAct / c.threeBetOpp;
+  return { share, sample: c.threeBetOpp, basis: "3-bet", text: rangeText(topHands(share)) };
+}
+function fourBetRange(stats2, ring, seat) {
+  const c = stats2.counters;
+  const opp = c.fourBetOpp ?? 0;
+  const open = openingRange(stats2, ring, seat);
+  if (opp < MIN_RANGE_SAMPLE || !open) return null;
+  const share = open.share * ((c.fourBetAct ?? 0) / opp);
+  return { share, sample: opp, basis: "4-bet", text: rangeText(topHands(share)) };
+}
+const n$1 = (v) => v ?? 0;
+function foldToBet(stats2) {
+  let num = 0, den = 0;
+  for (const cell of Object.values(stats2.postflop ?? {})) {
+    num += n$1(cell.foldToBet);
+    den += n$1(cell.facingBet);
+  }
+  return { num, den };
+}
+function overallCells(stats2) {
+  const c = stats2.counters;
+  const ftb = foldToBet(stats2);
+  return [
+    {
+      label: "VPIP",
+      kind: "rate",
+      num: c.vpipAct,
+      den: c.vpipOpp,
+      tip: "Put money in voluntarily before the flop (a call or a raise, not a blind posted)"
+    },
+    {
+      label: "PFR",
+      kind: "rate",
+      num: c.pfrAct,
+      den: c.pfrOpp,
+      tip: "Raised before the flop"
+    },
+    {
+      label: "3B",
+      kind: "rate",
+      num: c.threeBetAct,
+      den: c.threeBetOpp,
+      tip: "3-bet: re-raised when facing exactly one raise"
+    },
+    {
+      label: "F3B",
+      kind: "rate",
+      num: n$1(c.foldTo3betAct),
+      den: n$1(c.foldTo3betOpp),
+      tip: "Fold to 3-bet: opened, got re-raised, and folded"
+    },
+    {
+      label: "RFI",
+      kind: "rate",
+      num: n$1(c.rfiAct),
+      den: n$1(c.rfiOpp),
+      tip: "Raised first in: opened a pot nobody had entered"
+    },
+    {
+      label: "Limp",
+      kind: "rate",
+      num: n$1(c.limp),
+      den: c.vpipOpp,
+      tip: "Called into a pot nobody had raised, or completed from the small blind"
+    },
+    {
+      label: "CB",
+      kind: "rate",
+      num: n$1(c.cbetMade),
+      den: n$1(c.cbetMadeOpp),
+      tip: "C-bet: raised preflop, then bet the flop when it was checked to them or they were first"
+    },
+    {
+      label: "FCB",
+      kind: "rate",
+      num: c.cbetFold,
+      den: c.cbetOpp,
+      tip: "Fold to c-bet: folded to the preflop raiser's first flop bet"
+    },
+    {
+      label: "FvB",
+      kind: "rate",
+      num: ftb.num,
+      den: ftb.den,
+      tip: "Fold to a bet: folded when facing a bet or raise after the flop, any street"
+    },
+    {
+      label: "AF",
+      kind: "ratio",
+      num: c.bets + c.raises,
+      den: c.calls,
+      tip: "Aggression factor after the flop: (bets + raises) / calls"
+    },
+    {
+      label: "WTSD",
+      kind: "rate",
+      num: n$1(c.showdowns),
+      den: n$1(c.sawFlop),
+      tip: "Went to showdown: of the flops they saw, how many reached a showdown"
+    },
+    {
+      label: "W$SD",
+      kind: "rate",
+      num: n$1(c.showdownWins),
+      den: n$1(c.showdowns),
+      tip: "Won money at showdown: of their showdowns, how many they won"
+    }
+  ];
+}
+function esc$1(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function cellValue(cell) {
+  if (cell.kind === "ratio") {
+    if (cell.den === 0) return cell.num > 0 ? "∞" : "–";
+    return (cell.num / cell.den).toFixed(1);
+  }
+  return cell.den > 0 ? `${Math.round(cell.num / cell.den * 100)}` : "–";
+}
+function renderStatGrid(cells, marks = {}) {
+  return '<div class="stat-grid">' + cells.map((cell) => {
+    const value = cellValue(cell);
+    const empty = value === "–";
+    const sample = `${cell.num}/${cell.den}`;
+    const thin = !empty && (cell.kind === "ratio" ? cell.num + cell.den : cell.den) < THIN;
+    const mark = empty ? void 0 : marks[cell.label];
+    let tip = `${cell.tip}. ${empty ? "No chances yet." : `${sample}${cell.kind === "rate" ? " chances" : ""}.`}`;
+    if (mark) {
+      const what = cell.kind === "ratio" ? "aggression share" : "normal";
+      tip += `
+${mark.level === "notable" ? "Stands out" : "Leaning"}: ${mark.title} (${what} ${mark.typical[0]}–${mark.typical[1]}%).
+${mark.advice}`;
+    }
+    const cls = "sg-cell" + (thin ? " thin" : "") + (empty ? " empty" : "") + (mark ? ` mk-${mark.dir} mk-${mark.level}` : "");
+    return `<div class="${cls}" title="${esc$1(tip)}"><span class="sg-label">${cell.label}</span><span class="sg-value">${value}${cell.kind === "rate" && !empty ? "<i>%</i>" : ""}</span><span class="sg-n">${empty ? "&nbsp;" : sample}</span></div>`;
+  }).join("") + "</div>";
+}
+const READS_SHOWN = 5;
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function renderPlayerView(stats2, opts) {
+  const { isHero } = opts;
+  let ring = opts.ring;
+  const type = playerType(stats2);
+  const head = type ? `<div class="pp-type"><span class="sb-type t-${type.toLowerCase()}">${type}</span> ${esc(TYPE_INFO[type].plays)}</div>` + (isHero ? '<div class="pp-counter">This is how your numbers look to an opponent who tracks you.</div>' : `<div class="pp-counter">${esc(TYPE_INFO[type].counter)}</div>`) : `<div class="pp-type muted">${stats2.handsSeen < MIN_HANDS_FOR_TYPE ? `Type shown from ${MIN_HANDS_FOR_TYPE} hands.` : "Numbers sit between two types."}</div>`;
+  const actions = "";
+  const rings = ringsWithData(stats2);
+  if (!ring || !rings.some((r) => r.ring === ring)) ring = readRing(stats2, opts.tableRing) ?? rings[0]?.ring;
+  const bySeat = positionalHands(stats2);
+  const cells = overallCells(stats2);
+  const marks = {};
+  const gridRing = dominantRing(stats2);
+  if (gridRing) {
+    for (const cell of cells) {
+      const mark = markCell(cell.label, cell.num, cell.den, gridRing);
+      if (mark) marks[cell.label] = mark;
+    }
+  }
+  let split = "";
+  if (ring) {
+    const chips = rings.map((r) => `<button class="ring-chip" data-ring="${r.ring}"${r.ring === ring ? " data-on" : ""}>${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join("");
+    const sd = (stats2.showdowns ?? []).filter((r) => r.ring === ring).length;
+    split = `<div class="pp-rings">${chips}</div>` + renderReads(computeReads(stats2, ring), isHero, opts.open) + fold(opts.open, "rng", "Likely ranges", renderRanges(stats2, ring)) + fold(opts.open, "seat", "By seat", renderSeatTables(stats2, ring)) + fold(opts.open, "pos", "In / out of position", renderPostflopTables(stats2, ring)) + fold(opts.open, "sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats2, ring)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
+  } else {
+    split = '<p class="placeholder">No seat data yet: it fills in as hands finish.</p>';
+  }
+  const html = head + `<div class="pp-sub">All seats and table sizes · ${stats2.handsSeen} hands` + (bySeat < stats2.handsSeen ? ` · ${bySeat} split by seat` : "") + (gridRing ? ` · colours against ${RING_LABEL[gridRing].toLowerCase()} norms` : "") + "</div>" + renderStatGrid(cells, marks) + actions + split;
+  return { html, ring };
+}
+function renderReads(reads, isHero, open) {
+  const head = '<div class="rd-head">Stand-out numbers <small>● sure · ○ leaning</small></div>';
+  if (reads.length === 0) {
+    return head + '<p class="placeholder">Nothing stands out at this table size yet. A number is only called out once the hands back it.</p>';
+  }
+  const row = (r) => {
+    const value = readValue(r);
+    const range = r.typical ? ` · normal ${r.typical[0]}–${r.typical[1]}%` : "";
+    const where = r.kind === "stat" ? `${r.label} ${r.scope}` : r.label;
+    const tip = [r.measures, r.kind === "stat" ? null : r.detail].filter(Boolean).join("\n");
+    return `<div class="rd rd-${r.level}${r.dir ? ` rd-${r.dir}` : ""}"${tip ? ` title="${esc(tip)}"` : ""}><span class="rd-mark">${r.level === "notable" ? "●" : "○"}</span><div class="rd-main"><div class="rd-title">${esc(r.title)}</div><div class="rd-val">${esc(where)}: ${esc(value)}${range}</div>` + (isHero ? "" : `<div class="rd-adv">${esc(r.advice)}</div>`) + "</div></div>";
+  };
+  const shown = reads.slice(0, READS_SHOWN).map(row).join("");
+  const rest = reads.slice(READS_SHOWN);
+  return head + (isHero ? '<div class="pp-counter">Where your own numbers leave the normal range: what a tracking opponent would use.</div>' : "") + shown + (rest.length ? fold(open, "more", `${rest.length} more`, rest.map(row).join("")) : "");
+}
+const OPEN_SEATS = ["EP", "MP", "CO", "BTN", "SB"];
+function renderRanges(stats2, ring) {
+  const row = (k, r) => r ? `<div class="rg" title="${esc(`${r.text}
+${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class="rg-p">≈${Math.round(r.share * 100)}%</span><span class="rg-t">${esc(r.text)}</span></div>` : "";
+  const rows2 = [row("Preflop raise", openingRange(stats2))];
+  for (const seat of OPEN_SEATS) {
+    const cell = stats2.positional?.[`${ring}:${seat}`];
+    if (cell && cell.rfiOpp >= MIN_RANGE_SAMPLE) rows2.push(row(`Open ${seat}`, openingRange(stats2, ring, seat)));
+  }
+  rows2.push(row("3-bet", threeBetRange(stats2)), row("4-bet", fourBetRange(stats2)));
+  const body = rows2.join("");
+  return body ? body + `<div class="pp-sub">A first guess: the strongest hands that make up how often they raise (from ${MIN_RANGE_SAMPLE} chances). Shown on their badge when they raise before the flop.</div>` : "";
+}
+function fold(openSet, sec, title, inner) {
+  const open = openSet.has(sec) ? " open" : "";
+  const content = inner || '<p class="placeholder">Nothing counted here yet.</p>';
+  return `<details data-sec="${sec}"${open}><summary>${title}</summary>${content}</details>`;
+}
+const DEFAULT_TAGS = [
+  { id: "fish", name: "Fish", color: "#f59e0b" },
+  { id: "reg", name: "Reg", color: "#38bdf8" },
+  { id: "nit", name: "Nit", color: "#94a3b8" },
+  { id: "maniac", name: "Maniac", color: "#ef4444" },
+  { id: "tilter", name: "Tilter", color: "#f472b6" },
+  { id: "friend", name: "Friend", color: "#4ade80" },
+  { id: "alt", name: "Alt?", color: "#a78bfa" }
+];
+function isTag(t) {
+  const o = t;
+  return Boolean(o) && typeof o.id === "string" && typeof o.name === "string" && /^#[0-9a-f]{6}$/i.test(o.color);
+}
+function normalizeTags(raw) {
+  const o = raw && typeof raw === "object" ? raw : {};
+  const tags2 = Array.isArray(o.tags) ? o.tags.filter(isTag) : DEFAULT_TAGS.map((t) => ({ ...t }));
+  const known = new Set(tags2.map((t) => t.id));
+  const assigned = {};
+  for (const [pid, ids] of Object.entries(o.assigned ?? {})) {
+    const kept = Array.isArray(ids) ? ids.filter((id) => typeof id === "string" && known.has(id)) : [];
+    if (kept.length) assigned[pid] = kept;
+  }
+  return { tags: tags2, assigned };
+}
+async function getTags() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.TAGS);
+  return normalizeTags(result[STORAGE_KEYS.TAGS]);
+}
+async function saveTags(store) {
+  await chrome.storage.local.set({ [STORAGE_KEYS.TAGS]: store });
+}
+function newTagId(name, tags2) {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "tag";
+  let id = base, i = 2;
+  while (tags2.some((t) => t.id === id)) id = `${base}-${i++}`;
+  return id;
+}
+const overlayCss = `/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,
+   and the page's styles do not reach in (inherited ones are reset on :host). */
+
+:host {
+  all: initial;
+  --bg: rgba(15, 20, 30, 0.94);
+  --bg-soft: rgba(255, 255, 255, 0.05);
+  --line: rgba(107, 218, 255, 0.35);
+  --line-soft: rgba(255, 255, 255, 0.08);
+  --text: #e5e7eb;
+  --muted: #8b95a5;
+  --dim: #5b6575;
+  --accent: #93c5fd;
+  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+}
+
+[hidden] { display: none !important; }
+
+button {
+  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;
+}
+
+.muted { color: var(--muted); }
+.placeholder { color: var(--muted); margin: 6px 0; }
+
+/* ── Seat badges ─────────────────────────────────────────────────────────── */
+
+.seat-layer { position: absolute; inset: 0; pointer-events: none; --hs: 1; --badge-line: rgba(107, 218, 255, 0.35); --badge-hover: rgba(107, 218, 255, 0.8); }
+/* Badge colours, set in the popup. */
+.seat-layer[data-theme="gold"]  { --badge-line: rgba(251, 191, 36, 0.5);  --badge-hover: rgba(251, 191, 36, 0.9); }
+.seat-layer[data-theme="green"] { --badge-line: rgba(74, 222, 128, 0.45); --badge-hover: rgba(74, 222, 128, 0.9); }
+.seat-layer[data-theme="grey"]  { --badge-line: rgba(203, 213, 225, 0.3); --badge-hover: rgba(203, 213, 225, 0.75); }
+
+/* Sizes scale with --hs (the popup's badge size). */
+.seat-badge {
+  position: absolute; top: 0; left: 0;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 1px calc(7px * var(--hs));
+  background: rgba(17, 24, 39, 0.9);
+  border: 1px solid var(--badge-line);
+  border-radius: calc(9px * var(--hs));
+  font-size: calc(12px * var(--hs)); line-height: calc(17px * var(--hs)); white-space: nowrap;
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: grab; user-select: none; touch-action: none;
+  pointer-events: auto;
+}
+.seat-badge:hover { border-color: var(--badge-hover); }
+.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }
+.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }
+.seat-badge.hero { border-style: dashed; }
+.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sb-lbl { color: var(--dim); font-size: calc(8px * var(--hs)); letter-spacing: 0.3px; }
+.sb-n { color: var(--muted); font-size: calc(10px * var(--hs)); font-variant-numeric: tabular-nums; }
+.sb-note { color: #fbbf24; font-size: calc(8px * var(--hs)); }
+.sb-row { display: flex; align-items: center; gap: calc(4px * var(--hs)); }
+/* Stand-out markers: filled when sure, hollow while only leaning. */
+.sb-mark { font-size: calc(10px * var(--hs)); font-weight: 700; color: #fbbf24; }
+.sb-mark.lean { color: #a78b4f; }
+/* The seat or role where they are easiest to exploit. */
+.sb-spot {
+  font-size: calc(9px * var(--hs)); font-weight: 700; letter-spacing: 0.3px;
+  padding: 0 calc(3px * var(--hs)); border-radius: 4px;
+  color: #fcd34d; border: 1px solid rgba(252, 211, 77, 0.5);
+}
+.sb-spot.tendency { color: #a8a29e; border-color: rgba(168, 162, 158, 0.45); }
+.sb-x { font-size: calc(11px * var(--hs)); line-height: 1; padding: 0 1px; border-radius: 4px; }
+.sb-x:hover { background: rgba(255, 255, 255, 0.12); }
+.sb-edge {
+  max-width: calc(150px * var(--hs)); overflow: hidden; text-overflow: ellipsis;
+  font-size: calc(10px * var(--hs)); line-height: calc(14px * var(--hs)); color: #fcd34d;
+  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;
+}
+.sb-edge.tendency { color: #a8a29e; }
+/* After a preflop raise: what that raise likely holds. */
+.sb-range {
+  max-width: calc(190px * var(--hs)); overflow: hidden; text-overflow: ellipsis;
+  font-size: calc(10px * var(--hs)); line-height: calc(14px * var(--hs)); color: #c4b5fd;
+  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;
+}
+.sb-range b { color: #ddd6fe; }
+
+/* Player types: targets warm, regulars cool, wild ones red. */
+.sb-type {
+  font-size: calc(9px * var(--hs, 1)); font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+  padding: 0 calc(4px * var(--hs, 1)); border-radius: 4px; background: var(--bg-soft);
+}
+.t-fish    { color: #f59e0b; }
+.t-station { color: #eab308; }
+.t-maniac  { color: #ef4444; }
+.t-lag     { color: #fb923c; }
+.t-tag     { color: #38bdf8; }
+.t-rock    { color: #94a3b8; }
+.t-nit     { color: #7c8aa0; }
+
+/* ── Windows ─────────────────────────────────────────────────────────────── */
+
+.cw {
+  position: absolute; top: 0; left: 0;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  pointer-events: auto;
+}
+.cw-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--line-soft);
+  cursor: move; user-select: none; touch-action: none;
+}
+.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.cw-actions { display: flex; gap: 2px; }
+.cw-actions button {
+  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;
+}
+.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }
+.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }
+.cw-grip {
+  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,
+    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);
+}
+.cw-pill {
+  position: absolute; top: 0; left: 0;
+  padding: 3px 10px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
+  font-weight: 700; color: var(--accent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  pointer-events: auto; touch-action: none; user-select: none;
+}
+.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }
+
+/* ── Player panel ────────────────────────────────────────────────────────── */
+
+.pp-type { margin-bottom: 2px; }
+.pp-counter { color: var(--muted); margin-bottom: 6px; }
+.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }
+.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }
+.pp-actions button {
+  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;
+  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;
+}
+.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }
+.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }
+.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
+.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+.pp-notes textarea {
+  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;
+  background: rgba(0, 0, 0, 0.3); color: var(--text);
+  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;
+  font: inherit;
+}
+.pp-notes textarea:focus { outline: none; border-color: var(--line); }
+
+details { border-top: 1px solid var(--line-soft); margin-top: 6px; }
+summary {
+  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;
+}
+summary small { color: var(--muted); font-weight: 400; }
+
+/* ── Stat grid ───────────────────────────────────────────────────────────── */
+
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.sg-cell {
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);
+  cursor: help;
+}
+.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }
+.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }
+.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }
+.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }
+.sg-cell.empty .sg-value { color: #3a4252; }
+/* Outside the normal range: gold above, blue below; a frame when sure. */
+.sg-cell.mk-high .sg-value { color: #fbbf24; }
+.sg-cell.mk-low .sg-value { color: #60a5fa; }
+.sg-cell.mk-high.mk-notable { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6); }
+.sg-cell.mk-low.mk-notable { box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.6); }
+.sg-cell.mk-tendency .sg-value { opacity: 0.8; }
+
+/* ── Stand-out numbers ───────────────────────────────────────────────────── */
+
+.rd-head {
+  margin: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.5px;
+}
+.rd-head small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); margin-left: 4px; }
+.rd { display: flex; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
+.rd:last-child { border-bottom: none; }
+.rd-mark { flex: none; width: 12px; color: #fbbf24; font-size: 11px; line-height: 17px; }
+.rd-tendency .rd-mark { color: #a78b4f; }
+.rd-low .rd-mark { color: #60a5fa; }
+.rd-low.rd-tendency .rd-mark { color: #5577a0; }
+.rd-main { min-width: 0; }
+.rd-title { font-weight: 600; }
+.rd-tendency .rd-title { color: #cbd5e1; font-weight: 500; }
+.rd-val { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rd-adv { font-size: 12px; color: #fde68a; }
+/* Likely ranges. */
+.rg { display: grid; grid-template-columns: 86px 40px 1fr; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--line-soft); align-items: baseline; }
+.rg-k { font-size: 11px; color: var(--muted); }
+.rg-p { font-weight: 700; font-variant-numeric: tabular-nums; color: #ddd6fe; }
+.rg-t { font-size: 11px; color: #c4b5fd; overflow-wrap: anywhere; }
+.rd-tendency .rd-adv { color: #b8b09a; }
+
+/* ── Split tables (shared with the side panel's look) ────────────────────── */
+
+.ring-chip {
+  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;
+  padding: 1px 8px; font-size: 10px;
+}
+.ring-chip small { color: #6b7280; margin-left: 2px; }
+.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }
+.ring-chip[data-on] small { color: #93c5fd; }
+
+.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }
+.pos-table caption {
+  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;
+}
+.pos-table th, .pos-table td {
+  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;
+}
+.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }
+.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }
+.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }
+.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }
+.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }
+.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }
+.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }
+.pos-table td.none { color: #374151; }
+.pos-table tr.grp th { color: #93c5fd; }
+.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }
+.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }
+.pos-table td.cards .red { color: #f87171; }
+.pos-table td.win { color: #4ade80; }
+.pos-table td.loss { color: #f87171; }
+.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }
+
+/* ── Pinned chips: equity, nuts, AFK / alert ─────────────────────────────── */
+
+.pin-layer { position: absolute; inset: 0; pointer-events: none; }
+.pin-chip {
+  position: absolute; top: 0; left: 0;
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 11px;
+  background: rgba(17, 24, 39, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 16px; line-height: 24px; white-space: nowrap;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  cursor: grab; user-select: none; touch-action: none;
+  pointer-events: auto;
+}
+.pin-chip.dragging { cursor: grabbing; opacity: 0.85; }
+.pin-chip i { font-style: normal; color: var(--dim); }
+.pin-chip small { color: var(--muted); font-size: 13px; }
+
+.eq-v { font-size: 19px; font-variant-numeric: tabular-nums; }
+.eq-v.good { color: #4ade80; }
+.eq-v.even { color: #fbbf24; }
+.eq-v.bad  { color: #f87171; }
+.eq-need, .eq-spr { color: #cbd5e1; font-size: 14px; font-variant-numeric: tabular-nums; }
+
+.nuts-k { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }
+.nuts-chip b { font-weight: 600; }
+.nuts-chip.held { border-color: #4ade80; box-shadow: 0 0 0 1px #4ade80, 0 1px 6px rgba(0, 0, 0, 0.55); }
+.nuts-you { color: #4ade80; }
+.nuts-hero { color: var(--muted); }
+
+.hero-tools { gap: 4px; padding: 2px 4px 2px 2px; cursor: default; }
+.ht-grip { color: var(--dim); padding: 0 4px; cursor: grab; font-size: 16px; }
+.hero-tools button {
+  padding: 2px 10px; border-radius: 8px; font-size: 14px; font-weight: 700;
+  border: 1px solid #374151; background: #1f2937; color: #9ca3af;
+}
+.hero-tools button:hover { border-color: var(--line); color: var(--text); }
+.ht-afk.on { background: #7c2d12; border-color: #ea580c; color: #fed7aa; }
+.ht-bell { font-size: 15px; padding: 2px 7px; filter: grayscale(1); opacity: 0.7; }
+.ht-bell.on { filter: none; opacity: 1; border-color: #ca8a04; background: rgba(202, 138, 4, 0.18); }
+
+.toast {
+  position: absolute; top: 14%; left: 50%; transform: translateX(-50%);
+  padding: 8px 16px; border-radius: 10px;
+  background: rgba(20, 30, 20, 0.96); border: 1px solid #4ade80; color: var(--text);
+  font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.toast b { color: #4ade80; margin-right: 6px; }
+.toast .t-afk { color: #fdba74; }
+
+/* ── AI window ───────────────────────────────────────────────────────────── */
+
+.ai-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.ai-bar button {
+  padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  background: #1f2937; border: 1px solid #374151; color: #cbd5e1;
+}
+.ai-bar button:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
+.ai-bar button:disabled { opacity: 0.6; cursor: default; }
+.ai-analyze { background: rgba(37, 99, 235, 0.25) !important; border-color: rgba(96, 165, 250, 0.5) !important; color: #bfdbfe !important; }
+.ai-auto.on { background: rgba(22, 163, 74, 0.2); border-color: #16a34a; color: #86efac; }
+.ai-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.ai-status.error { color: #f87171; }
+.ai-out { white-space: pre-wrap; word-wrap: break-word; font-size: 13px; line-height: 1.45; }
+.ai-out b { color: #f3f4f6; }
+.ai-action {
+  display: block; margin: 4px 0; padding: 4px 8px; border-radius: 6px;
+  background: rgba(22, 163, 74, 0.15); border: 1px solid rgba(74, 222, 128, 0.5);
+  color: #bbf7d0; font-weight: 700;
+}
+.cw.busy .cw-title::after { content: ' ●'; color: #60a5fa; }
+`;
+async function renderHandsTab(el, _ctx) {
+  el.innerHTML = `<p class="lead">Hands are not kept yet: the numbers are counted from them and the hand itself is let go.
+    Keeping every hand, with what you knew at each decision, comes with the next update.</p>`;
+}
+async function renderTablesTab(el, cursors2) {
+  const games = Object.entries(cursors2).reverse();
+  if (games.length === 0) {
+    el.innerHTML = '<p class="lead">No tables yet. Open a PokerNow table with the extension running.</p>';
+    return;
+  }
+  el.innerHTML = `<p class="lead">Tables whose hand log has been read, most recent first.</p>
+    <table class="grid"><thead><tr><th>Table</th><th>Read up to</th><th></th></tr></thead><tbody>` + games.map(([id, hand]) => `<tr><td><code>${esc(id)}</code></td><td class="td-num">hand #${hand}</td><td><a href="https://www.pokernow.com/games/${encodeURIComponent(id)}" target="_blank" rel="noopener">open</a></td></tr>`).join("") + "</tbody></table>";
+}
+const HERO_KEY = "__hero__";
+const NOTE_SAVE_DELAY_MS = 600;
+const LIVE_REFRESH_MS = 1500;
+const DAY_MS = 864e5;
+let stats = {};
+let hero = null;
+let notes = {};
+let tags = normalizeTags(void 0);
+let nameMap = {};
+let cursors = {};
+let rows = [];
+const view = {
+  search: "",
+  /** '' = all, '__none' = players without a tag, else a tag id. */
+  tag: "",
+  type: "",
+  minHands: 0,
+  seenDays: 0,
+  ring: "",
+  marks: "",
+  withNote: false,
+  cols: "overview",
+  sortKey: "hands",
+  sortDir: -1
+};
+const $ = (id) => document.getElementById(id);
+async function loadAll() {
+  const all = await chrome.storage.local.get(null);
+  const rawStats = all[STORAGE_KEYS.ALL_PLAYER_STATS] ?? {};
+  stats = Object.fromEntries(Object.entries(rawStats).map(([id, s]) => [id, normalizeStats(s)]));
+  const rawHero = all[STORAGE_KEYS.HERO_STATS];
+  hero = rawHero ? normalizeStats(rawHero) : null;
+  notes = {};
+  for (const [key, value] of Object.entries(all)) {
+    if (key.startsWith(STORAGE_KEYS.PLAYER_NOTE_PREFIX)) notes[key.slice(STORAGE_KEYS.PLAYER_NOTE_PREFIX.length)] = value;
+  }
+  tags = normalizeTags(all[STORAGE_KEYS.TAGS]);
+  nameMap = all[STORAGE_KEYS.SESSION_NAME_MAP] ?? {};
+  cursors = all[STORAGE_KEYS.HAND_CURSORS] ?? {};
+  buildRows();
+}
+function buildRows() {
+  const aliasesOf = /* @__PURE__ */ new Map();
+  for (const [name, id] of Object.entries(nameMap)) {
+    if (!aliasesOf.has(id)) aliasesOf.set(id, []);
+    aliasesOf.get(id).push(name);
+  }
+  const make = (pid, s, isHero) => {
+    const ring = readRing(s);
+    const reads = ring ? computeReads(s, ring) : [];
+    const sum = summarizeReads(reads);
+    const noteName = notes[pid]?.displayName;
+    const aliases = [.../* @__PURE__ */ new Set([...aliasesOf.get(s.playerId) ?? [], ...noteName ? [noteName] : []])].filter((n2) => n2 && n2 !== s.displayName);
+    return {
+      pid,
+      isHero,
+      s,
+      name: isHero ? `You (${s.displayName})` : s.displayName,
+      aliases,
+      type: playerType(s),
+      gridRing: dominantRing(s),
+      rings: handsByRing(s),
+      notable: sum.notable,
+      tendency: sum.tendency,
+      tags: isHero ? [] : tags.assigned[pid] ?? [],
+      note: isHero ? "" : notes[pid]?.text?.trim() ?? ""
+    };
+  };
+  rows = Object.entries(stats).map(([pid, s]) => make(pid, s, false));
+  if (hero) rows.push(make(HERO_KEY, hero, true));
+  $("summary").textContent = `${plural(Object.keys(stats).length, "player")} · ${rows.reduce((n2, r) => n2 + r.s.handsSeen, 0).toLocaleString("en")} player-hands counted`;
+}
+const n = (v) => v ?? 0;
+function rate(key, label, tip, part, markFn = (a, b, ring) => markCell(label, a, b, ring)) {
+  return {
+    key,
+    label,
+    tip,
+    get: (r) => {
+      const [a, b] = part(r);
+      return b > 0 ? a / b : null;
+    },
+    cell: (r) => {
+      const [a, b] = part(r);
+      if (b <= 0) return '<span class="dim">–</span>';
+      const mark = r.gridRing ? markFn(a, b, r.gridRing) : null;
+      const cls = (mark ? `mk-${mark.dir} mk-${mark.level}` : "") + (b < 10 ? " thin" : "");
+      const title = `${a}/${b}${mark ? ` · ${mark.title} (normal ${mark.typical[0]}–${mark.typical[1]}%)` : ""}`;
+      return `<span class="v ${cls}" title="${esc(title)}">${Math.round(a / b * 100)}</span>`;
+    }
+  };
+}
+function count(key, label, tip, get) {
+  return { key, label, tip, get, cell: (r) => String(get(r)) };
+}
+const COL_PLAYER = {
+  key: "name",
+  label: "Player",
+  tip: "Name, earlier names, type and your tags",
+  get: () => null,
+  cell: (r) => {
+    const tagDots = r.tags.map((id) => tags.tags.find((t) => t.id === id)).filter((t) => Boolean(t)).map((t) => `<span class="tag-dot" style="background:${t.color}" title="${esc(t.name)}"></span>`).join("");
+    return `<div class="p-name">${esc(r.name)}${r.note ? ' <span class="note-ico" title="You have a note">✎</span>' : ""}${tagDots}</div>` + (r.aliases.length ? `<div class="p-alias">also ${esc(r.aliases.slice(0, 3).join(", "))}${r.aliases.length > 3 ? " …" : ""}</div>` : "") + (r.type ? `<span class="type t-${r.type.toLowerCase()}">${r.type}</span>` : "");
+  }
+};
+const COL_HANDS = count("hands", "Hands", "Hands they were dealt in, at every table", (r) => r.s.handsSeen);
+const C = {
+  vpip: rate("vpip", "VPIP", STAT_MEANING.VPIP.measures, (r) => [r.s.counters.vpipAct, r.s.counters.vpipOpp]),
+  pfr: rate("pfr", "PFR", STAT_MEANING.PFR.measures, (r) => [r.s.counters.pfrAct, r.s.counters.pfrOpp]),
+  threeBet: rate("3b", "3B", STAT_MEANING["3B"].measures, (r) => [r.s.counters.threeBetAct, r.s.counters.threeBetOpp]),
+  f3b: rate("f3b", "F3B", STAT_MEANING.F3B.measures, (r) => [n(r.s.counters.foldTo3betAct), n(r.s.counters.foldTo3betOpp)]),
+  rfi: rate("rfi", "RFI", "Raised first in: opened a pot nobody had entered", (r) => [n(r.s.counters.rfiAct), n(r.s.counters.rfiOpp)]),
+  limp: rate("limp", "Limp", STAT_MEANING.Limp.measures, (r) => [n(r.s.counters.limp), r.s.counters.vpipOpp]),
+  cb: rate("cb", "CB", STAT_MEANING.CB.measures, (r) => [n(r.s.counters.cbetMade), n(r.s.counters.cbetMadeOpp)]),
+  fcb: rate("fcb", "FCB", STAT_MEANING.FCB.measures, (r) => [r.s.counters.cbetFold, r.s.counters.cbetOpp]),
+  fvb: rate("fvb", "FvB", STAT_MEANING.FvB.measures, (r) => {
+    const f = foldToBet(r.s);
+    return [f.num, f.den];
+  }),
+  agg: rate(
+    "agg",
+    "AGG",
+    STAT_MEANING.AGG.measures,
+    (r) => {
+      const c = r.s.counters;
+      const a = c.bets + c.raises;
+      return [a, a + c.calls];
+    },
+    // Judged like AF's share form: aggression out of aggression plus calls.
+    (a, b, ring) => markCell("AF", a, b - a, ring)
+  ),
+  wtsd: rate("wtsd", "WTSD", STAT_MEANING.WTSD.measures, (r) => [n(r.s.counters.showdowns), n(r.s.counters.sawFlop)]),
+  wsd: rate("wsd", "W$SD", STAT_MEANING["W$SD"].measures, (r) => [n(r.s.counters.showdownWins), n(r.s.counters.showdowns)]),
+  af: {
+    key: "af",
+    label: "AF",
+    tip: "Aggression factor after the flop: (bets + raises) / calls",
+    get: (r) => {
+      const c = r.s.counters;
+      return c.calls > 0 ? (c.bets + c.raises) / c.calls : null;
+    },
+    cell: (r) => {
+      const c = r.s.counters, a = c.bets + c.raises;
+      if (c.calls === 0) return `<span class="dim">${a > 0 ? "∞" : "–"}</span>`;
+      const mark = r.gridRing ? markCell("AF", a, c.calls, r.gridRing) : null;
+      return `<span class="v ${mark ? `mk-${mark.dir} mk-${mark.level}` : ""}" title="${a}/${c.calls}">${(a / c.calls).toFixed(1)}</span>`;
+    }
+  },
+  marks: {
+    key: "marks",
+    label: "Stands out",
+    tip: "Numbers outside the normal range: ● sure, ○ leaning",
+    get: (r) => r.notable * 100 + r.tendency,
+    cell: (r) => (r.notable ? `<span class="mk-sure">●${r.notable}</span> ` : "") + (r.tendency ? `<span class="mk-lean">○${r.tendency}</span>` : "") || '<span class="dim">–</span>'
+  },
+  last: {
+    key: "last",
+    label: "Last seen",
+    tip: "When their numbers last changed",
+    get: (r) => r.s.lastUpdated || null,
+    cell: (r) => `<span title="${r.s.lastUpdated ? new Date(r.s.lastUpdated).toLocaleString() : ""}">${ago(r.s.lastUpdated)}</span>`
+  },
+  open: {
+    key: "open",
+    label: "Open range",
+    tip: "Likely opening range, from how often they raise before the flop",
+    get: (r) => openingRange(r.s)?.share ?? null,
+    cell: (r) => {
+      const est = openingRange(r.s);
+      return est ? `<span title="${esc(est.text)}">≈${Math.round(est.share * 100)}% <small>${esc(est.text.split(", ").slice(0, 2).join(", "))}…</small></span>` : '<span class="dim">–</span>';
+    }
+  },
+  sawFlop: count("sawflop", "Flops", "Flops they saw", (r) => n(r.s.counters.sawFlop)),
+  showdowns: count("sd", "Showdowns", "Showdowns they reached", (r) => n(r.s.counters.showdowns)),
+  shown: count("shown", "Shown", "Showdowns kept with their cards, the material for ranges", (r) => r.s.showdowns?.length ?? 0)
+};
+const COLS = {
+  overview: [COL_PLAYER, COL_HANDS, C.vpip, C.pfr, C.threeBet, C.af, C.wtsd, C.wsd, C.marks, C.last],
+  preflop: [COL_PLAYER, COL_HANDS, C.vpip, C.pfr, C.threeBet, C.f3b, C.rfi, C.limp, C.open],
+  postflop: [COL_PLAYER, COL_HANDS, C.cb, C.fcb, C.fvb, C.af, C.agg, C.sawFlop],
+  showdown: [COL_PLAYER, COL_HANDS, C.wtsd, C.wsd, C.showdowns, C.shown, C.last]
+};
+function plural(count2, word) {
+  return `${count2} ${word}${count2 === 1 ? "" : "s"}`;
+}
+function ago(t) {
+  if (!t) return "–";
+  const m = Math.round((Date.now() - t) / 6e4);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return d < 60 ? `${d} days ago` : new Date(t).toLocaleDateString();
+}
+function filtered() {
+  const q = view.search.trim().toLowerCase();
+  const now = Date.now();
+  return rows.filter((r) => {
+    if (q && !(r.name.toLowerCase().includes(q) || r.pid.toLowerCase().includes(q) || r.aliases.some((a) => a.toLowerCase().includes(q)))) return false;
+    if (view.tag === "__none" ? r.tags.length > 0 : view.tag && !r.tags.includes(view.tag)) return false;
+    if (view.type === "none" ? r.type !== null : view.type && r.type !== view.type) return false;
+    if (r.s.handsSeen < view.minHands) return false;
+    if (view.seenDays && (!r.s.lastUpdated || now - r.s.lastUpdated > view.seenDays * DAY_MS)) return false;
+    if (view.ring && !n(r.rings[view.ring])) return false;
+    if (view.marks === "sure" && r.notable === 0) return false;
+    if (view.marks === "any" && r.notable + r.tendency === 0) return false;
+    if (view.withNote && !r.note) return false;
+    return true;
+  });
+}
+function renderTagChips() {
+  const countOf = (id) => rows.filter((r) => r.tags.includes(id)).length;
+  const chip = (id, label, color, num) => `<button class="chip${view.tag === id ? " on" : ""}" data-tag="${esc(id)}"${color ? ` style="--c:${color}"` : ""}>` + (color ? '<span class="tag-dot"></span>' : "") + esc(label) + (num !== void 0 ? ` <small>${num}</small>` : "") + "</button>";
+  $("tag-chips").innerHTML = chip("", "All") + tags.tags.map((t) => chip(t.id, t.name, t.color, countOf(t.id))).join("") + chip("__none", "No tag");
+}
+function renderExplorer() {
+  renderTagChips();
+  for (const b of document.querySelectorAll("#coltabs button")) {
+    b.classList.toggle("on", b.dataset.cols === view.cols);
+  }
+  const cols = COLS[view.cols];
+  const col = cols.find((c) => c.key === view.sortKey) ?? COL_HANDS;
+  const list = filtered().sort((a, b) => {
+    if (col.key === "name") return a.name.localeCompare(b.name) * view.sortDir;
+    const va = col.get(a), vb = col.get(b);
+    if (va === null && vb === null) return 0;
+    if (va === null) return 1;
+    if (vb === null) return -1;
+    return (va - vb) * view.sortDir;
+  });
+  const thead = $("players").querySelector("thead");
+  thead.innerHTML = "<tr>" + cols.map((c) => {
+    const on = c.key === col.key;
+    return `<th class="${c.key === "name" ? "th-name" : ""}"><button data-sort="${c.key}" title="${esc(c.tip)}"${on ? ' class="on"' : ""}>${esc(c.label)}${on ? view.sortDir < 0 ? " ▾" : " ▴" : ""}</button></th>`;
+  }).join("") + "</tr>";
+  const tbody = $("players").querySelector("tbody");
+  tbody.innerHTML = list.map((r) => `<tr data-pid="${esc(r.pid)}"${drawerPid === r.pid ? ' class="sel"' : ""}>` + cols.map((c) => `<td class="${c.key === "name" ? "td-name" : "td-num"}">${c.cell(r)}</td>`).join("") + "</tr>").join("");
+  $("count").textContent = `${list.length} of ${plural(rows.length, "player")}`;
+  const empty = $("players-empty");
+  empty.hidden = list.length > 0;
+  empty.textContent = rows.length === 0 ? "No players yet. Open a PokerNow table with the extension running; everyone who plays a hand shows up here." : "No player matches these filters.";
+}
+function wireExplorer() {
+  $("search").addEventListener("input", (e) => {
+    view.search = e.target.value;
+    renderExplorer();
+  });
+  $("tag-chips").addEventListener("click", (e) => {
+    const id = e.target.closest("[data-tag]")?.dataset.tag;
+    if (id === void 0) return;
+    view.tag = id;
+    renderExplorer();
+  });
+  const sel = (id, set) => {
+    $(id).addEventListener("change", (e) => {
+      set(e.target.value);
+      renderExplorer();
+    });
+  };
+  sel("f-type", (v) => {
+    view.type = v;
+  });
+  sel("f-hands", (v) => {
+    view.minHands = Number(v);
+  });
+  sel("f-seen", (v) => {
+    view.seenDays = Number(v);
+  });
+  sel("f-ring", (v) => {
+    view.ring = v;
+  });
+  sel("f-marks", (v) => {
+    view.marks = v;
+  });
+  $("f-note").addEventListener("change", (e) => {
+    view.withNote = e.target.checked;
+    renderExplorer();
+  });
+  $("coltabs").addEventListener("click", (e) => {
+    const cols = e.target.closest("[data-cols]")?.dataset.cols;
+    if (!cols) return;
+    view.cols = cols;
+    if (!COLS[cols].some((c) => c.key === view.sortKey)) {
+      view.sortKey = "hands";
+      view.sortDir = -1;
+    }
+    renderExplorer();
+  });
+  $("players").addEventListener("click", (e) => {
+    const sort = e.target.closest("[data-sort]")?.dataset.sort;
+    if (sort) {
+      if (view.sortKey === sort) view.sortDir = view.sortDir < 0 ? 1 : -1;
+      else {
+        view.sortKey = sort;
+        view.sortDir = sort === "name" ? 1 : -1;
+      }
+      renderExplorer();
+      return;
+    }
+    const pid = e.target.closest("tr[data-pid]")?.dataset.pid;
+    if (pid) openDrawer(pid);
+  });
+}
+let drawerPid = null;
+let drawerRing;
+const drawerOpen = /* @__PURE__ */ new Set(["rng"]);
+let viewRoot;
+let viewBody;
+let noteTimer = null;
+function initDrawer() {
+  const host = $("d-view");
+  viewRoot = host.attachShadow({ mode: "open" });
+  const style = document.createElement("style");
+  style.textContent = overlayCss + "\n:host { display: block; } .pv { padding: 2px 0; }";
+  viewRoot.appendChild(style);
+  viewBody = document.createElement("div");
+  viewBody.className = "pv";
+  viewRoot.appendChild(viewBody);
+  viewBody.addEventListener("click", (e) => {
+    const chip = e.target.closest(".ring-chip[data-ring]");
+    if (chip) {
+      drawerRing = chip.dataset.ring;
+      renderDrawerView();
+    }
+  });
+  viewBody.addEventListener("toggle", (e) => {
+    const d = e.target;
+    const sec = d.dataset?.sec;
+    if (!sec) return;
+    if (d.open) drawerOpen.add(sec);
+    else drawerOpen.delete(sec);
+  }, true);
+  $("d-close").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && drawerPid) closeDrawer();
+  });
+  $("d-tags").addEventListener("click", (e) => {
+    const id = e.target.closest("[data-tag]")?.dataset.tag;
+    if (id && drawerPid) void toggleTag(drawerPid, id);
+  });
+  $("d-note").addEventListener("input", () => {
+    const pid = drawerPid;
+    if (!pid || pid === HERO_KEY) return;
+    if (noteTimer) clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => {
+      noteTimer = null;
+      void saveNote(pid, $("d-note").value);
+    }, NOTE_SAVE_DELAY_MS);
+  });
+  $("d-copy").addEventListener("click", () => {
+    const r = rows.find((x) => x.pid === drawerPid);
+    if (r) void navigator.clipboard.writeText(r.s.playerId);
+  });
+  $("d-delete").addEventListener("click", () => {
+    if (drawerPid) void deletePlayer(drawerPid);
+  });
+}
+function openDrawer(pid) {
+  flushNote();
+  if (pid !== drawerPid) drawerRing = void 0;
+  drawerPid = pid;
+  $("drawer").hidden = false;
+  document.body.classList.add("with-drawer");
+  $("d-note").value = notes[pid]?.text ?? "";
+  renderDrawer();
+  renderExplorer();
+}
+function closeDrawer() {
+  flushNote();
+  drawerPid = null;
+  $("drawer").hidden = true;
+  document.body.classList.remove("with-drawer");
+  renderExplorer();
+}
+function renderDrawer() {
+  const r = rows.find((x) => x.pid === drawerPid);
+  if (!r) {
+    closeDrawer();
+    return;
+  }
+  $("d-name").textContent = r.name;
+  $("d-sub").innerHTML = `${esc(r.s.playerId)} · ${r.s.handsSeen} hands · seen ${ago(r.s.lastUpdated)}` + (r.aliases.length ? `<br>Also seen as ${esc(r.aliases.join(", "))}` : "");
+  for (const el of document.querySelectorAll("#drawer .d-block")) {
+    if (!el.classList.contains("d-danger")) el.hidden = r.isHero;
+  }
+  $("d-tags").innerHTML = tags.tags.map((t) => `<button class="chip${r.tags.includes(t.id) ? " on" : ""}" data-tag="${esc(t.id)}" style="--c:${t.color}"><span class="tag-dot"></span>${esc(t.name)}</button>`).join("") || '<span class="muted small">No tags yet: add some in the Tags tab.</span>';
+  renderDrawerView();
+}
+function renderDrawerView() {
+  const r = rows.find((x) => x.pid === drawerPid);
+  if (!r) return;
+  const out = renderPlayerView(r.s, { isHero: r.isHero, ring: drawerRing, open: drawerOpen });
+  drawerRing = out.ring;
+  viewBody.innerHTML = out.html;
+}
+function flushNote() {
+  if (!noteTimer || !drawerPid) return;
+  clearTimeout(noteTimer);
+  noteTimer = null;
+  void saveNote(drawerPid, $("d-note").value);
+}
+async function saveNote(pid, text) {
+  const r = rows.find((x) => x.pid === pid);
+  const prev = notes[pid];
+  const note = {
+    playerId: pid,
+    displayName: r?.s.displayName ?? prev?.displayName ?? "",
+    text,
+    colorHex: prev?.colorHex,
+    autoTags: prev?.autoTags ?? [],
+    updatedAt: Date.now()
+  };
+  notes[pid] = note;
+  await chrome.storage.local.set({ [STORAGE_KEYS.PLAYER_NOTE_PREFIX + pid]: note });
+  if (r) r.note = text.trim();
+  renderExplorer();
+}
+async function toggleTag(pid, tagId) {
+  const fresh = await getTags();
+  const have = new Set(fresh.assigned[pid] ?? []);
+  if (have.has(tagId)) have.delete(tagId);
+  else have.add(tagId);
+  if (have.size) fresh.assigned[pid] = [...have];
+  else delete fresh.assigned[pid];
+  tags = fresh;
+  await saveTags(tags);
+  const r = rows.find((x) => x.pid === pid);
+  if (r) r.tags = tags.assigned[pid] ?? [];
+  renderDrawer();
+  renderExplorer();
+}
+async function deletePlayer(pid) {
+  const r = rows.find((x) => x.pid === pid);
+  if (!r) return;
+  const what = r.isHero ? "your own numbers" : `${r.s.displayName}'s numbers, note and tags`;
+  if (!confirm(`Delete ${what}? This cannot be undone (export a backup first if you may want them back).`)) return;
+  if (r.isHero) {
+    await chrome.storage.local.remove(STORAGE_KEYS.HERO_STATS);
+  } else {
+    const all = (await chrome.storage.local.get(STORAGE_KEYS.ALL_PLAYER_STATS))[STORAGE_KEYS.ALL_PLAYER_STATS] ?? {};
+    delete all[pid];
+    await chrome.storage.local.set({ [STORAGE_KEYS.ALL_PLAYER_STATS]: all });
+    await chrome.storage.local.remove(STORAGE_KEYS.PLAYER_NOTE_PREFIX + pid);
+    const fresh = await getTags();
+    delete fresh.assigned[pid];
+    await saveTags(fresh);
+  }
+  await reloadTables();
+  closeDrawer();
+  await loadAll();
+  renderAll();
+}
+function renderTagsTab() {
+  const countOf = (id) => Object.values(tags.assigned).filter((ids) => ids.includes(id)).length;
+  $("tag-list").innerHTML = tags.tags.map((t) => `
+    <div class="tag-row" data-id="${esc(t.id)}">
+      <input type="color" value="${t.color}" data-act="color" title="Colour" />
+      <input type="text" value="${esc(t.name)}" data-act="name" maxlength="24" />
+      <span class="muted small">${plural(countOf(t.id), "player")}</span>
+      <button class="icon" data-act="delete" title="Delete this tag">×</button>
+    </div>`).join("") || '<p class="muted">No tags.</p>';
+}
+function wireTagsTab() {
+  const list = $("tag-list");
+  const update = async (id, change) => {
+    const fresh = await getTags();
+    const t = fresh.tags.find((x) => x.id === id);
+    if (!t) return;
+    change(t);
+    tags = fresh;
+    await saveTags(tags);
+    buildRows();
+    renderTagChips();
+  };
+  list.addEventListener("change", (e) => {
+    const input = e.target;
+    const id = input.closest(".tag-row")?.dataset.id;
+    if (!id) return;
+    if (input.dataset.act === "color") void update(id, (t) => {
+      t.color = input.value;
+    });
+    if (input.dataset.act === "name" && input.value.trim()) void update(id, (t) => {
+      t.name = input.value.trim();
+    });
+  });
+  list.addEventListener("click", (e) => {
+    const btn = e.target.closest('[data-act="delete"]');
+    const id = btn?.closest(".tag-row")?.dataset.id;
+    if (!id) return;
+    const t = tags.tags.find((x) => x.id === id);
+    if (!t || !confirm(`Delete the tag "${t.name}"? Players lose it; nothing else changes.`)) return;
+    void (async () => {
+      const fresh = await getTags();
+      fresh.tags = fresh.tags.filter((x) => x.id !== id);
+      tags = normalizeTags(fresh);
+      await saveTags(tags);
+      buildRows();
+      renderAll();
+    })();
+  });
+  $("tag-add").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = $("tag-name").value.trim();
+    if (!name) return;
+    void (async () => {
+      const fresh = await getTags();
+      fresh.tags.push({ id: newTagId(name, fresh.tags), name, color: $("tag-color").value });
+      tags = fresh;
+      await saveTags(tags);
+      $("tag-name").value = "";
+      renderAll();
+    })();
+  });
+}
+let pendingImport = null;
+async function exportBackup() {
+  const all = await chrome.storage.local.get([STORAGE_KEYS.SEEN_HAND_IDS]);
+  const data = {
+    app: "pokernow-copilot",
+    version: 1,
+    exportedAt: Date.now(),
+    stats,
+    hero,
+    notes,
+    tags,
+    nameMap,
+    seenHandIds: all[STORAGE_KEYS.SEEN_HAND_IDS] ?? []
+  };
+  const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `pokernow-copilot-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+}
+function parseBackup(text) {
+  const o = JSON.parse(text);
+  if (o.app !== "pokernow-copilot" || typeof o.stats !== "object" || !o.stats) {
+    throw new Error("This is not a PokerNow Copilot backup.");
+  }
+  return {
+    app: "pokernow-copilot",
+    version: 1,
+    exportedAt: Number(o.exportedAt) || 0,
+    stats: o.stats,
+    hero: o.hero ?? null,
+    notes: o.notes && typeof o.notes === "object" ? o.notes : {},
+    tags: normalizeTags(o.tags),
+    nameMap: o.nameMap && typeof o.nameMap === "object" ? o.nameMap : {},
+    seenHandIds: Array.isArray(o.seenHandIds) ? o.seenHandIds.filter((x) => typeof x === "string") : []
+  };
+}
+async function importAdd(b) {
+  const added = Object.keys(b.stats).filter((pid) => !stats[pid]);
+  const nextStats = { ...stats };
+  for (const pid of added) nextStats[pid] = normalizeStats(b.stats[pid]);
+  const fresh = await getTags();
+  for (const t of b.tags.tags) if (!fresh.tags.some((x) => x.id === t.id)) fresh.tags.push(t);
+  for (const pid of added) if (b.tags.assigned[pid]) fresh.assigned[pid] = b.tags.assigned[pid];
+  const noteWrites = {};
+  for (const [pid, note] of Object.entries(b.notes)) {
+    if (!notes[pid]?.text?.trim() && note?.text) noteWrites[STORAGE_KEYS.PLAYER_NOTE_PREFIX + pid] = note;
+  }
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.ALL_PLAYER_STATS]: nextStats,
+    [STORAGE_KEYS.TAGS]: normalizeTags(fresh),
+    [STORAGE_KEYS.SESSION_NAME_MAP]: { ...b.nameMap, ...nameMap },
+    ...noteWrites
+  });
+  return `Added ${plural(added.length, "player")} and ${plural(Object.keys(noteWrites).length, "note")}.`;
+}
+async function importRestore(b) {
+  const oldNoteKeys = Object.keys(notes).map((pid) => STORAGE_KEYS.PLAYER_NOTE_PREFIX + pid);
+  await chrome.storage.local.remove(oldNoteKeys);
+  const noteWrites = {};
+  for (const [pid, note] of Object.entries(b.notes)) noteWrites[STORAGE_KEYS.PLAYER_NOTE_PREFIX + pid] = note;
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.ALL_PLAYER_STATS]: b.stats,
+    [STORAGE_KEYS.TAGS]: b.tags,
+    [STORAGE_KEYS.SESSION_NAME_MAP]: { ...nameMap, ...b.nameMap },
+    [STORAGE_KEYS.SEEN_HAND_IDS]: b.seenHandIds,
+    ...noteWrites
+  });
+  if (b.hero) await chrome.storage.local.set({ [STORAGE_KEYS.HERO_STATS]: b.hero });
+  else await chrome.storage.local.remove(STORAGE_KEYS.HERO_STATS);
+  return `Restored ${plural(Object.keys(b.stats).length, "player")} and ${plural(Object.keys(b.notes).length, "note")}.`;
+}
+async function reloadTables() {
+  const tabs = await chrome.tabs.query({ url: "https://*.pokernow.com/*" });
+  const msg = { type: "STATS_RELOAD" };
+  await Promise.all(tabs.map((t) => t.id == null ? null : chrome.tabs.sendMessage(t.id, msg).catch(() => void 0)));
+}
+async function renderStorageUse() {
+  const bytes = await chrome.storage.local.getBytesInUse(null);
+  const quota = chrome.storage.local.QUOTA_BYTES || 10 * 1024 * 1024;
+  $("storage-use").textContent = `${(bytes / 1024 / 1024).toFixed(2)} MB of ${(quota / 1024 / 1024).toFixed(0)} MB used in this browser.`;
+}
+function wireDataTab() {
+  $("export").addEventListener("click", () => void exportBackup());
+  const status = $("import-status");
+  $("import-file").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    pendingImport = null;
+    $("import-add").disabled = true;
+    $("import-restore").disabled = true;
+    if (!file) return;
+    try {
+      pendingImport = parseBackup(await file.text());
+      const newOnes = Object.keys(pendingImport.stats).filter((pid) => !stats[pid]).length;
+      status.textContent = `${plural(Object.keys(pendingImport.stats).length, "player")} in the file (${newOnes} not here yet), ${plural(Object.keys(pendingImport.notes).length, "note")}, exported ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : "at an unknown time"}.`;
+      $("import-add").disabled = false;
+      $("import-restore").disabled = false;
+    } catch (err) {
+      status.textContent = `Cannot read this file: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  });
+  const run = async (fn) => {
+    if (!pendingImport) return;
+    status.textContent = await fn(pendingImport);
+    await reloadTables();
+    await loadAll();
+    renderAll();
+  };
+  $("import-add").addEventListener("click", () => void run(importAdd));
+  $("import-restore").addEventListener("click", () => {
+    if (!confirm("Replace every player's numbers, your notes and tags here with the file's? What is here now and not in the file is lost.")) return;
+    void run(importRestore);
+  });
+  $("wipe").addEventListener("click", () => {
+    if (!confirm("Delete every player's numbers, your own included? Notes and tags stay. This cannot be undone.")) return;
+    void (async () => {
+      await chrome.storage.local.set({ [STORAGE_KEYS.ALL_PLAYER_STATS]: {} });
+      await chrome.storage.local.remove(STORAGE_KEYS.HERO_STATS);
+      await reloadTables();
+      closeDrawer();
+      await loadAll();
+      renderAll();
+    })();
+  });
+}
+function renderHelp() {
+  const span = (r) => r ? `${r[0]}–${r[1]}%` : "–";
+  const stat = Object.keys(STAT_MEANING).map((k) => {
+    const m = STAT_MEANING[k];
+    const t = k === "RFI" ? null : TYPICAL[k];
+    return `<tr><td><b>${esc(m.label)}</b></td><td>${esc(m.measures)}</td><td class="td-num">${t ? span(t.full) : "by seat"}</td><td class="td-num">${t ? span(t.short) : "by seat"}</td><td><span class="hi">↑</span> ${esc(m.high.title)}<br><span class="lo">↓</span> ${esc(m.low.title)}</td></tr>`;
+  }).join("");
+  const types = Object.keys(TYPE_INFO).map((t) => `<tr><td><span class="type t-${t.toLowerCase()}">${t}</span></td><td>${esc(TYPE_INFO[t].plays)}</td><td>${esc(TYPE_INFO[t].counter)}</td></tr>`).join("");
+  $("tab-help").innerHTML = `
+    <h2>Where the numbers come from</h2>
+    <p>After every hand the extension reads PokerNow's hand log of the table you have open, as a player or watching,
+      and counts each player's decisions: whether they put money in, raised, re-raised, bet the flop after raising, folded to a bet, and so on.
+      Every hand is counted once, even if the page is reloaded. A player is kept under their PokerNow id, so a new name does not start them from zero;
+      the names an id was seen under are listed as "also".</p>
+
+    <h2>What the numbers mean</h2>
+    <p>Each number is a share of the chances a player had: VPIP 30 means they put money in 30 times in 100 hands.
+      The small "12/35" behind a number is how many times out of how many chances. Below about 10 chances a number is shown faded:
+      it can still swing a lot. Normal ranges are for a solid regular game; home games play looser.</p>
+    <table class="grid help-table">
+      <thead><tr><th>Stat</th><th>Counts</th><th>Normal, full ring</th><th>Normal, 3–6 players</th><th>High / low means</th></tr></thead>
+      <tbody>${stat}</tbody>
+    </table>
+
+    <h2>Markers</h2>
+    <p>A number is only called out when the hands back it. For each number the extension works out the range the true value most likely lies in (a 90% interval).
+      <b>● sure</b>: that whole range lies outside normal, so even with few hands an extreme number counts (8 of 8 hands played).
+      <b>○ leaning</b>: the number is outside normal but could still be chance. In the tables, gold means above normal, blue below.</p>
+
+    <h2>Player types</h2>
+    <table class="grid help-table"><thead><tr><th>Type</th><th>Plays</th><th>Against them</th></tr></thead><tbody>${types}</tbody></table>
+    <p>A type is shown from 20 hands on.</p>
+
+    <h2>Ranges</h2>
+    <p>The likely range of a raise is the strongest share of starting hands that matches how often the player raises:
+      a player who opens 15% from a seat is taken to open the strongest 15%. It is a first guess, not their actual cards;
+      the hands they show down will refine it.</p>
+
+    <h2>Your data</h2>
+    <p>Everything stays in this browser: numbers, notes and tags. The only thing that leaves it is what you send to the AI
+      (the hand, the numbers of the players at the table), and only when you ask for an analysis or switch on auto-analyze.
+      Export a backup in the Data tab before you change computers.</p>
+
+    <h2>Sharing with friends (coming)</h2>
+    <p>The plan is a crew: friends each bring the hands from their own tables, and everyone sees the combined numbers.
+      Hands are the unit that is shared, keyed by table and hand number, so a hand two friends both watched counts once.
+      Similar playing patterns and similar names will be listed as possible second accounts, as a hint to look into, never automatically.
+      This needs a Firebase project of your own (free tier): create it, switch on Firestore and Google sign-in, and paste its web configuration into the settings.</p>`;
+}
+let activeTab = "explorer";
+function showTab(tab) {
+  activeTab = tab;
+  for (const b of document.querySelectorAll(".tabs [data-tab]")) {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", String(on));
+  }
+  for (const id of ["explorer", "hands", "tables", "tags", "data", "help"]) {
+    $(`tab-${id}`).hidden = id !== tab;
+  }
+  if (tab !== "explorer" && drawerPid) closeDrawer();
+  if (location.hash !== `#${tab}`) history.replaceState(null, "", `#${tab}`);
+  renderActive();
+}
+function renderActive() {
+  switch (activeTab) {
+    case "explorer":
+      renderExplorer();
+      break;
+    case "hands":
+      void renderHandsTab($("tab-hands"));
+      break;
+    case "tables":
+      void renderTablesTab($("tab-tables"), cursors);
+      break;
+    case "tags":
+      renderTagsTab();
+      break;
+    case "data":
+      void renderStorageUse();
+      break;
+  }
+}
+function renderAll() {
+  renderActive();
+  if (drawerPid) renderDrawer();
+}
+function watchStorage() {
+  let timer = null;
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    const relevant = Object.keys(changes).some((k) => k === STORAGE_KEYS.ALL_PLAYER_STATS || k === STORAGE_KEYS.HERO_STATS || k === STORAGE_KEYS.TAGS || k === STORAGE_KEYS.SESSION_NAME_MAP || k === STORAGE_KEYS.HAND_CURSORS);
+    if (!relevant || timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      void loadAll().then(() => {
+        if (activeTab === "explorer" || activeTab === "tables") renderActive();
+        if (drawerPid) renderDrawer();
+      });
+    }, LIVE_REFRESH_MS);
+  });
+}
+async function init() {
+  await loadAll();
+  wireExplorer();
+  initDrawer();
+  wireTagsTab();
+  wireDataTab();
+  renderHelp();
+  document.querySelector(".tabs").addEventListener("click", (e) => {
+    const tab = e.target.closest("[data-tab]")?.dataset.tab;
+    if (tab) showTab(tab);
+  });
+  window.addEventListener("hashchange", () => {
+    const tab = location.hash.slice(1);
+    if (tab && tab !== activeTab && document.getElementById(`tab-${tab}`)) showTab(tab);
+  });
+  watchStorage();
+  const start = location.hash.slice(1);
+  showTab(document.getElementById(`tab-${start}`) ? start : "explorer");
+}
+void init();
+//# sourceMappingURL=database.js.map

@@ -395,6 +395,28 @@ export function summarizeReads(reads: StatRead[]): ReadSummary {
   };
 }
 
+export interface Spot {
+  /** Seat or role: "BTN", "BB", "IP", "OOP". */
+  where: string;
+  read: StatRead;
+}
+
+/**
+ * The seat or role where the player is easiest to exploit: the strongest read
+ * tied to one seat (opens, plays loose, defends the big blind) or to playing
+ * in or out of position. Null when none of their reads is tied to one.
+ */
+export function vulnerableSpot(reads: StatRead[]): Spot | null {
+  for (const r of reads) {
+    const seat = /^(?:rfi|seat-loose|self:vpip):(\w+)$/.exec(r.id);
+    if (seat) return { where: seat[1], read: r };
+    if (r.id === 'bbf') return { where: 'BB', read: r };
+    const role = /^(?:self:)?(?:fvb|cb):(ip|oop)$/.exec(r.id);
+    if (role) return { where: role[1].toUpperCase(), read: r };
+  }
+  return null;
+}
+
 /** Short value text of a read: "63% (5/8)" or its detail line. */
 export function readValue(r: StatRead): string {
   if (r.kind !== 'stat' || r.num === undefined || !r.den) return r.detail ?? '';

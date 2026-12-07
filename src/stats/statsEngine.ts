@@ -133,6 +133,17 @@ export function setHeroPlayerId(id: string): void {
   }
 }
 
+/**
+ * Drops the stats held in memory and reads them again: the player database
+ * imported or deleted players, and this page must not write its older copy
+ * back over that. Hand ids already counted stay counted.
+ */
+export async function reloadFromStorage(): Promise<void> {
+  statsCache = {};
+  heroStats = null;
+  await loadFromStorage();
+}
+
 /** Load persisted stats from chrome.storage.local (accessible from content scripts) */
 export async function loadFromStorage(): Promise<void> {
   try {

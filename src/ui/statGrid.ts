@@ -21,7 +21,7 @@ export interface GridCell {
 const n = (v: number | undefined): number => v ?? 0;
 
 /** Facing a bet or raise on any street, summed over every table size and role. */
-function foldToBet(stats: PlayerStats): { num: number; den: number } {
+export function foldToBet(stats: PlayerStats): { num: number; den: number } {
   let num = 0, den = 0;
   for (const cell of Object.values(stats.postflop ?? {})) {
     num += n(cell.foldToBet);

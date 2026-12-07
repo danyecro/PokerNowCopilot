@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PokerNow Copilot</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>PokerNow Copilot</h1>
+    <label class="switch" title="Show the badges, chips and windows on the table">
+      <input type="checkbox" id="show-overlays" />
+      <span>Overlay</span>
+    </label>
+  </header>
+
+  <div class="cols">
+  <section>
+    <h2>Seat badges</h2>
+    <div class="preview-wrap" title="How a badge looks with these settings (example player)">
+      <div class="preview" id="preview"></div>
+    </div>
+
+    <div class="row">
+      <span class="row-k">Size</span>
+      <div class="seg" id="scale">
+        <button data-v="0.85">S</button>
+        <button data-v="1">M</button>
+        <button data-v="1.25">L</button>
+        <button data-v="1.5">XL</button>
+      </div>
+    </div>
+    <div class="row">
+      <span class="row-k">Colour</span>
+      <div class="swatches" id="theme">
+        <button data-v="blue" class="sw sw-blue" title="Blue"></button>
+        <button data-v="gold" class="sw sw-gold" title="Gold"></button>
+        <button data-v="green" class="sw sw-green" title="Green"></button>
+        <button data-v="grey" class="sw sw-grey" title="Grey"></button>
+      </div>
+    </div>
+
+    <div class="checks" id="hud-checks">
+      <label><input type="checkbox" data-hud="marks" /> <span>Markers <small>● sure · ○ leaning, when a number stands out</small></span></label>
+      <label><input type="checkbox" data-hud="edge" /> <span>What to do <small>the one adjustment against them</small></span></label>
+      <label><input type="checkbox" data-hud="type" /> <span>Player type <small>Fish, Station, Nit …</small></span></label>
+      <label><input type="checkbox" data-hud="spot" /> <span>Easiest spot <small>the seat or role where they leak most</small></span></label>
+      <label><input type="checkbox" data-hud="raiseRange" /> <span>Raise range <small>after a preflop raise, what it likely holds</small></span></label>
+      <label><input type="checkbox" data-hud="streetStats" /> <span>Numbers follow the street <small>VPIP/PFR → CB/FCB → FvB/AGG</small></span></label>
+      <label><input type="checkbox" data-hud="exploit" /> <span>🎯 on the badge <small>exploit read in one click</small></span></label>
+    </div>
+  </section>
+
+  <div class="col-right">
+  <section>
+    <h2>At your seat</h2>
+    <div class="checks">
+      <label><input type="checkbox" id="afk" /> <span>AFK <small>check when free, fold otherwise; touching the table stops it</small></span></label>
+      <label><input type="checkbox" id="alert" /> <span>🔔 Strong-hand alert <small>ping, and AFK off</small></span></label>
+    </div>
+    <div class="sub" id="alert-opts">
+      <div class="row">
+        <span class="row-k">Rings from</span>
+        <input type="range" id="alert-equity" min="50" max="85" step="5" />
+        <output id="alert-equity-v"></output>
+      </div>
+      <label class="inline"><input type="checkbox" id="alert-pairs" /> any pocket pair before the flop</label>
+      <div class="row">
+        <span class="row-k">Volume</span>
+        <input type="range" id="alert-volume" min="5" max="100" step="5" />
+        <button class="mini" id="alert-test" title="Play the ping">▶</button>
+      </div>
+      <p class="hint">The nuts always ring.</p>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="auto" /> <span>AI auto-analyze <small>on your turn, while the AI window or the side panel is open</small></span></label>
+    </div>
+  </section>
+
+  <footer>
+    <button id="open-db" class="primary">Player database</button>
+    <button id="open-panel">Side panel</button>
+    <button id="reset-layout" title="Badges, chips and windows back to where they start">Reset layout</button>
+    <button id="open-options" title="API key and model">AI settings</button>
+  </footer>
+  </div>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

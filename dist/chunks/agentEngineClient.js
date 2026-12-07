@@ -1,4 +1,4 @@
-import { S as STORAGE_KEYS } from "./storage.js";
+import { S as STORAGE_KEYS } from "./constants.js";
 const INVISIBLE = new RegExp(
   "[\\s\\u00A0\\u1680\\u2000-\\u200D\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]",
   "g"

@@ -11,9 +11,9 @@ import {
 } from '../parser/handParser';
 import {
   ingestHand, updateNameMap, getAllStats, getHeroStatsSnapshot,
-  loadFromStorage, setHeroName, setHeroPlayerId,
+  loadFromStorage, reloadFromStorage, setHeroName, setHeroPlayerId,
 } from '../stats/statsEngine';
-import { aiListening, aiRequest, alertGoodHand, startOverlay, updateOverlayGame, updateOverlayStats } from '../overlay';
+import { aiListening, aiRequest, alertGoodHand, prefs, startOverlay, updateOverlayGame, updateOverlayStats } from '../overlay';
 import { goodHandReason } from '../equity/handInfo';
 import { STORAGE_KEYS } from '../shared/constants';
 import type { GameState, Settings } from '../shared/types';
@@ -87,6 +87,10 @@ async function init(): Promise<void> {
         .then(({ found, ingested }) => {
           chrome.runtime.sendMessage({ type: 'LOG_PULL_RESULT', found, ingested } as ExtMessage);
         });
+      return false;
+    }
+    if (msg.type === 'STATS_RELOAD') {
+      void reloadFromStorage().then(() => updateOverlayStats(getAllStats(), getHeroStatsSnapshot()));
       return false;
     }
     if (msg.type === 'AI_RECOMMENDATION') {
@@ -461,7 +465,8 @@ async function onGameUpdate(gameState: GameState): Promise<void> {
   if (!info) return;
   const key = info.heroCards.map(c => c.rank + c.suit).join('');
   if (key === alertedFor) return;
-  const reason = goodHandReason(info);
+  const { alertEquity, alertPairs } = prefs();
+  const reason = goodHandReason(info, { equity: alertEquity, pairs: alertPairs });
   if (!reason) return;
   const settings = await getSettings();
   if (!settings.goodHandAlert || key === alertedFor) return;

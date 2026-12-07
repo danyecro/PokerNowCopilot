@@ -25,6 +25,13 @@ const CLICK_SLOP = 4;
 /** Header pixels kept on screen when a window is pushed against an edge. */
 const KEEP_VISIBLE = 40;
 
+const all: Widget[] = [];
+
+/** Every window back to its first place and size (after a layout reset). */
+export function resetAllWidgets(): void {
+  for (const w of all) w.resetLayout();
+}
+
 export class Widget {
   readonly el: HTMLElement;
   readonly body: HTMLElement;
@@ -76,6 +83,13 @@ export class Widget {
     this.dragToResize(this.el.querySelector('.cw-grip') as HTMLElement);
 
     window.addEventListener('resize', () => { if (this.shown) this.place(); }, { passive: true });
+    all.push(this);
+  }
+
+  /** Back to the defaults it was made with; not saved until it is moved again. */
+  resetLayout(): void {
+    this.layout = { ...this.opts.defaults };
+    this.render();
   }
 
   setTitle(html: string): void {

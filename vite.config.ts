@@ -9,6 +9,8 @@ function copyExtensionAssets() {
       const htmlFiles = [
         ['src/sidepanel/sidepanel.html', 'dist/sidepanel.html'],
         ['src/options/options.html', 'dist/options.html'],
+        ['src/popup/popup.html', 'dist/popup.html'],
+        ['src/database/database.html', 'dist/database.html'],
       ];
       for (const [src, dest] of htmlFiles) {
         if (existsSync(src)) copyFileSync(src, dest);
@@ -17,6 +19,8 @@ function copyExtensionAssets() {
       const cssFiles = [
         ['src/sidepanel/sidepanel.css', 'dist/sidepanel.css'],
         ['src/options/options.css', 'dist/options.css'],
+        ['src/popup/popup.css', 'dist/popup.css'],
+        ['src/database/database.css', 'dist/database.css'],
       ];
       for (const [src, dest] of cssFiles) {
         if (existsSync(src)) copyFileSync(src, dest);
@@ -54,7 +58,7 @@ const contentBuild = defineConfig({
   resolve: { alias: { '@': resolve(__dirname, 'src') } },
 });
 
-// Build 2: Service worker + side panel + options as ESM
+// Build 2: Service worker + side panel + options + popup + database as ESM
 const extensionBuild = defineConfig({
   plugins: [copyExtensionAssets()],
   build: {
@@ -65,6 +69,8 @@ const extensionBuild = defineConfig({
         serviceWorker: resolve(__dirname, 'src/background/serviceWorker.ts'),
         sidepanel: resolve(__dirname, 'src/sidepanel/sidepanel.ts'),
         options: resolve(__dirname, 'src/options/options.ts'),
+        popup: resolve(__dirname, 'src/popup/popup.ts'),
+        database: resolve(__dirname, 'src/database/database.ts'),
       },
       output: {
         entryFileNames: '[name].js',

@@ -1,8 +1,20 @@
-import type { PlayerNote, PlayerStats, Settings } from './types';
+import type { HudSettings, PlayerNote, PlayerStats, Settings } from './types';
 import {
   DEFAULT_MODEL, HAND_CURSOR_GAMES_LIMIT, MANUAL_LOG_PULL_HANDS, RETIRED_MODELS,
   SEEN_HAND_IDS_LIMIT, STORAGE_KEYS, isKnownModel,
 } from './constants';
+
+export const DEFAULT_HUD: HudSettings = {
+  scale: 1,
+  theme: 'blue',
+  marks: true,
+  edge: true,
+  type: true,
+  exploit: false,
+  spot: true,
+  streetStats: false,
+  raiseRange: true,
+};
 
 const DEFAULT_SETTINGS: Settings = {
   apiKey: '',
@@ -14,6 +26,10 @@ const DEFAULT_SETTINGS: Settings = {
   // to 'off' the moment you touch the table again.
   afkMode: 'off',
   goodHandAlert: false,
+  alertEquity: 0.6,
+  alertPairs: true,
+  alertVolume: 0.25,
+  hud: DEFAULT_HUD,
   logPullHands: MANUAL_LOG_PULL_HANDS,
   agentEngineResource: '',
   agentEngineMode: 'exploit',
@@ -37,20 +53,35 @@ function migrateModel(model: string): string {
 }
 
 export async function getSettings(): Promise<Settings> {
-  const stored = (result => result[STORAGE_KEYS.SETTINGS] ?? {})(
-    await chrome.storage.local.get(STORAGE_KEYS.SETTINGS),
-  ) as Partial<Settings> & { openRouterApiKey?: string };
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SETTINGS);
+  return normalizeSettings(result[STORAGE_KEYS.SETTINGS]);
+}
 
+/**
+ * Stored settings with every missing field at its default; also what a
+ * `storage.onChanged` listener should run the new value through.
+ */
+export function normalizeSettings(raw: unknown): Settings {
+  const stored = (raw && typeof raw === 'object' ? raw : {}) as Partial<Settings> & { openRouterApiKey?: string };
   const settings: Settings = { ...DEFAULT_SETTINGS, ...stored };
   return {
     ...settings,
     // The key field used to be named after the only provider there was.
     apiKey: settings.apiKey || stored.openRouterApiKey || '',
     model: migrateModel(settings.model),
+    // Merged field by field, so a badge option added later gets its default.
+    hud: { ...DEFAULT_HUD, ...(stored.hud ?? {}) },
   };
 }
 export async function setSettings(settings: Settings): Promise<void> {
   await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: settings });
+}
+
+/** Changes some settings and keeps the rest as they are stored now. */
+export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
+  const next = { ...(await getSettings()), ...patch };
+  await setSettings(next);
+  return next;
 }
 
 // Stats use chrome.storage.local (accessible from content scripts + persists across sessions)

@@ -252,6 +252,28 @@ export type AgentEngineMode = 'off' | 'exploit' | 'all';
 
 
 
+/** What the seat badges on the table look like and show; set in the popup. */
+export interface HudSettings {
+  /** Badge size, 1 = normal. */
+  scale: number;
+  /** Frame colour of the badges. */
+  theme: 'blue' | 'gold' | 'green' | 'grey';
+  /** Filled / hollow marker when a number stands out. */
+  marks: boolean;
+  /** The one thing to do against the player, under the numbers. */
+  edge: boolean;
+  /** Player type (Fish, Station, …). */
+  type: boolean;
+  /** 🎯 on the badge: exploit read in one click. */
+  exploit: boolean;
+  /** The seat or role where the player is easiest to exploit. */
+  spot: boolean;
+  /** The badge numbers follow the street: VPIP/PFR, then c-bet, then folds to bets. */
+  streetStats: boolean;
+  /** After a preflop raise, the range that raise likely holds. */
+  raiseRange: boolean;
+}
+
 export interface Settings {
   /**
    * OpenRouter key (sk-or-…) for model calls. A Google key (AIza…, AQ.…) is
@@ -265,6 +287,13 @@ export interface Settings {
   afkMode: AfkMode;
   /** Ping and switch AFK off when a strong hand comes (pocket pair, 60% equity, the nuts). */
   goodHandAlert: boolean;
+  /** Equity (0–1) from which the alert rings. */
+  alertEquity: number;
+  /** A pocket pair rings the alert whatever its equity. */
+  alertPairs: boolean;
+  /** Ping volume, 0–1. */
+  alertVolume: number;
+  hud: HudSettings;
   /** Hands a manual log pull reads — the side panel's Log dropdown. */
   logPullHands: number;
   /**

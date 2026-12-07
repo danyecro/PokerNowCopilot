@@ -1,4 +1,5 @@
-import { g as getSettings, s as setSettings, A as AVAILABLE_MODELS } from "./chunks/storage.js";
+import { g as getSettings, s as setSettings } from "./chunks/storage.js";
+import { A as AVAILABLE_MODELS } from "./chunks/constants.js";
 import { s as sanitizeApiKey, e as engineBaseUrl, p as providerFromKey, d as directCallKeyProblem } from "./chunks/agentEngineClient.js";
 const apiKeyInput = document.getElementById("api-key");
 const modelSelect = document.getElementById("model");

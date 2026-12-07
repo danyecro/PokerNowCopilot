@@ -62,11 +62,18 @@ export function computeHandInfo(
   };
 }
 
+export interface AlertRules {
+  /** Equity (0–1) from which a hand rings. */
+  equity: number;
+  /** A pocket pair before the flop rings whatever its equity. */
+  pairs: boolean;
+}
+
 /** Why this hand deserves a ping, or null when it does not. */
-export function goodHandReason(info: HandInfo): string | null {
+export function goodHandReason(info: HandInfo, rules: AlertRules = { equity: GOOD_EQUITY, pairs: true }): string | null {
   if (info.nuts?.heroHasNuts) return 'you hold the nuts';
-  if (info.pocketPair && info.preflop) return 'pocket pair';
-  if (info.equity >= GOOD_EQUITY) {
+  if (rules.pairs && info.pocketPair && info.preflop) return 'pocket pair';
+  if (info.equity >= rules.equity) {
     return `${Math.round(info.equity * 100)}% equity${info.preflop ? '' : ` vs ${info.opponents}`}`;
   }
   return null;

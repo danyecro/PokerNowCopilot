@@ -376,7 +376,7 @@
       const label = ref ? hand.positions[ref] : void 0;
       return label ? positionBucket(label) : void 0;
     };
-    let raises = 0;
+    let raises2 = 0;
     let limpers = 0;
     let opener;
     let lastRaiser;
@@ -387,7 +387,7 @@
       const move = moveOf(a.type);
       const p = out2[a.player];
       if (!move || !p) continue;
-      const facing = raises === 0 ? limpers === 0 ? "unopened" : "limped" : raises === 1 ? "open" : raises === 2 ? "3bet" : "4bet+";
+      const facing = raises2 === 0 ? limpers === 0 ? "unopened" : "limped" : raises2 === 1 ? "open" : raises2 === 2 ? "3bet" : "4bet+";
       if (facing === "unopened" && p.label !== "BB" && !p.rfiOpp) {
         p.rfiOpp = true;
         if (move === "raise") p.rfi = true;
@@ -400,16 +400,16 @@
       }
       if (move === "call") {
         p.vpip = true;
-        if (raises === 0) {
+        if (raises2 === 0) {
           p.limp = true;
           limpers++;
         } else calledARaise.add(a.player);
       } else if (move === "raise") {
         p.vpip = true;
         p.pfr = true;
-        raises++;
-        p.raiseLevel = Math.max(p.raiseLevel, raises);
-        if (raises === 1) opener = a.player;
+        raises2++;
+        p.raiseLevel = Math.max(p.raiseLevel, raises2);
+        if (raises2 === 1) opener = a.player;
         lastRaiser = a.player;
       } else if (move === "fold") {
         folded.add(a.player);
@@ -422,15 +422,15 @@
     const flopSeen = hand.board.length >= 3;
     const stillIn = new Set(hand.players.filter((r) => !folded.has(r)));
     if (flopSeen) for (const ref of stillIn) out2[ref].sawFlop = true;
-    for (const street of streets) {
-      const acts = hand.actions.filter((a) => a.street === street);
+    for (const street2 of streets) {
+      const acts = hand.actions.filter((a) => a.street === street2);
       if (acts.length === 0) continue;
       const ranked = [...stillIn].map((ref) => ({ ref, rank: hand.positions[ref] ? postflopRank(hand.positions[ref]) : -1 })).sort((x, y) => y.rank - x.rank);
       const lastToAct = ranked[0]?.rank >= 0 ? ranked[0].ref : void 0;
       let betsOnStreet = 0;
       let firstBettor;
       const cbetResponders = /* @__PURE__ */ new Set();
-      const isFlop = street === "flop";
+      const isFlop = street2 === "flop";
       const aggressor = lastRaiser;
       let cbetOppDecided = false;
       for (const a of acts) {
@@ -469,7 +469,7 @@
           case "raise":
             if (betsOnStreet === 0) t.bets++;
             else t.raises++;
-            p.lastAggressionStreet = street;
+            p.lastAggressionStreet = street2;
             if (betsOnStreet === 0) firstBettor = a.player;
             betsOnStreet++;
             break;
@@ -650,10 +650,10 @@
       showdownRanges: [...b.showdownRanges, ...a.showdownRanges].slice(-20)
     });
   }
-  function ingestHandForPlayer(player, hand, current, facts = analyzeHand(hand)) {
+  function ingestHandForPlayer(player, hand, current2, facts = analyzeHand(hand)) {
     const f = facts.players[player];
-    if (!f) return current;
-    const base = normalizeStats(current);
+    if (!f) return current2;
+    const base = normalizeStats(current2);
     const stats = {
       ...base,
       counters: { ...base.counters },
@@ -780,6 +780,17 @@
     }
     return tags;
   }
+  const DEFAULT_HUD = {
+    scale: 1,
+    theme: "blue",
+    marks: true,
+    edge: true,
+    type: true,
+    exploit: false,
+    spot: true,
+    streetStats: false,
+    raiseRange: true
+  };
   const DEFAULT_SETTINGS = {
     apiKey: "",
     model: DEFAULT_MODEL,
@@ -790,6 +801,10 @@
     // to 'off' the moment you touch the table again.
     afkMode: "off",
     goodHandAlert: false,
+    alertEquity: 0.6,
+    alertPairs: true,
+    alertVolume: 0.25,
+    hud: DEFAULT_HUD,
     logPullHands: MANUAL_LOG_PULL_HANDS,
     agentEngineResource: "",
     agentEngineMode: "exploit"
@@ -802,15 +817,19 @@
     return model.includes("/") ? model : DEFAULT_MODEL;
   }
   async function getSettings() {
-    const stored = ((result) => result[STORAGE_KEYS.SETTINGS] ?? {})(
-      await chrome.storage.local.get(STORAGE_KEYS.SETTINGS)
-    );
+    const result = await chrome.storage.local.get(STORAGE_KEYS.SETTINGS);
+    return normalizeSettings(result[STORAGE_KEYS.SETTINGS]);
+  }
+  function normalizeSettings(raw) {
+    const stored = raw && typeof raw === "object" ? raw : {};
     const settings = { ...DEFAULT_SETTINGS, ...stored };
     return {
       ...settings,
       // The key field used to be named after the only provider there was.
       apiKey: settings.apiKey || stored.openRouterApiKey || "",
-      model: migrateModel(settings.model)
+      model: migrateModel(settings.model),
+      // Merged field by field, so a badge option added later gets its default.
+      hud: { ...DEFAULT_HUD, ...stored.hud ?? {} }
     };
   }
   async function setSettings(settings) {
@@ -950,6 +969,11 @@
       });
     }
   }
+  async function reloadFromStorage() {
+    statsCache = {};
+    heroStats$1 = null;
+    await loadFromStorage();
+  }
   async function loadFromStorage() {
     try {
       const stored = await getAllPlayerStats();
@@ -998,16 +1022,16 @@
       const { playerId, displayName } = resolveIdentity(logRef, hand);
       const isHero = isHeroPlayer(playerId, displayName);
       if (isHero) {
-        let current = heroStats$1 ?? createEmptyStats(playerId, displayName);
-        current = absorbLegacy(current, displayName, playerId);
-        const updated = ingestHandForPlayer(logRef, hand, current, facts);
+        let current2 = heroStats$1 ?? createEmptyStats(playerId, displayName);
+        current2 = absorbLegacy(current2, displayName, playerId);
+        const updated = ingestHandForPlayer(logRef, hand, current2, facts);
         heroStats$1 = { ...updated, playerId, displayName, tags: computeTags(updated) };
         saveHeroStats(heroStats$1).catch(() => {
         });
       } else {
-        let current = statsCache[playerId] ?? createEmptyStats(playerId, displayName);
-        current = absorbLegacy(current, displayName, playerId);
-        const updated = ingestHandForPlayer(logRef, hand, current, facts);
+        let current2 = statsCache[playerId] ?? createEmptyStats(playerId, displayName);
+        current2 = absorbLegacy(current2, displayName, playerId);
+        const updated = ingestHandForPlayer(logRef, hand, current2, facts);
         statsCache[playerId] = { ...updated, playerId, displayName, tags: computeTags(updated) };
       }
     }
@@ -1137,7 +1161,7 @@
     const smallBlind = parseFloat(blindEls[0]?.textContent?.trim() ?? "0") || 0;
     const bigBlind = parseFloat(blindEls[1]?.textContent?.trim() ?? "0") || 0;
     const boardCards = readCards(document, SEL.BOARD_CARDS);
-    const street = detectStreet(boardCards);
+    const street2 = detectStreet(boardCards);
     const heroEl = document.querySelector(SEL.HERO);
     const heroCards = heroEl ? (() => {
       const cards = readCards(heroEl, ".table-player-cards .card-container");
@@ -1180,7 +1204,7 @@
         heroCards,
         board: boardCards,
         pot,
-        street,
+        street: street2,
         toAct,
         buttonSeat,
         seats,
@@ -1277,10 +1301,10 @@
     streetObserver = new MutationObserver(() => {
       if (streetDebounceTimer) clearTimeout(streetDebounceTimer);
       streetDebounceTimer = setTimeout(() => {
-        const street = currentStreet();
-        if (street !== lastStreet) {
-          lastStreet = street;
-          onStreetChange2(street);
+        const street2 = currentStreet();
+        if (street2 !== lastStreet) {
+          lastStreet = street2;
+          onStreetChange2(street2);
         }
       }, STREET_CHANGE_DEBOUNCE_MS);
     });
@@ -2010,13 +2034,13 @@
     const end = `-- ending hand #${handNumber} --`;
     return lines.some((line) => line === end);
   }
-  function toLines(body2) {
+  function toLines(body) {
     let entries2 = [];
-    if (Array.isArray(body2)) {
-      entries2 = body2;
-    } else if (body2 && typeof body2 === "object") {
+    if (Array.isArray(body)) {
+      entries2 = body;
+    } else if (body && typeof body === "object") {
       for (const key2 of ["entries", "log", "msgs", "data"]) {
-        const val = body2[key2];
+        const val = body[key2];
         if (Array.isArray(val)) {
           entries2 = val;
           break;
@@ -2098,7 +2122,326 @@
       latest
     };
   }
-  const css = "/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,\n   and the page's styles do not reach in (inherited ones are reset on :host). */\n\n:host {\n  all: initial;\n  --bg: rgba(15, 20, 30, 0.94);\n  --bg-soft: rgba(255, 255, 255, 0.05);\n  --line: rgba(107, 218, 255, 0.35);\n  --line-soft: rgba(255, 255, 255, 0.08);\n  --text: #e5e7eb;\n  --muted: #8b95a5;\n  --dim: #5b6575;\n  --accent: #93c5fd;\n  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n  color: var(--text);\n}\n\n[hidden] { display: none !important; }\n\nbutton {\n  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;\n}\n\n.muted { color: var(--muted); }\n.placeholder { color: var(--muted); margin: 6px 0; }\n\n/* ── Seat badges ─────────────────────────────────────────────────────────── */\n\n.seat-layer { position: absolute; inset: 0; pointer-events: none; }\n\n.seat-badge {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column; align-items: center;\n  padding: 1px 7px;\n  background: rgba(17, 24, 39, 0.9);\n  border: 1px solid var(--line);\n  border-radius: 9px;\n  font-size: 12px; line-height: 17px; white-space: nowrap;\n  color: var(--text);\n  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.seat-badge:hover { border-color: rgba(107, 218, 255, 0.8); }\n.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }\n.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }\n.seat-badge.hero { border-style: dashed; }\n.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }\n.sb-n { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }\n.sb-note { color: #fbbf24; font-size: 8px; }\n.sb-row { display: flex; align-items: center; gap: 4px; }\n/* Stand-out markers: filled when sure, hollow while only leaning. */\n.sb-mark { font-size: 10px; font-weight: 700; color: #fbbf24; }\n.sb-mark.lean { color: #a78b4f; }\n.sb-edge {\n  max-width: 150px; overflow: hidden; text-overflow: ellipsis;\n  font-size: 10px; line-height: 14px; color: #fcd34d;\n  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;\n}\n.sb-edge.tendency { color: #a8a29e; }\n\n/* Player types: targets warm, regulars cool, wild ones red. */\n.sb-type {\n  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;\n  padding: 0 4px; border-radius: 4px; background: var(--bg-soft);\n}\n.t-fish    { color: #f59e0b; }\n.t-station { color: #eab308; }\n.t-maniac  { color: #ef4444; }\n.t-lag     { color: #fb923c; }\n.t-tag     { color: #38bdf8; }\n.t-rock    { color: #94a3b8; }\n.t-nit     { color: #7c8aa0; }\n\n/* ── Windows ─────────────────────────────────────────────────────────────── */\n\n.cw {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column;\n  background: var(--bg);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);\n  overflow: hidden;\n  pointer-events: auto;\n}\n.cw-head {\n  display: flex; align-items: center; gap: 8px;\n  padding: 6px 8px 6px 10px;\n  background: rgba(255, 255, 255, 0.04);\n  border-bottom: 1px solid var(--line-soft);\n  cursor: move; user-select: none; touch-action: none;\n}\n.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }\n.cw-actions { display: flex; gap: 2px; }\n.cw-actions button {\n  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;\n}\n.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }\n.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }\n.cw-grip {\n  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;\n  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,\n    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);\n}\n.cw-pill {\n  position: absolute; top: 0; left: 0;\n  padding: 3px 10px;\n  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;\n  font-weight: 700; color: var(--accent);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);\n  pointer-events: auto; touch-action: none; user-select: none;\n}\n.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }\n\n/* ── Player panel ────────────────────────────────────────────────────────── */\n\n.pp-type { margin-bottom: 2px; }\n.pp-counter { color: var(--muted); margin-bottom: 6px; }\n.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }\n.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }\n.pp-actions button {\n  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;\n  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;\n}\n.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }\n.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }\n.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }\n.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }\n.pp-notes textarea {\n  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;\n  background: rgba(0, 0, 0, 0.3); color: var(--text);\n  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;\n  font: inherit;\n}\n.pp-notes textarea:focus { outline: none; border-color: var(--line); }\n\ndetails { border-top: 1px solid var(--line-soft); margin-top: 6px; }\nsummary {\n  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;\n}\nsummary small { color: var(--muted); font-weight: 400; }\n\n/* ── Stat grid ───────────────────────────────────────────────────────────── */\n\n.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }\n.sg-cell {\n  display: flex; flex-direction: column; align-items: flex-start;\n  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);\n  cursor: help;\n}\n.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }\n.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }\n.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }\n.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }\n.sg-cell.empty .sg-value { color: #3a4252; }\n/* Outside the normal range: gold above, blue below; a frame when sure. */\n.sg-cell.mk-high .sg-value { color: #fbbf24; }\n.sg-cell.mk-low .sg-value { color: #60a5fa; }\n.sg-cell.mk-high.mk-notable { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6); }\n.sg-cell.mk-low.mk-notable { box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.6); }\n.sg-cell.mk-tendency .sg-value { opacity: 0.8; }\n\n/* ── Stand-out numbers ───────────────────────────────────────────────────── */\n\n.rd-head {\n  margin: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--muted);\n  text-transform: uppercase; letter-spacing: 0.5px;\n}\n.rd-head small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); margin-left: 4px; }\n.rd { display: flex; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }\n.rd:last-child { border-bottom: none; }\n.rd-mark { flex: none; width: 12px; color: #fbbf24; font-size: 11px; line-height: 17px; }\n.rd-tendency .rd-mark { color: #a78b4f; }\n.rd-low .rd-mark { color: #60a5fa; }\n.rd-low.rd-tendency .rd-mark { color: #5577a0; }\n.rd-main { min-width: 0; }\n.rd-title { font-weight: 600; }\n.rd-tendency .rd-title { color: #cbd5e1; font-weight: 500; }\n.rd-val { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }\n.rd-adv { font-size: 12px; color: #fde68a; }\n.rd-tendency .rd-adv { color: #b8b09a; }\n\n/* ── Split tables (shared with the side panel's look) ────────────────────── */\n\n.ring-chip {\n  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;\n  padding: 1px 8px; font-size: 10px;\n}\n.ring-chip small { color: #6b7280; margin-left: 2px; }\n.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }\n.ring-chip[data-on] small { color: #93c5fd; }\n\n.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }\n.pos-table caption {\n  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;\n  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;\n}\n.pos-table th, .pos-table td {\n  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;\n}\n.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }\n.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }\n.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }\n.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }\n.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }\n.pos-table td.none { color: #374151; }\n.pos-table tr.grp th { color: #93c5fd; }\n.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }\n.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.cards .red { color: #f87171; }\n.pos-table td.win { color: #4ade80; }\n.pos-table td.loss { color: #f87171; }\n.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }\n\n/* ── Pinned chips: equity, nuts, AFK / alert ─────────────────────────────── */\n\n.pin-layer { position: absolute; inset: 0; pointer-events: none; }\n.pin-chip {\n  position: absolute; top: 0; left: 0;\n  display: flex; align-items: center; gap: 5px;\n  padding: 3px 11px;\n  background: rgba(17, 24, 39, 0.92);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  font-size: 16px; line-height: 24px; white-space: nowrap;\n  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.pin-chip.dragging { cursor: grabbing; opacity: 0.85; }\n.pin-chip i { font-style: normal; color: var(--dim); }\n.pin-chip small { color: var(--muted); font-size: 13px; }\n\n.eq-v { font-size: 19px; font-variant-numeric: tabular-nums; }\n.eq-v.good { color: #4ade80; }\n.eq-v.even { color: #fbbf24; }\n.eq-v.bad  { color: #f87171; }\n.eq-need, .eq-spr { color: #cbd5e1; font-size: 14px; font-variant-numeric: tabular-nums; }\n\n.nuts-k { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }\n.nuts-chip b { font-weight: 600; }\n.nuts-chip.held { border-color: #4ade80; box-shadow: 0 0 0 1px #4ade80, 0 1px 6px rgba(0, 0, 0, 0.55); }\n.nuts-you { color: #4ade80; }\n.nuts-hero { color: var(--muted); }\n\n.hero-tools { gap: 4px; padding: 2px 4px 2px 2px; cursor: default; }\n.ht-grip { color: var(--dim); padding: 0 4px; cursor: grab; font-size: 16px; }\n.hero-tools button {\n  padding: 2px 10px; border-radius: 8px; font-size: 14px; font-weight: 700;\n  border: 1px solid #374151; background: #1f2937; color: #9ca3af;\n}\n.hero-tools button:hover { border-color: var(--line); color: var(--text); }\n.ht-afk.on { background: #7c2d12; border-color: #ea580c; color: #fed7aa; }\n.ht-bell { font-size: 15px; padding: 2px 7px; filter: grayscale(1); opacity: 0.7; }\n.ht-bell.on { filter: none; opacity: 1; border-color: #ca8a04; background: rgba(202, 138, 4, 0.18); }\n\n.toast {\n  position: absolute; top: 14%; left: 50%; transform: translateX(-50%);\n  padding: 8px 16px; border-radius: 10px;\n  background: rgba(20, 30, 20, 0.96); border: 1px solid #4ade80; color: var(--text);\n  font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);\n  pointer-events: none;\n}\n.toast b { color: #4ade80; margin-right: 6px; }\n.toast .t-afk { color: #fdba74; }\n\n/* ── AI window ───────────────────────────────────────────────────────────── */\n\n.ai-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }\n.ai-bar button {\n  padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;\n  background: #1f2937; border: 1px solid #374151; color: #cbd5e1;\n}\n.ai-bar button:hover:not(:disabled) { border-color: var(--line); color: var(--text); }\n.ai-bar button:disabled { opacity: 0.6; cursor: default; }\n.ai-analyze { background: rgba(37, 99, 235, 0.25) !important; border-color: rgba(96, 165, 250, 0.5) !important; color: #bfdbfe !important; }\n.ai-auto.on { background: rgba(22, 163, 74, 0.2); border-color: #16a34a; color: #86efac; }\n.ai-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }\n.ai-status.error { color: #f87171; }\n.ai-out { white-space: pre-wrap; word-wrap: break-word; font-size: 13px; line-height: 1.45; }\n.ai-out b { color: #f3f4f6; }\n.ai-action {\n  display: block; margin: 4px 0; padding: 4px 8px; border-radius: 6px;\n  background: rgba(22, 163, 74, 0.15); border: 1px solid rgba(74, 222, 128, 0.5);\n  color: #bbf7d0; font-weight: 700;\n}\n.cw.busy .cw-title::after { content: ' ●'; color: #60a5fa; }\n";
+  const css = `/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,
+   and the page's styles do not reach in (inherited ones are reset on :host). */
+
+:host {
+  all: initial;
+  --bg: rgba(15, 20, 30, 0.94);
+  --bg-soft: rgba(255, 255, 255, 0.05);
+  --line: rgba(107, 218, 255, 0.35);
+  --line-soft: rgba(255, 255, 255, 0.08);
+  --text: #e5e7eb;
+  --muted: #8b95a5;
+  --dim: #5b6575;
+  --accent: #93c5fd;
+  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+}
+
+[hidden] { display: none !important; }
+
+button {
+  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;
+}
+
+.muted { color: var(--muted); }
+.placeholder { color: var(--muted); margin: 6px 0; }
+
+/* ── Seat badges ─────────────────────────────────────────────────────────── */
+
+.seat-layer { position: absolute; inset: 0; pointer-events: none; --hs: 1; --badge-line: rgba(107, 218, 255, 0.35); --badge-hover: rgba(107, 218, 255, 0.8); }
+/* Badge colours, set in the popup. */
+.seat-layer[data-theme="gold"]  { --badge-line: rgba(251, 191, 36, 0.5);  --badge-hover: rgba(251, 191, 36, 0.9); }
+.seat-layer[data-theme="green"] { --badge-line: rgba(74, 222, 128, 0.45); --badge-hover: rgba(74, 222, 128, 0.9); }
+.seat-layer[data-theme="grey"]  { --badge-line: rgba(203, 213, 225, 0.3); --badge-hover: rgba(203, 213, 225, 0.75); }
+
+/* Sizes scale with --hs (the popup's badge size). */
+.seat-badge {
+  position: absolute; top: 0; left: 0;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 1px calc(7px * var(--hs));
+  background: rgba(17, 24, 39, 0.9);
+  border: 1px solid var(--badge-line);
+  border-radius: calc(9px * var(--hs));
+  font-size: calc(12px * var(--hs)); line-height: calc(17px * var(--hs)); white-space: nowrap;
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: grab; user-select: none; touch-action: none;
+  pointer-events: auto;
+}
+.seat-badge:hover { border-color: var(--badge-hover); }
+.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }
+.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }
+.seat-badge.hero { border-style: dashed; }
+.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sb-lbl { color: var(--dim); font-size: calc(8px * var(--hs)); letter-spacing: 0.3px; }
+.sb-n { color: var(--muted); font-size: calc(10px * var(--hs)); font-variant-numeric: tabular-nums; }
+.sb-note { color: #fbbf24; font-size: calc(8px * var(--hs)); }
+.sb-row { display: flex; align-items: center; gap: calc(4px * var(--hs)); }
+/* Stand-out markers: filled when sure, hollow while only leaning. */
+.sb-mark { font-size: calc(10px * var(--hs)); font-weight: 700; color: #fbbf24; }
+.sb-mark.lean { color: #a78b4f; }
+/* The seat or role where they are easiest to exploit. */
+.sb-spot {
+  font-size: calc(9px * var(--hs)); font-weight: 700; letter-spacing: 0.3px;
+  padding: 0 calc(3px * var(--hs)); border-radius: 4px;
+  color: #fcd34d; border: 1px solid rgba(252, 211, 77, 0.5);
+}
+.sb-spot.tendency { color: #a8a29e; border-color: rgba(168, 162, 158, 0.45); }
+.sb-x { font-size: calc(11px * var(--hs)); line-height: 1; padding: 0 1px; border-radius: 4px; }
+.sb-x:hover { background: rgba(255, 255, 255, 0.12); }
+.sb-edge {
+  max-width: calc(150px * var(--hs)); overflow: hidden; text-overflow: ellipsis;
+  font-size: calc(10px * var(--hs)); line-height: calc(14px * var(--hs)); color: #fcd34d;
+  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;
+}
+.sb-edge.tendency { color: #a8a29e; }
+/* After a preflop raise: what that raise likely holds. */
+.sb-range {
+  max-width: calc(190px * var(--hs)); overflow: hidden; text-overflow: ellipsis;
+  font-size: calc(10px * var(--hs)); line-height: calc(14px * var(--hs)); color: #c4b5fd;
+  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;
+}
+.sb-range b { color: #ddd6fe; }
+
+/* Player types: targets warm, regulars cool, wild ones red. */
+.sb-type {
+  font-size: calc(9px * var(--hs, 1)); font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+  padding: 0 calc(4px * var(--hs, 1)); border-radius: 4px; background: var(--bg-soft);
+}
+.t-fish    { color: #f59e0b; }
+.t-station { color: #eab308; }
+.t-maniac  { color: #ef4444; }
+.t-lag     { color: #fb923c; }
+.t-tag     { color: #38bdf8; }
+.t-rock    { color: #94a3b8; }
+.t-nit     { color: #7c8aa0; }
+
+/* ── Windows ─────────────────────────────────────────────────────────────── */
+
+.cw {
+  position: absolute; top: 0; left: 0;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  pointer-events: auto;
+}
+.cw-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--line-soft);
+  cursor: move; user-select: none; touch-action: none;
+}
+.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.cw-actions { display: flex; gap: 2px; }
+.cw-actions button {
+  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;
+}
+.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }
+.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }
+.cw-grip {
+  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,
+    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);
+}
+.cw-pill {
+  position: absolute; top: 0; left: 0;
+  padding: 3px 10px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
+  font-weight: 700; color: var(--accent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  pointer-events: auto; touch-action: none; user-select: none;
+}
+.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }
+
+/* ── Player panel ────────────────────────────────────────────────────────── */
+
+.pp-type { margin-bottom: 2px; }
+.pp-counter { color: var(--muted); margin-bottom: 6px; }
+.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }
+.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }
+.pp-actions button {
+  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;
+  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;
+}
+.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }
+.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }
+.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
+.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+.pp-notes textarea {
+  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;
+  background: rgba(0, 0, 0, 0.3); color: var(--text);
+  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;
+  font: inherit;
+}
+.pp-notes textarea:focus { outline: none; border-color: var(--line); }
+
+details { border-top: 1px solid var(--line-soft); margin-top: 6px; }
+summary {
+  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;
+}
+summary small { color: var(--muted); font-weight: 400; }
+
+/* ── Stat grid ───────────────────────────────────────────────────────────── */
+
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.sg-cell {
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);
+  cursor: help;
+}
+.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }
+.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }
+.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }
+.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }
+.sg-cell.empty .sg-value { color: #3a4252; }
+/* Outside the normal range: gold above, blue below; a frame when sure. */
+.sg-cell.mk-high .sg-value { color: #fbbf24; }
+.sg-cell.mk-low .sg-value { color: #60a5fa; }
+.sg-cell.mk-high.mk-notable { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6); }
+.sg-cell.mk-low.mk-notable { box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.6); }
+.sg-cell.mk-tendency .sg-value { opacity: 0.8; }
+
+/* ── Stand-out numbers ───────────────────────────────────────────────────── */
+
+.rd-head {
+  margin: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.5px;
+}
+.rd-head small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); margin-left: 4px; }
+.rd { display: flex; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
+.rd:last-child { border-bottom: none; }
+.rd-mark { flex: none; width: 12px; color: #fbbf24; font-size: 11px; line-height: 17px; }
+.rd-tendency .rd-mark { color: #a78b4f; }
+.rd-low .rd-mark { color: #60a5fa; }
+.rd-low.rd-tendency .rd-mark { color: #5577a0; }
+.rd-main { min-width: 0; }
+.rd-title { font-weight: 600; }
+.rd-tendency .rd-title { color: #cbd5e1; font-weight: 500; }
+.rd-val { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rd-adv { font-size: 12px; color: #fde68a; }
+/* Likely ranges. */
+.rg { display: grid; grid-template-columns: 86px 40px 1fr; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--line-soft); align-items: baseline; }
+.rg-k { font-size: 11px; color: var(--muted); }
+.rg-p { font-weight: 700; font-variant-numeric: tabular-nums; color: #ddd6fe; }
+.rg-t { font-size: 11px; color: #c4b5fd; overflow-wrap: anywhere; }
+.rd-tendency .rd-adv { color: #b8b09a; }
+
+/* ── Split tables (shared with the side panel's look) ────────────────────── */
+
+.ring-chip {
+  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;
+  padding: 1px 8px; font-size: 10px;
+}
+.ring-chip small { color: #6b7280; margin-left: 2px; }
+.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }
+.ring-chip[data-on] small { color: #93c5fd; }
+
+.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }
+.pos-table caption {
+  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;
+}
+.pos-table th, .pos-table td {
+  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;
+}
+.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }
+.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }
+.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }
+.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }
+.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }
+.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }
+.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }
+.pos-table td.none { color: #374151; }
+.pos-table tr.grp th { color: #93c5fd; }
+.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }
+.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }
+.pos-table td.cards .red { color: #f87171; }
+.pos-table td.win { color: #4ade80; }
+.pos-table td.loss { color: #f87171; }
+.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }
+
+/* ── Pinned chips: equity, nuts, AFK / alert ─────────────────────────────── */
+
+.pin-layer { position: absolute; inset: 0; pointer-events: none; }
+.pin-chip {
+  position: absolute; top: 0; left: 0;
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 11px;
+  background: rgba(17, 24, 39, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 16px; line-height: 24px; white-space: nowrap;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  cursor: grab; user-select: none; touch-action: none;
+  pointer-events: auto;
+}
+.pin-chip.dragging { cursor: grabbing; opacity: 0.85; }
+.pin-chip i { font-style: normal; color: var(--dim); }
+.pin-chip small { color: var(--muted); font-size: 13px; }
+
+.eq-v { font-size: 19px; font-variant-numeric: tabular-nums; }
+.eq-v.good { color: #4ade80; }
+.eq-v.even { color: #fbbf24; }
+.eq-v.bad  { color: #f87171; }
+.eq-need, .eq-spr { color: #cbd5e1; font-size: 14px; font-variant-numeric: tabular-nums; }
+
+.nuts-k { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }
+.nuts-chip b { font-weight: 600; }
+.nuts-chip.held { border-color: #4ade80; box-shadow: 0 0 0 1px #4ade80, 0 1px 6px rgba(0, 0, 0, 0.55); }
+.nuts-you { color: #4ade80; }
+.nuts-hero { color: var(--muted); }
+
+.hero-tools { gap: 4px; padding: 2px 4px 2px 2px; cursor: default; }
+.ht-grip { color: var(--dim); padding: 0 4px; cursor: grab; font-size: 16px; }
+.hero-tools button {
+  padding: 2px 10px; border-radius: 8px; font-size: 14px; font-weight: 700;
+  border: 1px solid #374151; background: #1f2937; color: #9ca3af;
+}
+.hero-tools button:hover { border-color: var(--line); color: var(--text); }
+.ht-afk.on { background: #7c2d12; border-color: #ea580c; color: #fed7aa; }
+.ht-bell { font-size: 15px; padding: 2px 7px; filter: grayscale(1); opacity: 0.7; }
+.ht-bell.on { filter: none; opacity: 1; border-color: #ca8a04; background: rgba(202, 138, 4, 0.18); }
+
+.toast {
+  position: absolute; top: 14%; left: 50%; transform: translateX(-50%);
+  padding: 8px 16px; border-radius: 10px;
+  background: rgba(20, 30, 20, 0.96); border: 1px solid #4ade80; color: var(--text);
+  font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.toast b { color: #4ade80; margin-right: 6px; }
+.toast .t-afk { color: #fdba74; }
+
+/* ── AI window ───────────────────────────────────────────────────────────── */
+
+.ai-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.ai-bar button {
+  padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  background: #1f2937; border: 1px solid #374151; color: #cbd5e1;
+}
+.ai-bar button:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
+.ai-bar button:disabled { opacity: 0.6; cursor: default; }
+.ai-analyze { background: rgba(37, 99, 235, 0.25) !important; border-color: rgba(96, 165, 250, 0.5) !important; color: #bfdbfe !important; }
+.ai-auto.on { background: rgba(22, 163, 74, 0.2); border-color: #16a34a; color: #86efac; }
+.ai-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.ai-status.error { color: #f87171; }
+.ai-out { white-space: pre-wrap; word-wrap: break-word; font-size: 13px; line-height: 1.45; }
+.ai-out b { color: #f3f4f6; }
+.ai-action {
+  display: block; margin: 4px 0; padding: 4px 8px; border-radius: 6px;
+  background: rgba(22, 163, 74, 0.15); border: 1px solid rgba(74, 222, 128, 0.5);
+  color: #bbf7d0; font-weight: 700;
+}
+.cw.busy .cw-title::after { content: ' ●'; color: #60a5fa; }
+`;
   const HOST_ID = "copilot-root";
   let shadow = null;
   function overlayRoot() {
@@ -2121,6 +2464,10 @@
   }
   function isEditable(target) {
     return target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
+  }
+  function setOverlayVisible(on) {
+    const host = document.getElementById(HOST_ID);
+    if (host) host.style.display = on ? "" : "none";
   }
   const SAVE_DELAY_MS = 400;
   let layout = { widgets: {}, seats: {}, anchors: {} };
@@ -2171,6 +2518,18 @@
   function setAnchorOffset(id, offset) {
     layout.anchors[id] = { dx: offset.dx, dy: offset.dy };
     scheduleSave();
+  }
+  function watchLayoutReset(onReset) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      const change = area === "local" ? changes[STORAGE_KEYS.LAYOUT] : void 0;
+      if (!change || change.newValue !== void 0) return;
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      layout = { widgets: {}, seats: {}, anchors: {} };
+      onReset();
+    });
   }
   const cache = /* @__PURE__ */ new Map();
   let onChange = () => {
@@ -2674,11 +3033,11 @@
       }
     }
     const looseOverall = reads.some((r) => r.id === "vpip" && r.dir === "high");
-    const combos = comboReads(t).filter((r) => !(looseOverall && r.id.startsWith("seat-loose:") && r.level === "tendency"));
-    const looseSeats = new Set(combos.filter((r) => r.id.startsWith("seat-loose:")).map((r) => r.id.slice("seat-loose:".length)));
+    const combos2 = comboReads(t).filter((r) => !(looseOverall && r.id.startsWith("seat-loose:") && r.level === "tendency"));
+    const looseSeats = new Set(combos2.filter((r) => r.id.startsWith("seat-loose:")).map((r) => r.id.slice("seat-loose:".length)));
     const kept = reads.filter((r) => !(r.id.startsWith("rfi:") && r.dir === "low" && looseSeats.has(r.id.slice(4))));
     const rank = (r) => (r.level === "notable" ? 0 : 10) + (r.kind === "combo" ? 0 : r.kind === "stat" ? 1 : 2);
-    return [...combos, ...kept, ...selfReads(t)].sort((a, b) => rank(a) - rank(b) || outside(b) - outside(a));
+    return [...combos2, ...kept, ...selfReads(t)].sort((a, b) => rank(a) - rank(b) || outside(b) - outside(a));
   }
   function handsByRing(stats) {
     const out2 = {};
@@ -2715,6 +3074,16 @@
       top: reads[0] ?? null
     };
   }
+  function vulnerableSpot(reads) {
+    for (const r of reads) {
+      const seat = /^(?:rfi|seat-loose|self:vpip):(\w+)$/.exec(r.id);
+      if (seat) return { where: seat[1], read: r };
+      if (r.id === "bbf") return { where: "BB", read: r };
+      const role = /^(?:self:)?(?:fvb|cb):(ip|oop)$/.exec(r.id);
+      if (role) return { where: role[1].toUpperCase(), read: r };
+    }
+    return null;
+  }
   function readValue(r) {
     if (r.kind !== "stat" || r.num === void 0 || !r.den) return r.detail ?? "";
     return `${pct$1(r.num, r.den)}% (${r.num}/${r.den})`;
@@ -2745,202 +3114,254 @@
     const side = verdict.dir === "high" ? STAT_MEANING[stat].high : STAT_MEANING[stat].low;
     return { ...verdict, typical: range, title: side.title, advice: side.advice };
   }
-  const HERO_PID = "__hero__";
-  const CLICK_SLOP$2 = 4;
-  const BELOW_SEAT = 18;
-  const entries$1 = /* @__PURE__ */ new Map();
-  let layer$1 = null;
-  let opponents$1 = {};
-  let heroStats = null;
-  let selectedPid = null;
-  let onPick = () => {
-  };
-  let tableRing;
-  function initSeatHud(root, pick) {
-    onPick = pick;
-    layer$1 = document.createElement("div");
-    layer$1.className = "seat-layer";
-    root.appendChild(layer$1);
-    window.addEventListener("resize", scheduleReposition, { passive: true });
-    window.addEventListener("scroll", scheduleReposition, { passive: true, capture: true });
+  const HAND_ORDER = [
+    "AA",
+    "KK",
+    "QQ",
+    "JJ",
+    "TT",
+    "99",
+    "AKs",
+    "AQs",
+    "88",
+    "AKo",
+    "AJs",
+    "KQs",
+    "ATs",
+    "AQo",
+    "AJo",
+    "77",
+    "KJs",
+    "KTs",
+    "A9s",
+    "ATo",
+    "KQo",
+    "QJs",
+    "A8s",
+    "66",
+    "KJo",
+    "A7s",
+    "QTs",
+    "K9s",
+    "A5s",
+    "KTo",
+    "A9o",
+    "A6s",
+    "QJo",
+    "JTs",
+    "A4s",
+    "Q9s",
+    "A8o",
+    "A3s",
+    "55",
+    "QTo",
+    "K8s",
+    "K9o",
+    "A7o",
+    "J9s",
+    "K7s",
+    "A2s",
+    "Q8s",
+    "K6s",
+    "JTo",
+    "A5o",
+    "T9s",
+    "A6o",
+    "A4o",
+    "K5s",
+    "Q9o",
+    "J8s",
+    "K8o",
+    "44",
+    "K4s",
+    "Q7s",
+    "A3o",
+    "J9o",
+    "T8s",
+    "K3s",
+    "T9o",
+    "K7o",
+    "98s",
+    "Q6s",
+    "A2o",
+    "K2s",
+    "K6o",
+    "Q8o",
+    "J7s",
+    "Q5s",
+    "T7s",
+    "97s",
+    "K5o",
+    "J8o",
+    "33",
+    "Q4s",
+    "J6s",
+    "Q3s",
+    "87s",
+    "Q7o",
+    "T8o",
+    "K4o",
+    "J5s",
+    "K3o",
+    "Q2s",
+    "T6s",
+    "Q6o",
+    "98o",
+    "J4s",
+    "96s",
+    "J3s",
+    "T7o",
+    "J7o",
+    "86s",
+    "K2o",
+    "76s",
+    "22",
+    "Q5o",
+    "T5s",
+    "95s",
+    "Q4o",
+    "J2s",
+    "97o",
+    "T4s",
+    "65s",
+    "87o",
+    "75s",
+    "J6o",
+    "85s",
+    "T3s",
+    "Q3o",
+    "T6o",
+    "J5o",
+    "T2s",
+    "Q2o",
+    "86o",
+    "96o",
+    "54s",
+    "94s",
+    "64s",
+    "J4o",
+    "76o",
+    "74s",
+    "93s",
+    "84s",
+    "J3o",
+    "92s",
+    "T5o",
+    "J2o",
+    "T4o",
+    "83s",
+    "53s",
+    "73s",
+    "95o",
+    "85o",
+    "63s",
+    "65o",
+    "43s",
+    "75o",
+    "82s",
+    "T3o",
+    "T2o",
+    "52s",
+    "94o",
+    "54o",
+    "42s",
+    "62s",
+    "72s",
+    "93o",
+    "84o",
+    "74o",
+    "64o",
+    "92o",
+    "32s",
+    "53o",
+    "83o",
+    "73o",
+    "63o",
+    "82o",
+    "43o",
+    "52o",
+    "62o",
+    "72o",
+    "42o",
+    "32o"
+  ];
+  const RANKS$2 = "AKQJT98765432";
+  const combos = (h) => h.length === 2 ? 6 : h[2] === "s" ? 4 : 12;
+  function topHands(share) {
+    const want = Math.max(0, Math.min(1, share)) * 1326;
+    const out2 = [];
+    let have = 0;
+    for (const h of HAND_ORDER) {
+      if (have >= want - 0.5 * combos(h)) break;
+      out2.push(h);
+      have += combos(h);
+    }
+    return out2;
   }
-  function currentTableRing() {
-    return tableRing;
-  }
-  function seatedPlayerIds() {
-    return [...entries$1.values()].map((e) => e.pid).filter((pid) => pid !== HERO_PID);
-  }
-  function updateSeatHud(stats, hero2) {
-    opponents$1 = stats;
-    heroStats = hero2;
-    syncBadges();
-    observeTable$1();
-    scheduleReposition();
-  }
-  function setSelectedBadge(pid) {
-    selectedPid = pid;
-    for (const e of entries$1.values()) e.badge.toggleAttribute("data-selected", e.pid === pid);
-  }
-  function refreshBadges() {
-    syncBadges();
-    scheduleReposition();
-  }
-  function slotOf(seatEl) {
-    return Array.from(seatEl.classList).find((c) => /^table-player-\d+$/.test(c)) ?? null;
-  }
-  function syncBadges() {
-    if (!layer$1) return;
-    const seen = /* @__PURE__ */ new Set();
-    const seats = document.querySelectorAll(SEL.ALL_PLAYERS);
-    const occupied = Array.from(seats).filter((el) => readSeatIdentity(el).displayName).length;
-    tableRing = occupied > 0 ? ringSize(occupied) : void 0;
-    seats.forEach((seatEl) => {
-      const slot = slotOf(seatEl);
-      if (!slot) return;
-      const isHero = seatEl.classList.contains("you-player");
-      const pid = isHero ? HERO_PID : readSeatIdentity(seatEl).playerId;
-      if (!pid) return;
-      seen.add(slot);
-      let entry = entries$1.get(slot);
-      if (!entry) {
-        const badge = document.createElement("div");
-        badge.className = "seat-badge";
-        layer$1.appendChild(badge);
-        entry = { slot, seatEl, pid, badge, html: "" };
-        entries$1.set(slot, entry);
-        dragOrPick(entry);
-      }
-      entry.seatEl = seatEl;
-      entry.pid = pid;
-      paint$2(entry, isHero ? heroStats : opponents$1[pid], isHero);
-    });
-    for (const [slot, entry] of entries$1) {
-      if (!seen.has(slot)) {
-        entry.badge.remove();
-        entries$1.delete(slot);
+  function rangeText(hands) {
+    if (hands.length === 0) return "—";
+    if (hands.length === 169) return "any two";
+    const set = new Set(hands);
+    const parts = [];
+    parts.push(...runs(
+      [...RANKS$2].map((r, i) => ({ i, label: r + r, on: set.has(r + r) })),
+      (a, b, fromTop) => fromTop ? `${b}+` : a === b ? a : `${a}-${b}`
+    ));
+    for (const kind of ["s", "o"]) {
+      for (let hi = 0; hi < 12; hi++) {
+        const H = RANKS$2[hi];
+        const kickers = [...RANKS$2].slice(hi + 1).map((k, j) => ({ i: j, label: H + k + kind, on: set.has(H + k + kind) }));
+        parts.push(...runs(kickers, (a, b, fromTop) => fromTop ? `${b}+` : a === b ? a : `${a}-${b}`));
       }
     }
+    return parts.join(", ");
   }
-  function paint$2(entry, stats, isHero) {
-    const { badge, pid } = entry;
-    const name = isHero ? "You" : stats?.displayName ?? readSeatIdentity(entry.seatEl).displayName;
-    const hands = stats?.handsSeen ?? 0;
-    const type = stats ? playerType(stats) : null;
-    const note = !isHero && hasNote(pid);
-    const reads = stats && hands >= MIN_HANDS_FOR_STATS ? readsFor(stats) : [];
-    const sum = summarizeReads(reads);
-    let html;
-    if (!stats || hands < MIN_HANDS_FOR_STATS) {
-      html = `<div class="sb-row"><span class="sb-n">n ${hands}</span>${note ? '<span class="sb-note">●</span>' : ""}</div>`;
-    } else {
-      const vpip = Math.round(stats.vpip * 100), pfr = Math.round(stats.pfr * 100);
-      let mark = "";
-      if (sum.notable > 0) mark = `<span class="sb-mark sure">●${sum.notable > 1 ? sum.notable : ""}</span>`;
-      else if (sum.tendency > 0) mark = '<span class="sb-mark lean">○</span>';
-      html = '<div class="sb-row">' + mark + `<b class="sb-vp">${vpip}/${pfr}</b>` + (type ? `<span class="sb-type t-${type.toLowerCase()}">${type}</span>` : "") + `<span class="sb-n">${hands}</span>` + (note ? '<span class="sb-note">●</span>' : "") + "</div>";
-      if (!isHero && sum.top) {
-        html += `<div class="sb-edge ${sum.top.level}">${esc$4(sum.top.edge)}</div>`;
+  function runs(items, fmt) {
+    const out2 = [];
+    let start = -1;
+    for (let k = 0; k <= items.length; k++) {
+      const on = k < items.length && items[k].on;
+      if (on && start < 0) start = k;
+      if (!on && start >= 0) {
+        const first = items[start].label, last = items[k - 1].label;
+        out2.push(start === 0 && k - 1 > 0 ? fmt(first, last, true) : fmt(first, last, false));
+        start = -1;
       }
     }
-    if (html !== entry.html) {
-      badge.innerHTML = html;
-      entry.html = html;
+    return out2;
+  }
+  const MIN_RANGE_SAMPLE = 8;
+  function openingRange(stats, ring2, seat) {
+    const cell = ring2 && seat ? stats.positional?.[`${ring2}:${seat}`] : void 0;
+    if (cell && cell.rfiOpp >= MIN_RANGE_SAMPLE) {
+      const share = cell.rfi / cell.rfiOpp;
+      return { share, sample: cell.rfiOpp, basis: `open from ${seat}`, text: rangeText(topHands(share)) };
     }
-    badge.classList.toggle("hero", isHero);
-    badge.dataset.type = type ?? "";
-    badge.toggleAttribute("data-selected", pid === selectedPid);
-    const typeLine = type ? ` · ${type}: ${TYPE_INFO[type].plays}` : "";
-    const readLines = reads.slice(0, 3).map((r) => `${r.level === "notable" ? "●" : "○"} ${r.title}: ${readValue(r)}`).join("\n");
-    badge.title = `${name}${typeLine}
-${hands} hands · VPIP/PFR${note ? " · you have a note" : ""}` + (readLines ? `
-${readLines}` : "") + "\nClick for details, drag to move.";
-  }
-  const readsCache = /* @__PURE__ */ new Map();
-  function readsFor(stats) {
-    const ring2 = readRing(stats, tableRing);
-    if (!ring2) return [];
-    const key2 = `${stats.handsSeen}:${ring2}`;
-    const hit = readsCache.get(stats.playerId);
-    if (hit?.key === key2) return hit.reads;
-    const reads = computeReads(stats, ring2);
-    readsCache.set(stats.playerId, { key: key2, reads });
-    return reads;
-  }
-  function esc$4(s) {
-    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
-  function dragOrPick(entry) {
-    const { badge } = entry;
-    badge.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      const startX = e.clientX, startY = e.clientY;
-      const seatRect = entry.seatEl.getBoundingClientRect();
-      const origin = currentTranslate(badge);
-      let moved = false;
-      badge.setPointerCapture(e.pointerId);
-      const move = (ev) => {
-        const dx = ev.clientX - startX, dy = ev.clientY - startY;
-        if (!moved && Math.abs(dx) + Math.abs(dy) < CLICK_SLOP$2) return;
-        moved = true;
-        badge.classList.add("dragging");
-        badge.style.transform = `translate(${Math.round(origin.x + dx)}px, ${Math.round(origin.y + dy)}px)`;
-      };
-      const end = (ev) => {
-        badge.removeEventListener("pointermove", move);
-        badge.removeEventListener("pointerup", end);
-        badge.removeEventListener("pointercancel", end);
-        badge.classList.remove("dragging");
-        if (!moved) {
-          onPick(entry.pid);
-          return;
-        }
-        if (seatRect.width > 0 && seatRect.height > 0) {
-          const prev = getSeatOffset(entry.slot);
-          setSeatOffset(entry.slot, {
-            dx: prev.dx + (ev.clientX - startX) / seatRect.width,
-            dy: prev.dy + (ev.clientY - startY) / seatRect.height
-          });
-        }
-      };
-      badge.addEventListener("pointermove", move);
-      badge.addEventListener("pointerup", end);
-      badge.addEventListener("pointercancel", end);
-    });
-  }
-  function currentTranslate(el) {
-    const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform);
-    return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };
-  }
-  let scheduled$1 = false;
-  let tableObserved = null;
-  function scheduleReposition() {
-    if (scheduled$1) return;
-    scheduled$1 = true;
-    requestAnimationFrame(() => {
-      scheduled$1 = false;
-      repositionAll();
-    });
-  }
-  function observeTable$1() {
-    const table2 = document.querySelector(SEL.SEATS);
-    if (!table2 || table2 === tableObserved || typeof ResizeObserver === "undefined") return;
-    tableObserved = table2;
-    new ResizeObserver(scheduleReposition).observe(table2);
-  }
-  function repositionAll() {
-    const layout2 = [...entries$1.values()].filter((e) => !e.badge.classList.contains("dragging")).map((e) => ({ e, rect: e.seatEl.getBoundingClientRect(), w: e.badge.offsetWidth || 70 }));
-    for (const { e, rect, w } of layout2) {
-      if (rect.width === 0 && rect.height === 0) {
-        e.badge.hidden = true;
-        continue;
-      }
-      e.badge.hidden = false;
-      const off = getSeatOffset(e.slot);
-      const x = rect.left + rect.width / 2 - w / 2 + off.dx * rect.width;
-      const y = rect.bottom - BELOW_SEAT + off.dy * rect.height;
-      e.badge.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    const c = stats.counters;
+    if (c.pfrOpp >= MIN_RANGE_SAMPLE) {
+      const share = c.pfrAct / c.pfrOpp;
+      return { share, sample: c.pfrOpp, basis: "raise before the flop", text: rangeText(topHands(share)) };
     }
+    return null;
+  }
+  function threeBetRange(stats) {
+    const c = stats.counters;
+    if (c.threeBetOpp < MIN_RANGE_SAMPLE) return null;
+    const share = c.threeBetAct / c.threeBetOpp;
+    return { share, sample: c.threeBetOpp, basis: "3-bet", text: rangeText(topHands(share)) };
+  }
+  function fourBetRange(stats, ring2, seat) {
+    const c = stats.counters;
+    const opp = c.fourBetOpp ?? 0;
+    const open = openingRange(stats, ring2, seat);
+    if (opp < MIN_RANGE_SAMPLE || !open) return null;
+    const share = open.share * ((c.fourBetAct ?? 0) / opp);
+    return { share, sample: opp, basis: "4-bet", text: rangeText(topHands(share)) };
+  }
+  function raiseRange(stats, raises2, ring2, seat) {
+    if (raises2 <= 1) return openingRange(stats, ring2, seat);
+    if (raises2 === 2) return threeBetRange(stats);
+    return fourBetRange(stats, ring2, seat);
   }
   const SEAT_ORDER = ["EP", "MP", "CO", "BTN", "SB", "BB"];
   const RING_ORDER = ["full", "short", "hu"];
@@ -2951,7 +3372,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
   };
   const THIN = 5;
   const n$1 = (v) => v ?? 0;
-  function esc$3(s) {
+  function esc$4(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function rate(num, den) {
@@ -2960,10 +3381,10 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
     return `<td class="rate${den < THIN ? " thin" : ""}"><b>${pct2}%</b> <small>${num}/${den}</small></td>`;
   }
   const count = (v) => `<td class="num">${n$1(v)}</td>`;
-  function table$1(title, head, body2, foot = "") {
-    if (body2.length === 0) return "";
-    const cols = head.map((h) => typeof h === "string" ? `<th>${h}</th>` : `<th title="${esc$3(h[1])}">${h[0]}</th>`).join("");
-    return `<table class="pos-table"><caption>${esc$3(title)}</caption><thead><tr>${cols}</tr></thead><tbody>${body2.join("")}</tbody>` + (foot ? `<tfoot>${foot}</tfoot>` : "") + "</table>";
+  function table$1(title, head, body, foot = "") {
+    if (body.length === 0) return "";
+    const cols = head.map((h) => typeof h === "string" ? `<th>${h}</th>` : `<th title="${esc$4(h[1])}">${h[0]}</th>`).join("");
+    return `<table class="pos-table"><caption>${esc$4(title)}</caption><thead><tr>${cols}</tr></thead><tbody>${body.join("")}</tbody>` + (foot ? `<tfoot>${foot}</tfoot>` : "") + "</table>";
   }
   function ringsWithData(stats) {
     const hands = {};
@@ -2991,7 +3412,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
   function preflopBySeat(cells) {
     const dealt = cells.filter((x) => n$1(x.c.hands) > 0);
     const sum = { hands: 0, vpip: 0, pfr: 0, rfi: 0, rfiOpp: 0, limp: 0 };
-    const body2 = dealt.map(({ seat, c }) => {
+    const body = dealt.map(({ seat, c }) => {
       sum.hands += n$1(c.hands);
       sum.vpip += n$1(c.vpip);
       sum.pfr += n$1(c.pfr);
@@ -3008,7 +3429,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       ["PFR", "Raised preflop"],
       ["RFI", "Raised first in: opened a pot nobody had entered. The opportunity is every time the action reached him with nobody in yet (never counted for the big blind)."],
       ["Limp", "Called into a pot nobody had raised, or completed from the small blind"]
-    ], body2, foot);
+    ], body, foot);
   }
   const zeroOpen = () => ({ opp: 0, fold: 0, call: 0, threeBet: 0 });
   const addOpen = (a, b) => ({
@@ -3019,7 +3440,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
   });
   const openCells = (o) => `${count(o.opp)}${rate(o.fold, o.opp)}${rate(o.call, o.opp)}${rate(o.threeBet, o.opp)}`;
   function facingAnOpen(cells) {
-    const body2 = [];
+    const body = [];
     let total = zeroOpen();
     let groups = 0;
     for (const opener of SEAT_ORDER) {
@@ -3028,8 +3449,8 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       const sum = defenders.reduce((acc, x) => addOpen(acc, x.v), zeroOpen());
       total = addOpen(total, sum);
       groups++;
-      body2.push(`<tr class="grp"><th>vs ${opener} open</th>${openCells(sum)}</tr>`);
-      for (const d of defenders) body2.push(`<tr class="sub"><th>in ${d.seat}</th>${openCells(d.v)}</tr>`);
+      body.push(`<tr class="grp"><th>vs ${opener} open</th>${openCells(sum)}</tr>`);
+      for (const d of defenders) body.push(`<tr class="sub"><th>in ${d.seat}</th>${openCells(d.v)}</tr>`);
     }
     return table$1("Facing a raise (3-bet spot)", [
       "Raiser",
@@ -3037,13 +3458,13 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       "Fold",
       "Call",
       ["3-bet", "Re-raised"]
-    ], body2, groups > 1 ? `<tr><th>All</th>${openCells(total)}</tr>` : "");
+    ], body, groups > 1 ? `<tr><th>All</th>${openCells(total)}</tr>` : "");
   }
   function facingA3bet(cells) {
     const rows = cells.filter((x) => n$1(x.c.vs3betOpp) > 0);
     const sum = { opp: 0, fold: 0, call: 0, four: 0 };
     const line = (opp, fold2, call, four) => `${count(opp)}${rate(fold2, opp)}${rate(call, opp)}${rate(four, opp)}`;
-    const body2 = rows.map(({ seat, c }) => {
+    const body = rows.map(({ seat, c }) => {
       sum.opp += n$1(c.vs3betOpp);
       sum.fold += n$1(c.vs3betFold);
       sum.call += n$1(c.vs3betCall);
@@ -3056,7 +3477,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       "Fold",
       "Call",
       ["4-bet", "Re-raised the 3-bet"]
-    ], body2, rows.length > 1 ? `<tr><th>All</th>${line(sum.opp, sum.fold, sum.call, sum.four)}</tr>` : "");
+    ], body, rows.length > 1 ? `<tr><th>All</th>${line(sum.opp, sum.fold, sum.call, sum.four)}</tr>` : "");
   }
   const ROLES = [
     { role: "ip", label: "In position" },
@@ -3072,7 +3493,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
   }
   const POSITION_TIP = "Worked out street by street: in position = last to act among the players still in the hand.";
   function postflopActions(rows) {
-    const body2 = rows.map(({ label, c }) => {
+    const body = rows.map(({ label, c }) => {
       const aggressive = n$1(c.bets) + n$1(c.raises);
       const af = n$1(c.calls) === 0 ? aggressive > 0 ? "∞" : "–" : (aggressive / n$1(c.calls)).toFixed(1);
       return `<tr><th>${label}</th>${count(c.bets)}${count(c.raises)}${count(c.calls)}${count(c.checks)}${count(c.folds)}<td class="num" title="(bets + raises) / calls">${af}</td></tr>`;
@@ -3085,24 +3506,24 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       "Check",
       "Fold",
       ["AF", "(bets + raises) / calls"]
-    ], body2);
+    ], body);
   }
   function postflopRates(rows) {
-    const body2 = rows.map(({ label, c }) => `<tr><th>${label}</th>${rate(n$1(c.cbet), n$1(c.cbetOpp))}${rate(n$1(c.foldToCbet), n$1(c.foldToCbetOpp))}${rate(n$1(c.foldToBet), n$1(c.facingBet))}</tr>`);
+    const body = rows.map(({ label, c }) => `<tr><th>${label}</th>${rate(n$1(c.cbet), n$1(c.cbetOpp))}${rate(n$1(c.foldToCbet), n$1(c.foldToCbetOpp))}${rate(n$1(c.foldToBet), n$1(c.facingBet))}</tr>`);
     return table$1("Postflop rates", [
       ["Role", POSITION_TIP],
       ["C-bet", "Preflop aggressor, first to act on the flop with nobody having bet: how often he bet"],
       ["Fold to c-bet", "Facing the preflop aggressor's first flop bet: how often he folded"],
       ["Fold to bet", "Any street: folded when facing a bet or raise"]
-    ], body2);
+    ], body);
   }
   function cardHtml(card) {
     const red = card.suit === "h" || card.suit === "d";
-    return `<span class="${red ? "red" : "blk"}">${esc$3(cardToString(card))}</span>`;
+    return `<span class="${red ? "red" : "blk"}">${esc$4(cardToString(card))}</span>`;
   }
   function showdowns(stats, ring2) {
     const records = (stats.showdowns ?? []).filter((r) => r.ring === ring2).slice(-12).reverse();
-    const body2 = records.map((r) => `<tr><td class="num">#${n$1(r.handNum)}</td><td class="cards">${r.cards.map(cardHtml).join(" ")}</td><th>${esc$3(String(r.pos))}</th><td>${esc$3(String(r.entry))}</td><td>${esc$3(r.aggressionStreet ?? "–")}</td><td class="${r.won ? "win" : "loss"}">${r.won ? "won" : "lost"}</td><td class="num">${n$1(r.potBB)}</td></tr>`);
+    const body = records.map((r) => `<tr><td class="num">#${n$1(r.handNum)}</td><td class="cards">${r.cards.map(cardHtml).join(" ")}</td><th>${esc$4(String(r.pos))}</th><td>${esc$4(String(r.entry))}</td><td>${esc$4(r.aggressionStreet ?? "–")}</td><td class="${r.won ? "win" : "loss"}">${r.won ? "won" : "lost"}</td><td class="num">${n$1(r.potBB)}</td></tr>`);
     return table$1("Showdowns, latest first", [
       ["Hand", "Hand number in the table log"],
       "Cards",
@@ -3111,7 +3532,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       ["Last bet", "Last street he bet or raised on"],
       "Result",
       ["Pot", "Pot in big blinds"]
-    ], body2);
+    ], body);
   }
   function renderSeatTables(stats, ring2) {
     const cells = seatCells(stats, ring2);
@@ -3224,7 +3645,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       }
     ];
   }
-  function esc$2(s) {
+  function esc$3(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function cellValue(cell) {
@@ -3249,11 +3670,418 @@ ${mark.level === "notable" ? "Stands out" : "Leaning"}: ${mark.title} (${what} $
 ${mark.advice}`;
       }
       const cls = "sg-cell" + (thin ? " thin" : "") + (empty ? " empty" : "") + (mark ? ` mk-${mark.dir} mk-${mark.level}` : "");
-      return `<div class="${cls}" title="${esc$2(tip)}"><span class="sg-label">${cell.label}</span><span class="sg-value">${value}${cell.kind === "rate" && !empty ? "<i>%</i>" : ""}</span><span class="sg-n">${empty ? "&nbsp;" : sample}</span></div>`;
+      return `<div class="${cls}" title="${esc$3(tip)}"><span class="sg-label">${cell.label}</span><span class="sg-value">${value}${cell.kind === "rate" && !empty ? "<i>%</i>" : ""}</span><span class="sg-n">${empty ? "&nbsp;" : sample}</span></div>`;
     }).join("") + "</div>";
+  }
+  let current = normalizeSettings(void 0);
+  const listeners = [];
+  async function loadPrefs() {
+    current = await getSettings();
+    chrome.storage.onChanged.addListener((changes, area) => {
+      const change = area === "local" ? changes[STORAGE_KEYS.SETTINGS] : void 0;
+      if (!change) return;
+      const prev = current;
+      current = normalizeSettings(change.newValue);
+      for (const fn of listeners) fn(current, prev);
+    });
+  }
+  function prefs() {
+    return current;
+  }
+  function onPrefsChange(fn) {
+    listeners.push(fn);
+  }
+  const NO_RAISE = { max: 0, raise: null };
+  function preflopOrder(label) {
+    switch (label) {
+      case void 0:
+        return 50;
+      case "BTN/SB":
+        return 0;
+      case "UTG":
+        return 0;
+      case "UTG+1":
+        return 1;
+      case "HJ":
+        return 20;
+      case "CO":
+        return 21;
+      case "BTN":
+        return 22;
+      case "SB":
+        return 23;
+      case "BB":
+        return 24;
+      default: {
+        const m = /^MP(?:\+(\d+))?$/.exec(label);
+        return m ? 2 + Number(m[1] ?? 0) : 50;
+      }
+    }
+  }
+  function nextRaiseState(prev, gs) {
+    const bb = gs.bigBlind || 0;
+    const base = prev.button !== gs.buttonSeat ? { ...NO_RAISE, button: gs.buttonSeat } : prev;
+    if (gs.street !== "preflop") return base;
+    if (bb <= 0) return base;
+    const bets = gs.seats.map((s) => ({ seat: s.seatIndex, bet: s.currentBet || 0, pos: s.position }));
+    const top = bets.reduce((m, b) => Math.max(m, b.bet), 0);
+    if (top <= bb) return base.raise ? { ...NO_RAISE, button: gs.buttonSeat } : base;
+    if (top <= base.max) return base;
+    const floor = Math.max(base.max, bb);
+    const levels = new Set(bets.filter((b) => b.bet > floor).map((b) => b.bet)).size;
+    const raises2 = (base.raise?.raises ?? 0) + levels;
+    const atTop = bets.filter((b) => b.bet === top);
+    const candidates = atTop.length > 1 && base.raise ? atTop.filter((b) => b.seat !== base.raise.seat) : atTop;
+    const raiser = (candidates.length ? candidates : atTop).slice().sort((a, b) => preflopOrder(a.pos) - preflopOrder(b.pos))[0];
+    return { button: gs.buttonSeat, max: top, raise: { seat: raiser.seat, raises: raises2, amount: top } };
+  }
+  const HERO_PID = "__hero__";
+  const CLICK_SLOP$2 = 4;
+  const BELOW_SEAT = 18;
+  const entries$1 = /* @__PURE__ */ new Map();
+  let layer$1 = null;
+  let opponents$1 = {};
+  let heroStats = null;
+  let selectedPid = null;
+  let onPick = () => {
+  };
+  let onExploit = () => {
+  };
+  let tableRing;
+  let street = "preflop";
+  let seatPositions = /* @__PURE__ */ new Map();
+  let raises = NO_RAISE;
+  function initSeatHud(root, pick, exploit) {
+    onPick = pick;
+    onExploit = exploit;
+    layer$1 = document.createElement("div");
+    layer$1.className = "seat-layer";
+    root.appendChild(layer$1);
+    layer$1.addEventListener("click", (e) => {
+      const btn = e.target.closest(".sb-x");
+      const pid = btn?.closest(".seat-badge")?.dataset.pid;
+      if (pid) onExploit(pid);
+    });
+    applyHudLook();
+    window.addEventListener("resize", scheduleReposition, { passive: true });
+    window.addEventListener("scroll", scheduleReposition, { passive: true, capture: true });
+  }
+  function applyHudLook() {
+    if (!layer$1) return;
+    const { scale, theme } = prefs().hud;
+    layer$1.style.setProperty("--hs", String(Math.min(2, Math.max(0.6, scale || 1))));
+    layer$1.dataset.theme = theme;
+  }
+  function setTableSnapshot(gs) {
+    street = gs.street;
+    seatPositions = new Map(gs.seats.filter((s) => s.position).map((s) => [s.seatIndex, s.position]));
+    raises = nextRaiseState(raises, gs);
+    syncBadges();
+    scheduleReposition();
+  }
+  function currentTableRing() {
+    return tableRing;
+  }
+  function seatedPlayerIds() {
+    return [...entries$1.values()].map((e) => e.pid).filter((pid) => pid !== HERO_PID);
+  }
+  function updateSeatHud(stats, hero2) {
+    opponents$1 = stats;
+    heroStats = hero2;
+    syncBadges();
+    observeTable$1();
+    scheduleReposition();
+  }
+  function setSelectedBadge(pid) {
+    selectedPid = pid;
+    for (const e of entries$1.values()) e.badge.toggleAttribute("data-selected", e.pid === pid);
+  }
+  function refreshBadges() {
+    syncBadges();
+    scheduleReposition();
+  }
+  function repositionBadges() {
+    scheduleReposition();
+  }
+  function slotOf(seatEl) {
+    return Array.from(seatEl.classList).find((c) => /^table-player-\d+$/.test(c)) ?? null;
+  }
+  function syncBadges() {
+    if (!layer$1) return;
+    const seen = /* @__PURE__ */ new Set();
+    const seats = document.querySelectorAll(SEL.ALL_PLAYERS);
+    const occupied = Array.from(seats).filter((el) => readSeatIdentity(el).displayName).length;
+    tableRing = occupied > 0 ? ringSize(occupied) : void 0;
+    seats.forEach((seatEl) => {
+      const slot = slotOf(seatEl);
+      if (!slot) return;
+      const isHero = seatEl.classList.contains("you-player");
+      const pid = isHero ? HERO_PID : readSeatIdentity(seatEl).playerId;
+      if (!pid) return;
+      seen.add(slot);
+      let entry = entries$1.get(slot);
+      if (!entry) {
+        const badge = document.createElement("div");
+        badge.className = "seat-badge";
+        layer$1.appendChild(badge);
+        entry = { slot, seatEl, pid, badge, html: "" };
+        entries$1.set(slot, entry);
+        dragOrPick(entry);
+      }
+      entry.seatEl = seatEl;
+      entry.pid = pid;
+      paint$2(entry, isHero ? heroStats : opponents$1[pid], isHero);
+    });
+    for (const [slot, entry] of entries$1) {
+      if (!seen.has(slot)) {
+        entry.badge.remove();
+        entries$1.delete(slot);
+      }
+    }
+  }
+  function paint$2(entry, stats, isHero) {
+    const { badge, pid } = entry;
+    const opt = prefs().hud;
+    const name = isHero ? "You" : stats?.displayName ?? readSeatIdentity(entry.seatEl).displayName;
+    const hands = stats?.handsSeen ?? 0;
+    const type = stats ? playerType(stats) : null;
+    const note = !isHero && hasNote(pid);
+    const reads = stats && hands >= MIN_HANDS_FOR_STATS ? readsFor(stats) : [];
+    const sum = summarizeReads(reads);
+    const spot = !isHero && opt.spot ? vulnerableSpot(reads) : null;
+    const range = !isHero && stats && opt.raiseRange ? rangeFor(entry, stats) : null;
+    const nums = stats && hands >= MIN_HANDS_FOR_STATS ? streetNumbers(stats, opt.streetStats ? street : "preflop") : null;
+    let html;
+    if (!stats || !nums) {
+      html = `<div class="sb-row"><span class="sb-n">n ${hands}</span>${note ? '<span class="sb-note">●</span>' : ""}</div>`;
+    } else {
+      let mark = "";
+      if (opt.marks && sum.notable > 0) mark = `<span class="sb-mark sure">●${sum.notable > 1 ? sum.notable : ""}</span>`;
+      else if (opt.marks && sum.tendency > 0) mark = '<span class="sb-mark lean">○</span>';
+      html = '<div class="sb-row">' + mark + `<b class="sb-vp">${nums.value}</b>` + (nums.label ? `<span class="sb-lbl">${nums.label}</span>` : "") + (type && opt.type ? `<span class="sb-type t-${type.toLowerCase()}">${type}</span>` : "") + (spot ? `<span class="sb-spot ${spot.read.level}">${esc$2(spot.where)}</span>` : "") + `<span class="sb-n">${hands}</span>` + (note ? '<span class="sb-note">●</span>' : "") + (!isHero && opt.exploit ? '<button class="sb-x" title="Exploit read: the AI says how to play against them">🎯</button>' : "") + "</div>";
+      if (opt.edge && !isHero && sum.top) {
+        html += `<div class="sb-edge ${sum.top.level}">${esc$2(sum.top.edge)}</div>`;
+      }
+    }
+    if (range) {
+      html += `<div class="sb-range"><b>${range.kind} ≈${Math.round(range.share * 100)}%</b> ${esc$2(range.text)}</div>`;
+    }
+    if (html !== entry.html) {
+      badge.innerHTML = html;
+      entry.html = html;
+    }
+    badge.classList.toggle("hero", isHero);
+    badge.dataset.type = type ?? "";
+    badge.dataset.pid = pid;
+    badge.toggleAttribute("data-selected", pid === selectedPid);
+    const typeLine = type ? ` · ${type}: ${TYPE_INFO[type].plays}` : "";
+    const readLines = reads.slice(0, 3).map((r) => `${r.level === "notable" ? "●" : "○"} ${r.title}: ${readValue(r)}`).join("\n");
+    const spotLine = spot ? `
+Easiest to exploit: ${spot.where} (${spot.read.title}, ${readValue(spot.read)}) → ${spot.read.edge}` : "";
+    const rangeLine = range ? `
+${range.kind} range ≈ ${Math.round(range.share * 100)}% of hands, from how often they ${range.basis} (${range.sample} chances): ${range.text}. A guess from their frequency, not their cards.` : "";
+    badge.title = `${name}${typeLine}
+${hands} hands · ${nums?.tip ?? "VPIP/PFR"}${note ? " · you have a note" : ""}` + (readLines ? `
+${readLines}` : "") + spotLine + rangeLine + "\nClick for details, drag to move.";
+  }
+  const pctOf = (num, den) => den > 0 ? String(Math.round(num / den * 100)) : "–";
+  function streetNumbers(stats, s) {
+    const c = stats.counters;
+    if (s === "flop") {
+      return {
+        value: `${pctOf(c.cbetMade ?? 0, c.cbetMadeOpp ?? 0)}/${pctOf(c.cbetFold, c.cbetOpp)}`,
+        label: "CB/FCB",
+        tip: `c-bet ${c.cbetMade ?? 0}/${c.cbetMadeOpp ?? 0} · folds to a c-bet ${c.cbetFold}/${c.cbetOpp}`
+      };
+    }
+    if (s === "turn" || s === "river" || s === "showdown") {
+      const ftb = foldToBet(stats);
+      const aggr = c.bets + c.raises;
+      return {
+        value: `${pctOf(ftb.num, ftb.den)}/${pctOf(aggr, aggr + c.calls)}`,
+        label: "FvB/AGG",
+        tip: `folds to a bet ${ftb.num}/${ftb.den} · bets or raises ${aggr} of ${aggr + c.calls} times they put chips in`
+      };
+    }
+    return {
+      value: `${Math.round(stats.vpip * 100)}/${Math.round(stats.pfr * 100)}`,
+      label: prefs().hud.streetStats ? "VPIP/PFR" : "",
+      tip: "VPIP/PFR"
+    };
+  }
+  function rangeFor(entry, stats) {
+    const r = raises.raise;
+    if (!r || entry.slot !== `table-player-${r.seat}`) return null;
+    const label = seatPositions.get(r.seat);
+    const est = raiseRange(stats, r.raises, tableRing, label ? positionBucket(label) : void 0);
+    if (!est) return null;
+    const kind = r.raises <= 1 ? "Open" : r.raises === 2 ? "3-bet" : "4-bet";
+    return { kind, ...est };
+  }
+  const readsCache = /* @__PURE__ */ new Map();
+  function readsFor(stats) {
+    const ring2 = readRing(stats, tableRing);
+    if (!ring2) return [];
+    const key2 = `${stats.handsSeen}:${ring2}`;
+    const hit = readsCache.get(stats.playerId);
+    if (hit?.key === key2) return hit.reads;
+    const reads = computeReads(stats, ring2);
+    readsCache.set(stats.playerId, { key: key2, reads });
+    return reads;
+  }
+  function esc$2(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function dragOrPick(entry) {
+    const { badge } = entry;
+    badge.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest(".sb-x")) return;
+      e.preventDefault();
+      const startX = e.clientX, startY = e.clientY;
+      const seatRect = entry.seatEl.getBoundingClientRect();
+      const origin = currentTranslate(badge);
+      let moved = false;
+      badge.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const dx = ev.clientX - startX, dy = ev.clientY - startY;
+        if (!moved && Math.abs(dx) + Math.abs(dy) < CLICK_SLOP$2) return;
+        moved = true;
+        badge.classList.add("dragging");
+        badge.style.transform = `translate(${Math.round(origin.x + dx)}px, ${Math.round(origin.y + dy)}px)`;
+      };
+      const end = (ev) => {
+        badge.removeEventListener("pointermove", move);
+        badge.removeEventListener("pointerup", end);
+        badge.removeEventListener("pointercancel", end);
+        badge.classList.remove("dragging");
+        if (!moved) {
+          onPick(entry.pid);
+          return;
+        }
+        if (seatRect.width > 0 && seatRect.height > 0) {
+          const prev = getSeatOffset(entry.slot);
+          setSeatOffset(entry.slot, {
+            dx: prev.dx + (ev.clientX - startX) / seatRect.width,
+            dy: prev.dy + (ev.clientY - startY) / seatRect.height
+          });
+        }
+      };
+      badge.addEventListener("pointermove", move);
+      badge.addEventListener("pointerup", end);
+      badge.addEventListener("pointercancel", end);
+    });
+  }
+  function currentTranslate(el) {
+    const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform);
+    return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };
+  }
+  let scheduled$1 = false;
+  let tableObserved = null;
+  function scheduleReposition() {
+    if (scheduled$1) return;
+    scheduled$1 = true;
+    requestAnimationFrame(() => {
+      scheduled$1 = false;
+      repositionAll();
+    });
+  }
+  function observeTable$1() {
+    const table2 = document.querySelector(SEL.SEATS);
+    if (!table2 || table2 === tableObserved || typeof ResizeObserver === "undefined") return;
+    tableObserved = table2;
+    new ResizeObserver(scheduleReposition).observe(table2);
+  }
+  function repositionAll() {
+    const layout2 = [...entries$1.values()].filter((e) => !e.badge.classList.contains("dragging")).map((e) => ({ e, rect: e.seatEl.getBoundingClientRect(), w: e.badge.offsetWidth || 70 }));
+    for (const { e, rect, w } of layout2) {
+      if (rect.width === 0 && rect.height === 0) {
+        e.badge.hidden = true;
+        continue;
+      }
+      e.badge.hidden = false;
+      const off = getSeatOffset(e.slot);
+      const x = rect.left + rect.width / 2 - w / 2 + off.dx * rect.width;
+      const y = rect.bottom - BELOW_SEAT + off.dy * rect.height;
+      e.badge.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
+  }
+  const READS_SHOWN = 5;
+  function esc$1(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function renderPlayerView(stats, opts) {
+    const { isHero } = opts;
+    let ring2 = opts.ring;
+    const type = playerType(stats);
+    const head = type ? `<div class="pp-type"><span class="sb-type t-${type.toLowerCase()}">${type}</span> ${esc$1(TYPE_INFO[type].plays)}</div>` + (isHero ? '<div class="pp-counter">This is how your numbers look to an opponent who tracks you.</div>' : `<div class="pp-counter">${esc$1(TYPE_INFO[type].counter)}</div>`) : `<div class="pp-type muted">${stats.handsSeen < MIN_HANDS_FOR_TYPE ? `Type shown from ${MIN_HANDS_FOR_TYPE} hands.` : "Numbers sit between two types."}</div>`;
+    const actions = isHero || false ? "" : `
+    <div class="pp-actions">
+      <button data-act="exploit" title="Ask the AI how to exploit this player; the answer opens in the AI window">🎯 Exploit read</button>
+    </div>`;
+    const rings = ringsWithData(stats);
+    if (!ring2 || !rings.some((r) => r.ring === ring2)) ring2 = readRing(stats, opts.tableRing) ?? rings[0]?.ring;
+    const bySeat = positionalHands(stats);
+    const cells = overallCells(stats);
+    const marks = {};
+    const gridRing = dominantRing(stats);
+    if (gridRing) {
+      for (const cell of cells) {
+        const mark = markCell(cell.label, cell.num, cell.den, gridRing);
+        if (mark) marks[cell.label] = mark;
+      }
+    }
+    let split = "";
+    if (ring2) {
+      const chips = rings.map((r) => `<button class="ring-chip" data-ring="${r.ring}"${r.ring === ring2 ? " data-on" : ""}>${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join("");
+      const sd = (stats.showdowns ?? []).filter((r) => r.ring === ring2).length;
+      split = `<div class="pp-rings">${chips}</div>` + renderReads(computeReads(stats, ring2), isHero, opts.open) + fold(opts.open, "rng", "Likely ranges", renderRanges(stats, ring2)) + fold(opts.open, "seat", "By seat", renderSeatTables(stats, ring2)) + fold(opts.open, "pos", "In / out of position", renderPostflopTables(stats, ring2)) + fold(opts.open, "sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats, ring2)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
+    } else {
+      split = '<p class="placeholder">No seat data yet: it fills in as hands finish.</p>';
+    }
+    const html = head + `<div class="pp-sub">All seats and table sizes · ${stats.handsSeen} hands` + (bySeat < stats.handsSeen ? ` · ${bySeat} split by seat` : "") + (gridRing ? ` · colours against ${RING_LABEL[gridRing].toLowerCase()} norms` : "") + "</div>" + renderStatGrid(cells, marks) + actions + split;
+    return { html, ring: ring2 };
+  }
+  function renderReads(reads, isHero, open) {
+    const head = '<div class="rd-head">Stand-out numbers <small>● sure · ○ leaning</small></div>';
+    if (reads.length === 0) {
+      return head + '<p class="placeholder">Nothing stands out at this table size yet. A number is only called out once the hands back it.</p>';
+    }
+    const row = (r) => {
+      const value = readValue(r);
+      const range = r.typical ? ` · normal ${r.typical[0]}–${r.typical[1]}%` : "";
+      const where = r.kind === "stat" ? `${r.label} ${r.scope}` : r.label;
+      const tip = [r.measures, r.kind === "stat" ? null : r.detail].filter(Boolean).join("\n");
+      return `<div class="rd rd-${r.level}${r.dir ? ` rd-${r.dir}` : ""}"${tip ? ` title="${esc$1(tip)}"` : ""}><span class="rd-mark">${r.level === "notable" ? "●" : "○"}</span><div class="rd-main"><div class="rd-title">${esc$1(r.title)}</div><div class="rd-val">${esc$1(where)}: ${esc$1(value)}${range}</div>` + (isHero ? "" : `<div class="rd-adv">${esc$1(r.advice)}</div>`) + "</div></div>";
+    };
+    const shown = reads.slice(0, READS_SHOWN).map(row).join("");
+    const rest = reads.slice(READS_SHOWN);
+    return head + (isHero ? '<div class="pp-counter">Where your own numbers leave the normal range: what a tracking opponent would use.</div>' : "") + shown + (rest.length ? fold(open, "more", `${rest.length} more`, rest.map(row).join("")) : "");
+  }
+  const OPEN_SEATS = ["EP", "MP", "CO", "BTN", "SB"];
+  function renderRanges(stats, ring2) {
+    const row = (k, r) => r ? `<div class="rg" title="${esc$1(`${r.text}
+${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class="rg-p">≈${Math.round(r.share * 100)}%</span><span class="rg-t">${esc$1(r.text)}</span></div>` : "";
+    const rows = [row("Preflop raise", openingRange(stats))];
+    for (const seat of OPEN_SEATS) {
+      const cell = stats.positional?.[`${ring2}:${seat}`];
+      if (cell && cell.rfiOpp >= MIN_RANGE_SAMPLE) rows.push(row(`Open ${seat}`, openingRange(stats, ring2, seat)));
+    }
+    rows.push(row("3-bet", threeBetRange(stats)), row("4-bet", fourBetRange(stats)));
+    const body = rows.join("");
+    return body ? body + `<div class="pp-sub">A first guess: the strongest hands that make up how often they raise (from ${MIN_RANGE_SAMPLE} chances). Shown on their badge when they raise before the flop.</div>` : "";
+  }
+  function fold(openSet, sec, title, inner) {
+    const open = openSet.has(sec) ? " open" : "";
+    const content2 = inner || '<p class="placeholder">Nothing counted here yet.</p>';
+    return `<details data-sec="${sec}"${open}><summary>${title}</summary>${content2}</details>`;
   }
   const CLICK_SLOP$1 = 4;
   const KEEP_VISIBLE = 40;
+  const all = [];
+  function resetAllWidgets() {
+    for (const w of all) w.resetLayout();
+  }
   class Widget {
     el;
     body;
@@ -3300,6 +4128,12 @@ ${mark.advice}`;
       window.addEventListener("resize", () => {
         if (this.shown) this.place();
       }, { passive: true });
+      all.push(this);
+    }
+    /** Back to the defaults it was made with; not saved until it is moved again. */
+    resetLayout() {
+      this.layout = { ...this.opts.defaults };
+      this.render();
     }
     setTitle(html) {
       if (this.titleEl.innerHTML !== html) this.titleEl.innerHTML = html;
@@ -3422,7 +4256,6 @@ ${mark.advice}`;
     }
   }
   const NOTE_SAVE_DELAY_MS = 600;
-  const READS_SHOWN = 5;
   let widget$1 = null;
   let deps$1;
   let content;
@@ -3516,9 +4349,6 @@ ${mark.advice}`;
     noteTimer = null;
     void saveNote(currentPid, deps$1.statsOf(currentPid)?.displayName ?? "", notesField.value);
   }
-  function esc$1(s) {
-    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
   function render() {
     if (!widget$1 || !currentPid) return;
     const pid = currentPid;
@@ -3526,62 +4356,17 @@ ${mark.advice}`;
     const stats = deps$1.statsOf(pid);
     const name = isHero ? "You" : stats?.displayName ?? "Player";
     widget$1.setTitle(`${esc$1(name)}${stats ? ` <small>${stats.handsSeen} hands</small>` : ""}`);
-    const html = stats ? body(stats, isHero) : '<p class="placeholder">No hands counted for this player yet.</p>';
+    let html = '<p class="placeholder">No hands counted for this player yet.</p>';
+    if (stats) {
+      const view = renderPlayerView(stats, { isHero, ring, tableRing: currentTableRing(), open: openSections });
+      ring = view.ring;
+      html = view.html;
+    }
     if (html === lastHtml) return;
     lastHtml = html;
     const scroll = widget$1.body.scrollTop;
     content.innerHTML = html;
     widget$1.body.scrollTop = scroll;
-  }
-  function body(stats, isHero) {
-    const type = playerType(stats);
-    const head = type ? `<div class="pp-type"><span class="sb-type t-${type.toLowerCase()}">${type}</span> ${esc$1(TYPE_INFO[type].plays)}</div>` + (isHero ? '<div class="pp-counter">This is how your numbers look to an opponent who tracks you.</div>' : `<div class="pp-counter">${esc$1(TYPE_INFO[type].counter)}</div>`) : `<div class="pp-type muted">${stats.handsSeen < MIN_HANDS_FOR_TYPE ? `Type shown from ${MIN_HANDS_FOR_TYPE} hands.` : "Numbers sit between two types."}</div>`;
-    const actions = isHero ? "" : `
-    <div class="pp-actions">
-      <button data-act="exploit" title="Ask the AI how to exploit this player; the answer opens in the AI window">🎯 Exploit read</button>
-    </div>`;
-    const rings = ringsWithData(stats);
-    if (!ring || !rings.some((r) => r.ring === ring)) ring = readRing(stats, currentTableRing()) ?? rings[0]?.ring;
-    const bySeat = positionalHands(stats);
-    const cells = overallCells(stats);
-    const marks = {};
-    const gridRing = dominantRing(stats);
-    if (gridRing) {
-      for (const cell of cells) {
-        const mark = markCell(cell.label, cell.num, cell.den, gridRing);
-        if (mark) marks[cell.label] = mark;
-      }
-    }
-    let split = "";
-    if (ring) {
-      const chips = rings.map((r) => `<button class="ring-chip" data-ring="${r.ring}"${r.ring === ring ? " data-on" : ""}>${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join("");
-      const sd = (stats.showdowns ?? []).filter((r) => r.ring === ring).length;
-      split = `<div class="pp-rings">${chips}</div>` + renderReads(computeReads(stats, ring), isHero) + fold("seat", "By seat", renderSeatTables(stats, ring)) + fold("pos", "In / out of position", renderPostflopTables(stats, ring)) + fold("sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats, ring)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
-    } else {
-      split = '<p class="placeholder">No seat data yet: it fills in as hands finish.</p>';
-    }
-    return head + `<div class="pp-sub">All seats and table sizes · ${stats.handsSeen} hands` + (bySeat < stats.handsSeen ? ` · ${bySeat} split by seat` : "") + (gridRing ? ` · colours against ${RING_LABEL[gridRing].toLowerCase()} norms` : "") + "</div>" + renderStatGrid(cells, marks) + actions + split;
-  }
-  function renderReads(reads, isHero) {
-    const head = '<div class="rd-head">Stand-out numbers <small>● sure · ○ leaning</small></div>';
-    if (reads.length === 0) {
-      return head + '<p class="placeholder">Nothing stands out at this table size yet. A number is only called out once the hands back it.</p>';
-    }
-    const row = (r) => {
-      const value = readValue(r);
-      const range = r.typical ? ` · normal ${r.typical[0]}–${r.typical[1]}%` : "";
-      const where = r.kind === "stat" ? `${r.label} ${r.scope}` : r.label;
-      const tip = [r.measures, r.kind === "stat" ? null : r.detail].filter(Boolean).join("\n");
-      return `<div class="rd rd-${r.level}${r.dir ? ` rd-${r.dir}` : ""}"${tip ? ` title="${esc$1(tip)}"` : ""}><span class="rd-mark">${r.level === "notable" ? "●" : "○"}</span><div class="rd-main"><div class="rd-title">${esc$1(r.title)}</div><div class="rd-val">${esc$1(where)}: ${esc$1(value)}${range}</div>` + (isHero ? "" : `<div class="rd-adv">${esc$1(r.advice)}</div>`) + "</div></div>";
-    };
-    const shown = reads.slice(0, READS_SHOWN).map(row).join("");
-    const rest = reads.slice(READS_SHOWN);
-    return head + (isHero ? '<div class="pp-counter">Where your own numbers leave the normal range: what a tracking opponent would use.</div>' : "") + shown + (rest.length ? fold("more", `${rest.length} more`, rest.map(row).join("")) : "");
-  }
-  function fold(sec, title, inner) {
-    const open = openSections.has(sec) ? " open" : "";
-    const content2 = inner || '<p class="placeholder">Nothing counted here yet.</p>';
-    return `<details data-sec="${sec}"${open}><summary>${title}</summary>${content2}</details>`;
   }
   const CLICK_SLOP = 4;
   const entries = [];
@@ -3928,9 +4713,9 @@ ${mark.advice}`;
   function cardText(c) {
     return c.rank + SUIT_SYMBOL[c.suit];
   }
-  function holdingText(combos, suited, boardPlays) {
+  function holdingText(combos2, suited, boardPlays) {
     if (boardPlays) return "board plays";
-    const sorted = combos.map(([a, b]) => rankIdx(a) >= rankIdx(b) ? [a, b] : [b, a]);
+    const sorted = combos2.map(([a, b]) => rankIdx(a) >= rankIdx(b) ? [a, b] : [b, a]);
     if (suited) {
       const texts = [...new Set(sorted.map(([a, b]) => cardText(a) + cardText(b)))];
       if (texts.length <= 2) return texts.join(" / ");
@@ -3953,7 +4738,7 @@ ${mark.advice}`;
     const deck = [];
     for (const suit2 of SUITS) for (const rank of RANKS) if (!used.has(rank + suit2)) deck.push({ rank, suit: suit2 });
     let best = -1;
-    let combos = [];
+    let combos2 = [];
     const hand = [...board, board[0], board[0]];
     const h = board.length;
     for (let i = 0; i < deck.length; i++) {
@@ -3963,15 +4748,15 @@ ${mark.advice}`;
         const s = evaluateBest(hand);
         if (s > best) {
           best = s;
-          combos = [[deck[i], deck[j]]];
-        } else if (s === best) combos.push([deck[i], deck[j]]);
+          combos2 = [[deck[i], deck[j]]];
+        } else if (s === best) combos2.push([deck[i], deck[j]]);
       }
     }
     const category = Math.floor(best / CAT);
     const suited = category === 5 || category === 8;
     const boardPlays = board.length === 5 && evaluateBest(board) === best;
     let label = describeScore(best);
-    const suit = suited ? flushSuit([...board, ...combos[0]]) : null;
+    const suit = suited ? flushSuit([...board, ...combos2[0]]) : null;
     if (suit) label += ` ${SUIT_SYMBOL[suit]}`;
     let heroHasNuts = null, heroHand = null;
     if (hero2 && !hero2.some((c) => used.has(key(c)))) {
@@ -3983,8 +4768,8 @@ ${mark.advice}`;
       score: best,
       category,
       label,
-      holding: holdingText(combos, suited, boardPlays),
-      combos: combos.length,
+      holding: holdingText(combos2, suited, boardPlays),
+      combos: combos2.length,
       heroHasNuts,
       heroHand
     };
@@ -4021,10 +4806,10 @@ ${mark.advice}`;
       pocketPair: gs.heroCards[0].rank === gs.heroCards[1].rank
     };
   }
-  function goodHandReason(info) {
+  function goodHandReason(info, rules = { equity: GOOD_EQUITY, pairs: true }) {
     if (info.nuts?.heroHasNuts) return "you hold the nuts";
-    if (info.pocketPair && info.preflop) return "pocket pair";
-    if (info.equity >= GOOD_EQUITY) {
+    if (rules.pairs && info.pocketPair && info.preflop) return "pocket pair";
+    if (info.equity >= rules.equity) {
       return `${Math.round(info.equity * 100)}% equity${info.preflop ? "" : ` vs ${info.opponents}`}`;
     }
     return null;
@@ -4174,6 +4959,7 @@ Drag to move.`;
   let chip = null;
   let afkOn = false;
   let alertOn = false;
+  let alertWhat = "a pocket pair, 60% equity or the nuts";
   function initHeroTools() {
     chip = pinChip("herotools", "pin-chip hero-tools", locateHeroSeat, ".ht-grip");
     chip.el.addEventListener("click", (e) => {
@@ -4201,11 +4987,13 @@ Drag to move.`;
   function apply(s) {
     afkOn = (s?.afkMode ?? "off") !== "off";
     alertOn = Boolean(s?.goodHandAlert);
+    const eq = `${Math.round((s?.alertEquity ?? 0.6) * 100)}% equity`;
+    alertWhat = s?.alertPairs ?? true ? `a pocket pair, ${eq} or the nuts` : `${eq} or the nuts`;
     paint$1();
   }
   function paint$1() {
     chip?.setContent(
-      `<span class="ht-grip" title="Drag to move">⋮</span><button class="ht-afk${afkOn ? " on" : ""}" data-copilot-afk title="${afkOn ? "AFK is on: checks when free, folds otherwise. Click, or touch the table during the countdown, to stop." : "AFK: check when it is free, fold otherwise, while you are away."}">${afkOn ? "AFK on" : "AFK"}</button><button class="ht-bell${alertOn ? " on" : ""}" title="${alertOn ? "Strong-hand alert is on: ping and AFK off on a pocket pair, 60% equity or the nuts. Click to turn off." : "Strong-hand alert: ping and switch AFK off on a pocket pair, 60% equity or the nuts."}">${alertOn ? "🔔" : "🔕"}</button>`
+      `<span class="ht-grip" title="Drag to move">⋮</span><button class="ht-afk${afkOn ? " on" : ""}" data-copilot-afk title="${afkOn ? "AFK is on: checks when free, folds otherwise. Click, or touch the table during the countdown, to stop." : "AFK: check when it is free, fold otherwise, while you are away."}">${afkOn ? "AFK on" : "AFK"}</button><button class="ht-bell${alertOn ? " on" : ""}" title="${alertOn ? `Strong-hand alert is on: ping and AFK off on ${alertWhat}. Click to turn off.` : `Strong-hand alert: ping and switch AFK off on ${alertWhat}.`}">${alertOn ? "🔔" : "🔕"}</button>`
     );
   }
   async function toggleAfk() {
@@ -4217,7 +5005,7 @@ Drag to move.`;
     const s = await getSettings();
     const on = !s.goodHandAlert;
     await setSettings({ ...s, goodHandAlert: on });
-    if (on) playPing(0.12);
+    if (on) playPing(s.alertVolume);
   }
   let widget = null;
   let deps;
@@ -4358,15 +5146,16 @@ Drag to move.`;
   let opponents = {};
   let hero = null;
   let started = false;
-  async function startOverlay({ onExploit, onAnalyze }) {
+  async function startOverlay({ onExploit: onExploit2, onAnalyze }) {
     if (started) return;
     started = true;
-    await loadLayout();
+    await Promise.all([loadLayout(), loadPrefs()]);
     const root = overlayRoot();
-    initSeatHud(root, (pid) => togglePlayer(pid));
+    setOverlayVisible(prefs().showOverlays);
+    initSeatHud(root, (pid) => togglePlayer(pid), onExploit2);
     initPlayerPanel(root, {
       statsOf: (pid) => pid === HERO_PID ? hero : opponents[pid] ?? null,
-      onExploit,
+      onExploit: onExploit2,
       onSelect: setSelectedBadge
     });
     watchNotes(() => refreshBadges());
@@ -4375,6 +5164,18 @@ Drag to move.`;
     initHandChips();
     initHeroTools();
     initAiWidget(root, { onAnalyze });
+    onPrefsChange((next, prev) => {
+      if (next.showOverlays !== prev.showOverlays) setOverlayVisible(next.showOverlays);
+      if (JSON.stringify(next.hud) !== JSON.stringify(prev.hud)) {
+        applyHudLook();
+        refreshBadges();
+      }
+    });
+    watchLayoutReset(() => {
+      resetAllWidgets();
+      repositionBadges();
+      schedulePinned();
+    });
   }
   function updateOverlayStats(stats, heroStats2) {
     if (!started) return;
@@ -4388,12 +5189,12 @@ Drag to move.`;
   }
   function updateOverlayGame(gs) {
     if (!started) return null;
-    refreshBadges();
+    setTableSnapshot(gs);
     refreshHeroTools();
     return updateHandChips(gs);
   }
   function alertGoodHand(info, reason, afkStopped) {
-    playPing();
+    playPing(prefs().alertVolume);
     showToast(`<b>🔔 ${cardsText(info.heroCards)}</b> ${reason}${afkStopped ? ' · <span class="t-afk">AFK off</span>' : ""}`);
   }
   const POKERNOW_COLORS = {
@@ -4546,6 +5347,10 @@ Drag to move.`;
         }).then(({ found, ingested }) => {
           chrome.runtime.sendMessage({ type: "LOG_PULL_RESULT", found, ingested });
         });
+        return false;
+      }
+      if (msg.type === "STATS_RELOAD") {
+        void reloadFromStorage().then(() => updateOverlayStats(getAllStats(), getHeroStatsSnapshot()));
         return false;
       }
       if (msg.type === "AI_RECOMMENDATION") {
@@ -4761,7 +5566,8 @@ Drag to move.`;
     if (!info) return;
     const key2 = info.heroCards.map((c) => c.rank + c.suit).join("");
     if (key2 === alertedFor) return;
-    const reason = goodHandReason(info);
+    const { alertEquity, alertPairs } = prefs();
+    const reason = goodHandReason(info, { equity: alertEquity, pairs: alertPairs });
     if (!reason) return;
     const settings = await getSettings();
     if (!settings.goodHandAlert || key2 === alertedFor) return;

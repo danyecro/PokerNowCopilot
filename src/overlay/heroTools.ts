@@ -8,13 +8,15 @@ import { playPing, unlockAudio } from './alerts';
 //  - AFK: check when it is free, fold otherwise, while you are away. The same
 //    setting as the side panel's AFK mode, so both stay in step; touching the
 //    table during the countdown switches it off again.
-//  - 🔔: ping and switch AFK off when a strong hand comes (a pocket pair, 60%
-//    equity, or the nuts).
+//  - 🔔: ping and switch AFK off when a strong hand comes (a pocket pair, the
+//    equity set in the popup, or the nuts).
 // Hidden while you are not seated.
 
 let chip: PinnedChip | null = null;
 let afkOn = false;
 let alertOn = false;
+/** What rings the alert, in words: "a pocket pair, 60% equity or the nuts". */
+let alertWhat = 'a pocket pair, 60% equity or the nuts';
 
 export function initHeroTools(): void {
   chip = pinChip('herotools', 'pin-chip hero-tools', locateHeroSeat, '.ht-grip');
@@ -47,6 +49,8 @@ export function refreshHeroTools(): void {
 function apply(s: Partial<Settings> | undefined): void {
   afkOn = (s?.afkMode ?? 'off') !== 'off';
   alertOn = Boolean(s?.goodHandAlert);
+  const eq = `${Math.round((s?.alertEquity ?? 0.6) * 100)}% equity`;
+  alertWhat = (s?.alertPairs ?? true) ? `a pocket pair, ${eq} or the nuts` : `${eq} or the nuts`;
   paint();
 }
 
@@ -57,8 +61,8 @@ function paint(): void {
       ? 'AFK is on: checks when free, folds otherwise. Click, or touch the table during the countdown, to stop.'
       : 'AFK: check when it is free, fold otherwise, while you are away.'}">${afkOn ? 'AFK on' : 'AFK'}</button>`
     + `<button class="ht-bell${alertOn ? ' on' : ''}" title="${alertOn
-      ? 'Strong-hand alert is on: ping and AFK off on a pocket pair, 60% equity or the nuts. Click to turn off.'
-      : 'Strong-hand alert: ping and switch AFK off on a pocket pair, 60% equity or the nuts.'}">${alertOn ? '🔔' : '🔕'}</button>`,
+      ? `Strong-hand alert is on: ping and AFK off on ${alertWhat}. Click to turn off.`
+      : `Strong-hand alert: ping and switch AFK off on ${alertWhat}.`}">${alertOn ? '🔔' : '🔕'}</button>`,
   );
 }
 
@@ -72,5 +76,5 @@ async function toggleAlert(): Promise<void> {
   const s = await getSettings();
   const on = !s.goodHandAlert;
   await setSettings({ ...s, goodHandAlert: on });
-  if (on) playPing(0.12);   // so you know what it sounds like
+  if (on) playPing(s.alertVolume);   // so you know what it sounds like
 }

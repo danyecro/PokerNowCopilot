@@ -27,10 +27,8 @@ chrome.runtime.onMessage.addListener((msg: ExtMessage, _sender, sendResponse) =>
   return true;
 });
 
-chrome.action.onClicked.addListener(async tab => {
-  if (tab.id == null) return;
-  await chrome.sidePanel.open({ tabId: tab.id });
-});
+// The toolbar icon opens the settings popup (manifest `default_popup`); the
+// side panel opens from its "Side panel" button.
 
 async function handleMessage(msg: ExtMessage): Promise<void> {
   switch (msg.type) {

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Player database · PokerNow Copilot</title>
+  <link rel="stylesheet" href="database.css" />
+</head>
+<body>
+  <header class="top">
+    <h1>Player database</h1>
+    <span id="summary" class="muted"></span>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="explorer">Explorer</button>
+    <button role="tab" data-tab="hands">Hands</button>
+    <button role="tab" data-tab="tables">Tables</button>
+    <button role="tab" data-tab="tags">Tags</button>
+    <button role="tab" data-tab="data">Data</button>
+    <button role="tab" data-tab="help">How it works</button>
+  </nav>
+
+  <main>
+    <!-- Explorer -->
+    <section id="tab-explorer" class="tab-panel">
+      <div class="toolbar">
+        <input type="search" id="search" placeholder="Search name, earlier names or id" autocomplete="off" />
+        <div class="chips" id="tag-chips"></div>
+      </div>
+      <div class="toolbar filters">
+        <label>Type
+          <select id="f-type">
+            <option value="">any</option>
+            <option>Fish</option><option>Station</option><option>Maniac</option><option>LAG</option>
+            <option>TAG</option><option>Rock</option><option>Nit</option>
+            <option value="none">no type yet</option>
+          </select>
+        </label>
+        <label>Hands
+          <select id="f-hands">
+            <option value="0">any</option><option value="5">5+</option><option value="20">20+</option>
+            <option value="50">50+</option><option value="100">100+</option><option value="300">300+</option>
+          </select>
+        </label>
+        <label>Seen
+          <select id="f-seen">
+            <option value="0">any time</option><option value="1">today</option>
+            <option value="7">last 7 days</option><option value="30">last 30 days</option>
+          </select>
+        </label>
+        <label>Table
+          <select id="f-ring">
+            <option value="">any size</option><option value="full">full ring</option>
+            <option value="short">short-handed</option><option value="hu">heads-up</option>
+          </select>
+        </label>
+        <label>Stands out
+          <select id="f-marks">
+            <option value="">any</option><option value="sure">sure ●</option><option value="any">sure or leaning</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="f-note" /> has a note</label>
+      </div>
+      <div class="toolbar">
+        <div class="coltabs" id="coltabs" role="tablist">
+          <button data-cols="overview">Overview</button>
+          <button data-cols="preflop">Preflop</button>
+          <button data-cols="postflop">Postflop</button>
+          <button data-cols="showdown">Showdown</button>
+        </div>
+        <span id="count" class="muted" role="status"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="grid" id="players">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+        <p class="empty" id="players-empty" hidden></p>
+      </div>
+    </section>
+
+    <!-- Hands -->
+    <section id="tab-hands" class="tab-panel" hidden></section>
+
+    <!-- Tables -->
+    <section id="tab-tables" class="tab-panel" hidden></section>
+
+    <!-- Tags -->
+    <section id="tab-tags" class="tab-panel" hidden>
+      <p class="lead">Your own labels for players. Give one in a player's details; filter by it in the Explorer.</p>
+      <div id="tag-list"></div>
+      <form id="tag-add" class="tag-add">
+        <input type="text" id="tag-name" placeholder="New tag" maxlength="24" />
+        <input type="color" id="tag-color" value="#22d3ee" />
+        <button type="submit">Add tag</button>
+      </form>
+    </section>
+
+    <!-- Data -->
+    <section id="tab-data" class="tab-panel" hidden>
+      <div class="card">
+        <h2>Backup</h2>
+        <p>Everything in one file: players' numbers, your own numbers, notes, tags and the names each id was seen under.</p>
+        <button id="export">Export to a file</button>
+      </div>
+      <div class="card">
+        <h2>Import</h2>
+        <p><b>Add missing players</b> only takes players this database does not have yet, so nothing is counted twice.
+          <b>Restore</b> replaces the numbers, notes and tags here with the file's.</p>
+        <input type="file" id="import-file" accept="application/json,.json" />
+        <div class="row">
+          <button id="import-add" disabled>Add missing players</button>
+          <button id="import-restore" class="danger" disabled>Restore from file</button>
+        </div>
+        <p id="import-status" class="muted"></p>
+      </div>
+      <div class="card">
+        <h2>Crew sharing</h2>
+        <p id="crew-status">Not connected. Sharing hands with friends needs a Firebase project of your own; see How it works.</p>
+      </div>
+      <div class="card">
+        <h2>Storage</h2>
+        <p id="storage-use" class="muted"></p>
+        <button id="wipe" class="danger">Delete all players' numbers</button>
+        <p class="muted small">Notes and tags stay. Open tables count from the next hand on.</p>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section id="tab-help" class="tab-panel help" hidden></section>
+  </main>
+
+  <aside id="drawer" class="drawer" hidden>
+    <div class="drawer-head">
+      <div>
+        <h2 id="d-name"></h2>
+        <div id="d-sub" class="muted small"></div>
+      </div>
+      <button id="d-close" class="icon" title="Close">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="d-block">
+        <div class="d-label">Tags</div>
+        <div id="d-tags" class="chips"></div>
+      </div>
+      <div class="d-block">
+        <div class="d-label">Your notes</div>
+        <textarea id="d-note" spellcheck="false" placeholder="What you noticed about this player…"></textarea>
+      </div>
+      <div id="d-view"></div>
+      <div class="d-block d-danger">
+        <button id="d-copy">Copy id</button>
+        <button id="d-delete" class="danger">Delete this player</button>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module" src="database.js"></script>
+</body>
+</html>
