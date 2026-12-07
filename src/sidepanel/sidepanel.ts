@@ -1,11 +1,14 @@
 import type { ExtMessage } from '../shared/messages';
-import type { AfkMode, GameState, PlayerStats } from '../shared/types';
+import type { AfkMode, GameState, PlayerStats, RingSize } from '../shared/types';
 import { boardToString, cardToString } from '../parser/cardUtils';
 import { getBadgeColor } from '../ui/colors';
 import { computeEdgeHints } from '../shared/edgeIndicator';
 import { calcEquity } from '../equity/equityCalc';
 import { getSettings, setSettings } from '../shared/storage';
 import { MANUAL_LOG_PULL_HANDS, STORAGE_KEYS } from '../shared/constants';
+import {
+  RING_LABEL, defaultRing, positionalHands, renderPositionDetail, ringsWithData,
+} from './positionTable';
 
 let port: chrome.runtime.Port | null = null;
 let currentStats: Record<string, PlayerStats> = {};
@@ -14,6 +17,14 @@ let currentGameState: GameState | null = null;
 let aiBuffer = '';
 let analyzing = false;
 let totalHands = 0;
+
+/** `data-pid` of the "MY STATS" row; opponents use their player id. */
+const HERO_ID = '__hero__';
+/** Whose seat/position tables are open, if anyone. */
+let selectedId: string | null = null;
+/** Table size picked by hand; null = whichever has the most hands. */
+let selectedRing: RingSize | null = null;
+let lastDetailHtml = '';
 
 // ── Connection ──────────────────────────────────────────────────────────────
 function connect(): void {
@@ -30,10 +41,12 @@ function onMessage(msg: ExtMessage): void {
       totalHands = Math.max(0, ...Object.values(msg.stats).map(s => s.handsSeen));
       renderOpponents();
       renderEdgeHints();
+      renderDetail();
       break;
     case 'HERO_STATS_UPDATE':
       currentHeroStats = msg.stats;
       renderHeroStats();
+      renderDetail();
       break;
     case 'GAME_STATE_UPDATE':
     case 'PULL_RESPONSE':
@@ -255,8 +268,9 @@ function renderOpponents(): void {
     const color = getBadgeColor(s);
     const dot = colorToCss(color);
     const hasData = s.handsSeen >= 3;
+    const pick = `data-pid="${escAttr(s.playerId)}"${selectedId === s.playerId ? ' data-selected' : ''}`;
     if (!hasData) return `${separator}
-      <div class="opp-row no-data">
+      <div class="opp-row no-data" ${pick}>
         <div class="opp-name"><span class="opp-color-dot" style="background:${dot}"></span>${esc(s.displayName)}</div>
         <div class="opp-stats">n=${s.handsSeen} — collecting</div>
         <div></div>
@@ -270,7 +284,7 @@ function renderOpponents(): void {
     const afC = parseFloat(af) > 3 ? 'hot' : '';
     const tags = s.tags.slice(0, 2).join(' · ');
 
-    return `${separator}<div class="opp-row${isAtTable ? ' at-table' : ''}">
+    return `${separator}<div class="opp-row${isAtTable ? ' at-table' : ''}" ${pick}>
       <div class="opp-name"><span class="opp-color-dot" style="background:${dot}"></span>${esc(s.displayName)}</div>
       <div class="opp-stats">
         <div class="opp-stat-row">
@@ -300,7 +314,7 @@ function renderHeroStats(): void {
   const tb = Math.round(s.threeBet * 100), fc = Math.round(s.foldToCbet * 100);
   const af = s.af.toFixed(1);
   el.innerHTML = `
-    <div class="hero-stat-row">
+    <div class="hero-stat-row" data-pid="${HERO_ID}"${selectedId === HERO_ID ? ' data-selected' : ''} title="Click for your numbers by seat">
       <span class="stat-chip" title="VPIP">V:${v}%</span>
       <span class="stat-chip" title="PFR">P:${p}%</span>
       <span class="stat-chip" title="3Bet">3B:${tb}%</span>
@@ -311,6 +325,81 @@ function renderHeroStats(): void {
     ${s.tags.length ? `<div class="opp-tags" style="margin-top:3px">You: ${esc(s.tags.join(' · '))}</div>` : ''}
   `;
 }
+
+// ── Render: Position detail ───────────────────────────────────────────────────
+// One player's numbers by seat and by in/out of position, as plain tables to be
+// checked against what happened at the table. Opened by clicking a player in the
+// list (or the MY STATS row); clicking again, or ×, closes it.
+function statsOf(id: string): PlayerStats | null {
+  return id === HERO_ID ? currentHeroStats : currentStats[id] ?? null;
+}
+
+function nameOf(id: string): string {
+  if (id === HERO_ID) return currentHeroStats?.displayName ?? 'You';
+  return currentStats[id]?.displayName
+    ?? currentGameState?.seats.find(s => s.playerId === id)?.displayName
+    ?? id;
+}
+
+function renderDetail(): void {
+  const section = document.getElementById('detail-section');
+  const title = document.getElementById('detail-title');
+  const rings = document.getElementById('detail-rings');
+  const body = document.getElementById('detail-body');
+  if (!section || !title || !rings || !body) return;
+  if (!selectedId) { section.hidden = true; return; }
+  section.hidden = false;
+
+  const s = statsOf(selectedId);
+  const available = s ? ringsWithData(s) : [];
+  const ring = available.find(r => r.ring === selectedRing)?.ring ?? defaultRing(available);
+
+  const head = esc(nameOf(selectedId))
+    + (s ? ` <small>n=${s.handsSeen} · ${positionalHands(s)} counted by seat</small>` : '');
+  const chips = available.map(r =>
+    `<button class="ring-chip" data-ring="${r.ring}"${r.ring === ring ? ' data-on' : ''}>`
+    + `${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join('');
+  const content = !s || !ring
+    ? '<span class="placeholder">No hands counted for this player yet.</span>'
+    : renderPositionDetail(s, ring);
+
+  // Stats arrive on every pull, usually unchanged: leave the DOM (and the scroll
+  // position inside it) alone unless something actually differs.
+  const key = JSON.stringify([head, chips, content]);
+  if (key === lastDetailHtml) return;
+  lastDetailHtml = key;
+  title.innerHTML = head;
+  rings.innerHTML = chips;
+  body.innerHTML = content;
+}
+
+function selectPlayer(id: string | null): void {
+  selectedId = id;
+  renderOpponents();
+  renderHeroStats();
+  renderDetail();
+  const section = document.getElementById('detail-section');
+  if (section) section.scrollTop = 0;
+}
+
+document.addEventListener('click', event => {
+  const target = event.target as Element | null;
+  if (!target) return;
+
+  const chip = target.closest<HTMLElement>('.ring-chip[data-ring]');
+  if (chip) {
+    selectedRing = chip.dataset['ring'] as RingSize;
+    renderDetail();
+    return;
+  }
+  if (target.closest('#detail-close')) { selectPlayer(null); return; }
+
+  const row = target.closest<HTMLElement>('[data-pid]');
+  if (row) {
+    const id = row.dataset['pid'] ?? null;
+    selectPlayer(selectedId === id ? null : id);
+  }
+});
 
 // ── AI ────────────────────────────────────────────────────────────────────────
 function appendAiChunk(chunk: string): void {
@@ -465,6 +554,10 @@ function emptyRow(playerId: string, displayName: string): PlayerStats {
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+/** For values placed inside a double-quoted HTML attribute (names come from the log). */
+function escAttr(s: string): string {
+  return esc(s).replace(/"/g, '&quot;');
 }
 function colorToCss(color: string): string {
   return ({ red:'#e74c3c', blue:'#3498db', yellow:'#f1c40f', gray:'#6b7280' } as Record<string,string>)[color] ?? '#6b7280';
