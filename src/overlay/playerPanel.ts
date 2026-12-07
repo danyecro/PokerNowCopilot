@@ -164,8 +164,7 @@ function body(stats: PlayerStats, isHero: boolean): string {
 
   const actions = isHero ? '' : `
     <div class="pp-actions">
-      <button data-act="exploit" title="Ask the AI how to exploit this player">🎯 Exploit read</button>
-      <span class="muted">answer shows in the side panel for now</span>
+      <button data-act="exploit" title="Ask the AI how to exploit this player; the answer opens in the AI window">🎯 Exploit read</button>
     </div>`;
 
   const rings = ringsWithData(stats);

@@ -429,12 +429,21 @@ function parseRecommendedKind(actionLine) {
   return best?.kind ?? null;
 }
 let sidePanelPort = null;
+const overlayPorts = /* @__PURE__ */ new Set();
 let lastGameState = null;
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name === "sidepanel") {
     sidePanelPort = port;
     port.onDisconnect.addListener(() => {
       sidePanelPort = null;
+    });
+  } else if (port.name === "overlay") {
+    overlayPorts.add(port);
+    port.onMessage.addListener((msg) => {
+      handleMessage(msg).catch(console.error);
+    });
+    port.onDisconnect.addListener(() => {
+      overlayPorts.delete(port);
     });
   }
 });
@@ -460,14 +469,14 @@ async function handleMessage(msg) {
       sendToSidePanel(msg);
       break;
     case "AI_ANALYZE_REQUEST":
-      if (!sidePanelPort) break;
+      if (!sidePanelPort && overlayPorts.size === 0) break;
       await runAnalysis(msg.gameState, msg.stats);
       break;
     case "EXPLOIT_REQUEST": {
       const exploitMsg = msg;
       const target = exploitMsg.stats[exploitMsg.playerId];
       if (!target) {
-        sendToSidePanel({ type: "AI_STREAM_ERROR", error: "Player not found in stats" });
+        broadcast({ type: "AI_STREAM_ERROR", error: "Player not found in stats" });
         break;
       }
       await runExploitAnalysis(target, lastGameState, exploitMsg.stats);
@@ -516,21 +525,21 @@ async function handleMessage(msg) {
 }
 async function runAnalysis(gameState, stats) {
   cancelAnalysis();
-  sendToSidePanel({ type: "AI_STREAM_START", label: "Analyzing hand…" });
+  broadcast({ type: "AI_STREAM_START", label: "Analyzing hand…" });
   let answer = "";
   await analyzeHand(
     gameState,
     stats,
     (chunk) => {
       answer += chunk;
-      sendToSidePanel({ type: "AI_STREAM_CHUNK", chunk });
+      broadcast({ type: "AI_STREAM_CHUNK", chunk });
     },
     () => {
-      sendToSidePanel({ type: "AI_STREAM_DONE" });
+      broadcast({ type: "AI_STREAM_DONE" });
       void highlightRecommendation(answer);
     },
-    (error) => sendToSidePanel({ type: "AI_STREAM_ERROR", error }),
-    (label) => sendToSidePanel({ type: "AI_STREAM_START", label })
+    (error) => broadcast({ type: "AI_STREAM_ERROR", error }),
+    (label) => broadcast({ type: "AI_STREAM_START", label })
     // retry status
   );
 }
@@ -554,16 +563,26 @@ async function findPokerNowTab() {
 }
 async function runExploitAnalysis(target, gameState, _stats) {
   cancelAnalysis();
-  sendToSidePanel({ type: "AI_STREAM_START", label: `🎯 Exploit: ${target.displayName}` });
+  broadcast({ type: "AI_STREAM_START", label: `🎯 Exploit: ${target.displayName}` });
   await analyzeExploit(
     target,
     gameState,
-    (chunk) => sendToSidePanel({ type: "AI_STREAM_CHUNK", chunk }),
-    () => sendToSidePanel({ type: "AI_STREAM_DONE" }),
-    (error) => sendToSidePanel({ type: "AI_STREAM_ERROR", error }),
-    (label) => sendToSidePanel({ type: "AI_STREAM_START", label })
+    (chunk) => broadcast({ type: "AI_STREAM_CHUNK", chunk }),
+    () => broadcast({ type: "AI_STREAM_DONE" }),
+    (error) => broadcast({ type: "AI_STREAM_ERROR", error }),
+    (label) => broadcast({ type: "AI_STREAM_START", label })
     // retry status
   );
+}
+function broadcast(msg) {
+  sendToSidePanel(msg);
+  for (const p of overlayPorts) {
+    try {
+      p.postMessage(msg);
+    } catch {
+      overlayPorts.delete(p);
+    }
+  }
 }
 function sendToSidePanel(msg) {
   if (sidePanelPort) {

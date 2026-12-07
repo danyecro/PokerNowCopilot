@@ -282,14 +282,14 @@
     const players = Object.keys(input.seats).sort((a, b) => input.seats[a] - input.seats[b]);
     const n2 = players.length;
     if (n2 < 2) return {};
-    const out = {};
+    const out2 = {};
     const dealer = input.dealer && input.seats[input.dealer] !== void 0 ? input.dealer : void 0;
     if (n2 === 2) {
       const [a, b] = players;
       const btn = dealer ?? input.smallBlindPoster ?? (input.bigBlindPoster === a ? b : a);
-      out[btn] = "BTN";
-      out[btn === a ? b : a] = "BB";
-      return out;
+      out2[btn] = "BTN";
+      out2[btn === a ? b : a] = "BB";
+      return out2;
     }
     let bb = input.bigBlindPoster && input.seats[input.bigBlindPoster] !== void 0 ? input.bigBlindPoster : void 0;
     let inferredSb;
@@ -304,19 +304,19 @@
     for (let i = 1; i < n2; i++) clockwise.push(players[(bbIdx + i) % n2]);
     const sbCandidate = input.smallBlindPoster ?? inferredSb;
     const sbPoster = sbCandidate && clockwise.includes(sbCandidate) ? sbCandidate : void 0;
-    out[bb] = "BB";
-    if (sbPoster) out[sbPoster] = "SB";
+    out2[bb] = "BB";
+    if (sbPoster) out2[sbPoster] = "SB";
     const middle = clockwise.filter((p) => p !== sbPoster && p !== dealer);
     if (dealer && dealer !== bb && dealer !== sbPoster) {
-      out[dealer] = "BTN";
+      out2[dealer] = "BTN";
     } else if (!dealer && middle.length > 0) {
-      out[middle.pop()] = "BTN";
+      out2[middle.pop()] = "BTN";
     }
     const labels = middleLabels(middle.length);
     middle.forEach((p, i) => {
-      out[p] = labels[i];
+      out2[p] = labels[i];
     });
-    return out;
+    return out2;
   }
   const emptyTally = () => ({
     bets: 0,
@@ -370,8 +370,8 @@
   function analyzeHand(hand) {
     const playersDealt = hand.players.length;
     const ring2 = ringSize(playersDealt);
-    const out = {};
-    for (const ref of hand.players) out[ref] = newPlayer(ref, hand, ring2);
+    const out2 = {};
+    for (const ref of hand.players) out2[ref] = newPlayer(ref, hand, ring2);
     const bucketOfRef = (ref) => {
       const label = ref ? hand.positions[ref] : void 0;
       return label ? positionBucket(label) : void 0;
@@ -385,7 +385,7 @@
     for (const a of hand.actions) {
       if (a.street !== "preflop" || a.type === "post") continue;
       const move = moveOf(a.type);
-      const p = out[a.player];
+      const p = out2[a.player];
       if (!move || !p) continue;
       const facing = raises === 0 ? limpers === 0 ? "unopened" : "limped" : raises === 1 ? "open" : raises === 2 ? "3bet" : "4bet+";
       if (facing === "unopened" && p.label !== "BB" && !p.rfiOpp) {
@@ -415,13 +415,13 @@
         folded.add(a.player);
       }
     }
-    for (const p of Object.values(out)) {
+    for (const p of Object.values(out2)) {
       p.entry = p.raiseLevel >= 3 ? "4bet" : p.raiseLevel === 2 ? "3bet" : p.raiseLevel === 1 ? "open" : calledARaise.has(p.ref) ? "call" : p.limp ? "limp" : folded.has(p.ref) ? "fold" : "check";
     }
     const streets = ["flop", "turn", "river"];
     const flopSeen = hand.board.length >= 3;
     const stillIn = new Set(hand.players.filter((r) => !folded.has(r)));
-    if (flopSeen) for (const ref of stillIn) out[ref].sawFlop = true;
+    if (flopSeen) for (const ref of stillIn) out2[ref].sawFlop = true;
     for (const street of streets) {
       const acts = hand.actions.filter((a) => a.street === street);
       if (acts.length === 0) continue;
@@ -435,7 +435,7 @@
       let cbetOppDecided = false;
       for (const a of acts) {
         const move = moveOf(a.type);
-        const p = out[a.player];
+        const p = out2[a.player];
         if (!move || !p) continue;
         const role = lastToAct !== void 0 && a.player === lastToAct ? "ip" : "oop";
         const t = p.postflop[role] ??= emptyTally();
@@ -479,11 +479,11 @@
     const survivors = [...stillIn];
     const wentToShowdown = survivors.length >= 2;
     for (const ref of hand.players) {
-      const p = out[ref];
+      const p = out2[ref];
       if (hand.winner.includes(ref)) p.wonPot = true;
       if (wentToShowdown && stillIn.has(ref)) p.showdown = true;
     }
-    return { ring: ring2, playersDealt, players: out };
+    return { ring: ring2, playersDealt, players: out2 };
   }
   function showdownRecord(hand, facts) {
     const cards = hand.showdownCards[facts.ref];
@@ -614,11 +614,11 @@
     };
   }
   function addCounters(a, b) {
-    const out = { ...a };
+    const out2 = { ...a };
     for (const [k, v] of Object.entries(b)) {
-      if (typeof v === "number") out[k] = n$3(out[k]) + v;
+      if (typeof v === "number") out2[k] = n$3(out2[k]) + v;
     }
-    return out;
+    return out2;
   }
   function addPosition(a, b) {
     const vsOpen = { ...a.vsOpen };
@@ -2098,7 +2098,7 @@
       latest
     };
   }
-  const css = "/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,\n   and the page's styles do not reach in (inherited ones are reset on :host). */\n\n:host {\n  all: initial;\n  --bg: rgba(15, 20, 30, 0.94);\n  --bg-soft: rgba(255, 255, 255, 0.05);\n  --line: rgba(107, 218, 255, 0.35);\n  --line-soft: rgba(255, 255, 255, 0.08);\n  --text: #e5e7eb;\n  --muted: #8b95a5;\n  --dim: #5b6575;\n  --accent: #93c5fd;\n  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n  color: var(--text);\n}\n\n[hidden] { display: none !important; }\n\nbutton {\n  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;\n}\n\n.muted { color: var(--muted); }\n.placeholder { color: var(--muted); margin: 6px 0; }\n\n/* ── Seat badges ─────────────────────────────────────────────────────────── */\n\n.seat-layer { position: absolute; inset: 0; pointer-events: none; }\n\n.seat-badge {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column; align-items: center;\n  padding: 1px 7px;\n  background: rgba(17, 24, 39, 0.9);\n  border: 1px solid var(--line);\n  border-radius: 9px;\n  font-size: 12px; line-height: 17px; white-space: nowrap;\n  color: var(--text);\n  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.seat-badge:hover { border-color: rgba(107, 218, 255, 0.8); }\n.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }\n.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }\n.seat-badge.hero { border-style: dashed; }\n.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }\n.sb-n { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }\n.sb-note { color: #fbbf24; font-size: 8px; }\n.sb-row { display: flex; align-items: center; gap: 4px; }\n/* Stand-out markers: filled when sure, hollow while only leaning. */\n.sb-mark { font-size: 10px; font-weight: 700; color: #fbbf24; }\n.sb-mark.lean { color: #a78b4f; }\n.sb-edge {\n  max-width: 150px; overflow: hidden; text-overflow: ellipsis;\n  font-size: 10px; line-height: 14px; color: #fcd34d;\n  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;\n}\n.sb-edge.tendency { color: #a8a29e; }\n\n/* Player types: targets warm, regulars cool, wild ones red. */\n.sb-type {\n  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;\n  padding: 0 4px; border-radius: 4px; background: var(--bg-soft);\n}\n.t-fish    { color: #f59e0b; }\n.t-station { color: #eab308; }\n.t-maniac  { color: #ef4444; }\n.t-lag     { color: #fb923c; }\n.t-tag     { color: #38bdf8; }\n.t-rock    { color: #94a3b8; }\n.t-nit     { color: #7c8aa0; }\n\n/* ── Windows ─────────────────────────────────────────────────────────────── */\n\n.cw {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column;\n  background: var(--bg);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);\n  overflow: hidden;\n  pointer-events: auto;\n}\n.cw-head {\n  display: flex; align-items: center; gap: 8px;\n  padding: 6px 8px 6px 10px;\n  background: rgba(255, 255, 255, 0.04);\n  border-bottom: 1px solid var(--line-soft);\n  cursor: move; user-select: none; touch-action: none;\n}\n.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }\n.cw-actions { display: flex; gap: 2px; }\n.cw-actions button {\n  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;\n}\n.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }\n.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }\n.cw-grip {\n  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;\n  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,\n    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);\n}\n.cw-pill {\n  position: absolute; top: 0; left: 0;\n  padding: 3px 10px;\n  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;\n  font-weight: 700; color: var(--accent);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);\n  pointer-events: auto; touch-action: none; user-select: none;\n}\n.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }\n\n/* ── Player panel ────────────────────────────────────────────────────────── */\n\n.pp-type { margin-bottom: 2px; }\n.pp-counter { color: var(--muted); margin-bottom: 6px; }\n.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }\n.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }\n.pp-actions button {\n  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;\n  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;\n}\n.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }\n.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }\n.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }\n.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }\n.pp-notes textarea {\n  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;\n  background: rgba(0, 0, 0, 0.3); color: var(--text);\n  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;\n  font: inherit;\n}\n.pp-notes textarea:focus { outline: none; border-color: var(--line); }\n\ndetails { border-top: 1px solid var(--line-soft); margin-top: 6px; }\nsummary {\n  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;\n}\nsummary small { color: var(--muted); font-weight: 400; }\n\n/* ── Stat grid ───────────────────────────────────────────────────────────── */\n\n.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }\n.sg-cell {\n  display: flex; flex-direction: column; align-items: flex-start;\n  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);\n  cursor: help;\n}\n.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }\n.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }\n.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }\n.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }\n.sg-cell.empty .sg-value { color: #3a4252; }\n/* Outside the normal range: gold above, blue below; a frame when sure. */\n.sg-cell.mk-high .sg-value { color: #fbbf24; }\n.sg-cell.mk-low .sg-value { color: #60a5fa; }\n.sg-cell.mk-high.mk-notable { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6); }\n.sg-cell.mk-low.mk-notable { box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.6); }\n.sg-cell.mk-tendency .sg-value { opacity: 0.8; }\n\n/* ── Stand-out numbers ───────────────────────────────────────────────────── */\n\n.rd-head {\n  margin: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--muted);\n  text-transform: uppercase; letter-spacing: 0.5px;\n}\n.rd-head small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); margin-left: 4px; }\n.rd { display: flex; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }\n.rd:last-child { border-bottom: none; }\n.rd-mark { flex: none; width: 12px; color: #fbbf24; font-size: 11px; line-height: 17px; }\n.rd-tendency .rd-mark { color: #a78b4f; }\n.rd-low .rd-mark { color: #60a5fa; }\n.rd-low.rd-tendency .rd-mark { color: #5577a0; }\n.rd-main { min-width: 0; }\n.rd-title { font-weight: 600; }\n.rd-tendency .rd-title { color: #cbd5e1; font-weight: 500; }\n.rd-val { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }\n.rd-adv { font-size: 12px; color: #fde68a; }\n.rd-tendency .rd-adv { color: #b8b09a; }\n\n/* ── Split tables (shared with the side panel's look) ────────────────────── */\n\n.ring-chip {\n  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;\n  padding: 1px 8px; font-size: 10px;\n}\n.ring-chip small { color: #6b7280; margin-left: 2px; }\n.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }\n.ring-chip[data-on] small { color: #93c5fd; }\n\n.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }\n.pos-table caption {\n  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;\n  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;\n}\n.pos-table th, .pos-table td {\n  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;\n}\n.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }\n.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }\n.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }\n.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }\n.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }\n.pos-table td.none { color: #374151; }\n.pos-table tr.grp th { color: #93c5fd; }\n.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }\n.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.cards .red { color: #f87171; }\n.pos-table td.win { color: #4ade80; }\n.pos-table td.loss { color: #f87171; }\n.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }\n\n/* ── Pinned chips: equity, nuts, AFK / alert ─────────────────────────────── */\n\n.pin-layer { position: absolute; inset: 0; pointer-events: none; }\n.pin-chip {\n  position: absolute; top: 0; left: 0;\n  display: flex; align-items: center; gap: 5px;\n  padding: 3px 11px;\n  background: rgba(17, 24, 39, 0.92);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  font-size: 16px; line-height: 24px; white-space: nowrap;\n  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.pin-chip.dragging { cursor: grabbing; opacity: 0.85; }\n.pin-chip i { font-style: normal; color: var(--dim); }\n.pin-chip small { color: var(--muted); font-size: 13px; }\n\n.eq-v { font-size: 19px; font-variant-numeric: tabular-nums; }\n.eq-v.good { color: #4ade80; }\n.eq-v.even { color: #fbbf24; }\n.eq-v.bad  { color: #f87171; }\n.eq-need, .eq-spr { color: #cbd5e1; font-size: 14px; font-variant-numeric: tabular-nums; }\n\n.nuts-k { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }\n.nuts-chip b { font-weight: 600; }\n.nuts-chip.held { border-color: #4ade80; box-shadow: 0 0 0 1px #4ade80, 0 1px 6px rgba(0, 0, 0, 0.55); }\n.nuts-you { color: #4ade80; }\n.nuts-hero { color: var(--muted); }\n\n.hero-tools { gap: 4px; padding: 2px 4px 2px 2px; cursor: default; }\n.ht-grip { color: var(--dim); padding: 0 4px; cursor: grab; font-size: 16px; }\n.hero-tools button {\n  padding: 2px 10px; border-radius: 8px; font-size: 14px; font-weight: 700;\n  border: 1px solid #374151; background: #1f2937; color: #9ca3af;\n}\n.hero-tools button:hover { border-color: var(--line); color: var(--text); }\n.ht-afk.on { background: #7c2d12; border-color: #ea580c; color: #fed7aa; }\n.ht-bell { font-size: 15px; padding: 2px 7px; filter: grayscale(1); opacity: 0.7; }\n.ht-bell.on { filter: none; opacity: 1; border-color: #ca8a04; background: rgba(202, 138, 4, 0.18); }\n\n.toast {\n  position: absolute; top: 14%; left: 50%; transform: translateX(-50%);\n  padding: 8px 16px; border-radius: 10px;\n  background: rgba(20, 30, 20, 0.96); border: 1px solid #4ade80; color: var(--text);\n  font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);\n  pointer-events: none;\n}\n.toast b { color: #4ade80; margin-right: 6px; }\n.toast .t-afk { color: #fdba74; }\n";
+  const css = "/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,\n   and the page's styles do not reach in (inherited ones are reset on :host). */\n\n:host {\n  all: initial;\n  --bg: rgba(15, 20, 30, 0.94);\n  --bg-soft: rgba(255, 255, 255, 0.05);\n  --line: rgba(107, 218, 255, 0.35);\n  --line-soft: rgba(255, 255, 255, 0.08);\n  --text: #e5e7eb;\n  --muted: #8b95a5;\n  --dim: #5b6575;\n  --accent: #93c5fd;\n  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n  color: var(--text);\n}\n\n[hidden] { display: none !important; }\n\nbutton {\n  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;\n}\n\n.muted { color: var(--muted); }\n.placeholder { color: var(--muted); margin: 6px 0; }\n\n/* ── Seat badges ─────────────────────────────────────────────────────────── */\n\n.seat-layer { position: absolute; inset: 0; pointer-events: none; }\n\n.seat-badge {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column; align-items: center;\n  padding: 1px 7px;\n  background: rgba(17, 24, 39, 0.9);\n  border: 1px solid var(--line);\n  border-radius: 9px;\n  font-size: 12px; line-height: 17px; white-space: nowrap;\n  color: var(--text);\n  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.seat-badge:hover { border-color: rgba(107, 218, 255, 0.8); }\n.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }\n.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }\n.seat-badge.hero { border-style: dashed; }\n.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }\n.sb-n { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }\n.sb-note { color: #fbbf24; font-size: 8px; }\n.sb-row { display: flex; align-items: center; gap: 4px; }\n/* Stand-out markers: filled when sure, hollow while only leaning. */\n.sb-mark { font-size: 10px; font-weight: 700; color: #fbbf24; }\n.sb-mark.lean { color: #a78b4f; }\n.sb-edge {\n  max-width: 150px; overflow: hidden; text-overflow: ellipsis;\n  font-size: 10px; line-height: 14px; color: #fcd34d;\n  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;\n}\n.sb-edge.tendency { color: #a8a29e; }\n\n/* Player types: targets warm, regulars cool, wild ones red. */\n.sb-type {\n  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;\n  padding: 0 4px; border-radius: 4px; background: var(--bg-soft);\n}\n.t-fish    { color: #f59e0b; }\n.t-station { color: #eab308; }\n.t-maniac  { color: #ef4444; }\n.t-lag     { color: #fb923c; }\n.t-tag     { color: #38bdf8; }\n.t-rock    { color: #94a3b8; }\n.t-nit     { color: #7c8aa0; }\n\n/* ── Windows ─────────────────────────────────────────────────────────────── */\n\n.cw {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column;\n  background: var(--bg);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);\n  overflow: hidden;\n  pointer-events: auto;\n}\n.cw-head {\n  display: flex; align-items: center; gap: 8px;\n  padding: 6px 8px 6px 10px;\n  background: rgba(255, 255, 255, 0.04);\n  border-bottom: 1px solid var(--line-soft);\n  cursor: move; user-select: none; touch-action: none;\n}\n.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }\n.cw-actions { display: flex; gap: 2px; }\n.cw-actions button {\n  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;\n}\n.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }\n.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }\n.cw-grip {\n  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;\n  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,\n    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);\n}\n.cw-pill {\n  position: absolute; top: 0; left: 0;\n  padding: 3px 10px;\n  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;\n  font-weight: 700; color: var(--accent);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);\n  pointer-events: auto; touch-action: none; user-select: none;\n}\n.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }\n\n/* ── Player panel ────────────────────────────────────────────────────────── */\n\n.pp-type { margin-bottom: 2px; }\n.pp-counter { color: var(--muted); margin-bottom: 6px; }\n.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }\n.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }\n.pp-actions button {\n  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;\n  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;\n}\n.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }\n.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }\n.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }\n.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }\n.pp-notes textarea {\n  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;\n  background: rgba(0, 0, 0, 0.3); color: var(--text);\n  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;\n  font: inherit;\n}\n.pp-notes textarea:focus { outline: none; border-color: var(--line); }\n\ndetails { border-top: 1px solid var(--line-soft); margin-top: 6px; }\nsummary {\n  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;\n}\nsummary small { color: var(--muted); font-weight: 400; }\n\n/* ── Stat grid ───────────────────────────────────────────────────────────── */\n\n.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }\n.sg-cell {\n  display: flex; flex-direction: column; align-items: flex-start;\n  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);\n  cursor: help;\n}\n.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }\n.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }\n.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }\n.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }\n.sg-cell.empty .sg-value { color: #3a4252; }\n/* Outside the normal range: gold above, blue below; a frame when sure. */\n.sg-cell.mk-high .sg-value { color: #fbbf24; }\n.sg-cell.mk-low .sg-value { color: #60a5fa; }\n.sg-cell.mk-high.mk-notable { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6); }\n.sg-cell.mk-low.mk-notable { box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.6); }\n.sg-cell.mk-tendency .sg-value { opacity: 0.8; }\n\n/* ── Stand-out numbers ───────────────────────────────────────────────────── */\n\n.rd-head {\n  margin: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--muted);\n  text-transform: uppercase; letter-spacing: 0.5px;\n}\n.rd-head small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); margin-left: 4px; }\n.rd { display: flex; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }\n.rd:last-child { border-bottom: none; }\n.rd-mark { flex: none; width: 12px; color: #fbbf24; font-size: 11px; line-height: 17px; }\n.rd-tendency .rd-mark { color: #a78b4f; }\n.rd-low .rd-mark { color: #60a5fa; }\n.rd-low.rd-tendency .rd-mark { color: #5577a0; }\n.rd-main { min-width: 0; }\n.rd-title { font-weight: 600; }\n.rd-tendency .rd-title { color: #cbd5e1; font-weight: 500; }\n.rd-val { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }\n.rd-adv { font-size: 12px; color: #fde68a; }\n.rd-tendency .rd-adv { color: #b8b09a; }\n\n/* ── Split tables (shared with the side panel's look) ────────────────────── */\n\n.ring-chip {\n  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;\n  padding: 1px 8px; font-size: 10px;\n}\n.ring-chip small { color: #6b7280; margin-left: 2px; }\n.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }\n.ring-chip[data-on] small { color: #93c5fd; }\n\n.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }\n.pos-table caption {\n  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;\n  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;\n}\n.pos-table th, .pos-table td {\n  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;\n}\n.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }\n.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }\n.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }\n.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }\n.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }\n.pos-table td.none { color: #374151; }\n.pos-table tr.grp th { color: #93c5fd; }\n.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }\n.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.cards .red { color: #f87171; }\n.pos-table td.win { color: #4ade80; }\n.pos-table td.loss { color: #f87171; }\n.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }\n\n/* ── Pinned chips: equity, nuts, AFK / alert ─────────────────────────────── */\n\n.pin-layer { position: absolute; inset: 0; pointer-events: none; }\n.pin-chip {\n  position: absolute; top: 0; left: 0;\n  display: flex; align-items: center; gap: 5px;\n  padding: 3px 11px;\n  background: rgba(17, 24, 39, 0.92);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  font-size: 16px; line-height: 24px; white-space: nowrap;\n  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.pin-chip.dragging { cursor: grabbing; opacity: 0.85; }\n.pin-chip i { font-style: normal; color: var(--dim); }\n.pin-chip small { color: var(--muted); font-size: 13px; }\n\n.eq-v { font-size: 19px; font-variant-numeric: tabular-nums; }\n.eq-v.good { color: #4ade80; }\n.eq-v.even { color: #fbbf24; }\n.eq-v.bad  { color: #f87171; }\n.eq-need, .eq-spr { color: #cbd5e1; font-size: 14px; font-variant-numeric: tabular-nums; }\n\n.nuts-k { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }\n.nuts-chip b { font-weight: 600; }\n.nuts-chip.held { border-color: #4ade80; box-shadow: 0 0 0 1px #4ade80, 0 1px 6px rgba(0, 0, 0, 0.55); }\n.nuts-you { color: #4ade80; }\n.nuts-hero { color: var(--muted); }\n\n.hero-tools { gap: 4px; padding: 2px 4px 2px 2px; cursor: default; }\n.ht-grip { color: var(--dim); padding: 0 4px; cursor: grab; font-size: 16px; }\n.hero-tools button {\n  padding: 2px 10px; border-radius: 8px; font-size: 14px; font-weight: 700;\n  border: 1px solid #374151; background: #1f2937; color: #9ca3af;\n}\n.hero-tools button:hover { border-color: var(--line); color: var(--text); }\n.ht-afk.on { background: #7c2d12; border-color: #ea580c; color: #fed7aa; }\n.ht-bell { font-size: 15px; padding: 2px 7px; filter: grayscale(1); opacity: 0.7; }\n.ht-bell.on { filter: none; opacity: 1; border-color: #ca8a04; background: rgba(202, 138, 4, 0.18); }\n\n.toast {\n  position: absolute; top: 14%; left: 50%; transform: translateX(-50%);\n  padding: 8px 16px; border-radius: 10px;\n  background: rgba(20, 30, 20, 0.96); border: 1px solid #4ade80; color: var(--text);\n  font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);\n  pointer-events: none;\n}\n.toast b { color: #4ade80; margin-right: 6px; }\n.toast .t-afk { color: #fdba74; }\n\n/* ── AI window ───────────────────────────────────────────────────────────── */\n\n.ai-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }\n.ai-bar button {\n  padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;\n  background: #1f2937; border: 1px solid #374151; color: #cbd5e1;\n}\n.ai-bar button:hover:not(:disabled) { border-color: var(--line); color: var(--text); }\n.ai-bar button:disabled { opacity: 0.6; cursor: default; }\n.ai-analyze { background: rgba(37, 99, 235, 0.25) !important; border-color: rgba(96, 165, 250, 0.5) !important; color: #bfdbfe !important; }\n.ai-auto.on { background: rgba(22, 163, 74, 0.2); border-color: #16a34a; color: #86efac; }\n.ai-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }\n.ai-status.error { color: #f87171; }\n.ai-out { white-space: pre-wrap; word-wrap: break-word; font-size: 13px; line-height: 1.45; }\n.ai-out b { color: #f3f4f6; }\n.ai-action {\n  display: block; margin: 4px 0; padding: 4px 8px; border-radius: 6px;\n  background: rgba(22, 163, 74, 0.15); border: 1px solid rgba(74, 222, 128, 0.5);\n  color: #bbf7d0; font-weight: 700;\n}\n.cw.busy .cw-title::after { content: ' ●'; color: #60a5fa; }\n";
   const HOST_ID = "copilot-root";
   let shadow = null;
   function overlayRoot() {
@@ -2482,11 +2482,11 @@
     return se > 0 && (p1 - p2) / se >= Z;
   }
   function selfReads(t) {
-    const out = [];
+    const out2 = [];
     for (const { seat, c } of t.seats) {
       const restHands = t.hands - n$2(c.hands), restVpip = t.vpip - n$2(c.vpip);
       if ((seat === "EP" || seat === "MP") && clearlyAbove(n$2(c.vpip), n$2(c.hands), restVpip, restHands)) {
-        out.push({
+        out2.push({
           id: `self:vpip:${seat}`,
           kind: "self",
           level: "notable",
@@ -2501,7 +2501,7 @@
         });
       }
       if ((seat === "CO" || seat === "BTN") && clearlyAbove(restVpip, restHands, n$2(c.vpip), n$2(c.hands))) {
-        out.push({
+        out2.push({
           id: `self:vpip:${seat}`,
           kind: "self",
           level: "notable",
@@ -2520,7 +2520,7 @@
     if (ip && oop) {
       const a = n$2(ip.foldToBet), an = n$2(ip.facingBet), b = n$2(oop.foldToBet), bn = n$2(oop.facingBet);
       if (clearlyAbove(a, an, b, bn)) {
-        out.push({
+        out2.push({
           id: "self:fvb:ip",
           kind: "self",
           level: "notable",
@@ -2534,7 +2534,7 @@
           edge: "Lead into them"
         });
       } else if (clearlyAbove(b, bn, a, an)) {
-        out.push({
+        out2.push({
           id: "self:fvb:oop",
           kind: "self",
           level: "notable",
@@ -2549,10 +2549,10 @@
         });
       }
     }
-    return out;
+    return out2;
   }
   function comboReads(t) {
-    const out = [];
+    const out2 = [];
     const vpip = t.hands > 0 ? t.vpip / t.hands : 0;
     const raiseShare = t.vpip > 0 ? t.pfr / t.vpip : 0;
     const fvb = t.post.facing > 0 ? t.post.fvb / t.post.facing : 0;
@@ -2561,7 +2561,7 @@
     const vpipSure = wilson(t.vpip, t.hands)[0];
     const fvbText = `FvB ${pct$1(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
     if (t.hands >= 15 && vpip >= 0.4 && raiseShare < 0.35 && t.post.facing >= MIN_TENDENCY && fvb >= 0.5) {
-      out.push({
+      out2.push({
         id: "combo:loose-folder",
         kind: "combo",
         level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[0] >= 0.4 ? "notable" : "tendency",
@@ -2574,7 +2574,7 @@
       });
     }
     if (t.hands >= 15 && vpip >= 0.4 && t.post.facing >= SELF_MIN && fvb <= 0.3 && actions >= 10 && aggr <= 0.45) {
-      out.push({
+      out2.push({
         id: "combo:station",
         kind: "combo",
         level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[1] <= 0.4 ? "notable" : "tendency",
@@ -2587,7 +2587,7 @@
       });
     }
     if (t.hands >= 15 && vpip >= 0.35 && actions >= 12 && aggr >= 0.75) {
-      out.push({
+      out2.push({
         id: "combo:maniac",
         kind: "combo",
         level: wilson(t.post.aggr, actions)[0] >= 0.65 ? "notable" : "tendency",
@@ -2602,7 +2602,7 @@
     for (const { seat, c } of t.seats) {
       const hands = n$2(c.hands), played = n$2(c.vpip), raised = n$2(c.pfr);
       if (seat === "BB" || hands < MIN_TENDENCY || played / hands < 0.6 || raised / Math.max(played, 1) >= 0.25) continue;
-      out.push({
+      out2.push({
         id: `seat-loose:${seat}`,
         kind: "combo",
         level: wilson(played, hands)[0] >= 0.5 ? "notable" : "tendency",
@@ -2619,7 +2619,7 @@
     const rfi = t.rfiOpp > 0 ? t.rfi / t.rfiOpp : 0;
     const f3b = t.vs3betOpp > 0 ? t.vs3betFold / t.vs3betOpp : 0;
     if (t.rfiOpp >= 10 && rfi >= 0.3 && t.vs3betOpp >= MIN_TENDENCY && f3b >= 0.65) {
-      out.push({
+      out2.push({
         id: "combo:open-fold",
         kind: "combo",
         level: wilson(t.vs3betFold, t.vs3betOpp)[0] >= 0.55 ? "notable" : "tendency",
@@ -2631,7 +2631,7 @@
         edge: "3-bet their opens"
       });
     }
-    return out;
+    return out2;
   }
   function outside(r) {
     if (r.num === void 0 || !r.den || !r.typical) return 0;
@@ -2681,12 +2681,12 @@
     return [...combos, ...kept, ...selfReads(t)].sort((a, b) => rank(a) - rank(b) || outside(b) - outside(a));
   }
   function handsByRing(stats) {
-    const out = {};
+    const out2 = {};
     for (const [key2, cell] of Object.entries(stats.positional ?? {})) {
       const ring2 = key2.split(":")[0];
-      out[ring2] = n$2(out[ring2]) + n$2(cell.hands);
+      out2[ring2] = n$2(out2[ring2]) + n$2(cell.hands);
     }
-    return out;
+    return out2;
   }
   const PREFER_TABLE_RING = 8;
   function readRing(stats, tableRing2) {
@@ -2812,7 +2812,7 @@
       }
       entry.seatEl = seatEl;
       entry.pid = pid;
-      paint$1(entry, isHero ? heroStats : opponents$1[pid], isHero);
+      paint$2(entry, isHero ? heroStats : opponents$1[pid], isHero);
     });
     for (const [slot, entry] of entries$1) {
       if (!seen.has(slot)) {
@@ -2821,7 +2821,7 @@
       }
     }
   }
-  function paint$1(entry, stats, isHero) {
+  function paint$2(entry, stats, isHero) {
     const { badge, pid } = entry;
     const name = isHero ? "You" : stats?.displayName ?? readSeatIdentity(entry.seatEl).displayName;
     const hands = stats?.handsSeen ?? 0;
@@ -2839,7 +2839,7 @@
       else if (sum.tendency > 0) mark = '<span class="sb-mark lean">○</span>';
       html = '<div class="sb-row">' + mark + `<b class="sb-vp">${vpip}/${pfr}</b>` + (type ? `<span class="sb-type t-${type.toLowerCase()}">${type}</span>` : "") + `<span class="sb-n">${hands}</span>` + (note ? '<span class="sb-note">●</span>' : "") + "</div>";
       if (!isHero && sum.top) {
-        html += `<div class="sb-edge ${sum.top.level}">${esc$3(sum.top.edge)}</div>`;
+        html += `<div class="sb-edge ${sum.top.level}">${esc$4(sum.top.edge)}</div>`;
       }
     }
     if (html !== entry.html) {
@@ -2866,7 +2866,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
     readsCache.set(stats.playerId, { key: key2, reads });
     return reads;
   }
-  function esc$3(s) {
+  function esc$4(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function dragOrPick(entry) {
@@ -2951,7 +2951,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
   };
   const THIN = 5;
   const n$1 = (v) => v ?? 0;
-  function esc$2(s) {
+  function esc$3(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function rate(num, den) {
@@ -2962,8 +2962,8 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
   const count = (v) => `<td class="num">${n$1(v)}</td>`;
   function table$1(title, head, body2, foot = "") {
     if (body2.length === 0) return "";
-    const cols = head.map((h) => typeof h === "string" ? `<th>${h}</th>` : `<th title="${esc$2(h[1])}">${h[0]}</th>`).join("");
-    return `<table class="pos-table"><caption>${esc$2(title)}</caption><thead><tr>${cols}</tr></thead><tbody>${body2.join("")}</tbody>` + (foot ? `<tfoot>${foot}</tfoot>` : "") + "</table>";
+    const cols = head.map((h) => typeof h === "string" ? `<th>${h}</th>` : `<th title="${esc$3(h[1])}">${h[0]}</th>`).join("");
+    return `<table class="pos-table"><caption>${esc$3(title)}</caption><thead><tr>${cols}</tr></thead><tbody>${body2.join("")}</tbody>` + (foot ? `<tfoot>${foot}</tfoot>` : "") + "</table>";
   }
   function ringsWithData(stats) {
     const hands = {};
@@ -2981,12 +2981,12 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
     return Object.values(stats.positional ?? {}).reduce((sum, cell) => sum + n$1(cell.hands), 0);
   }
   function seatCells(stats, ring2) {
-    const out = [];
+    const out2 = [];
     for (const seat of SEAT_ORDER) {
       const c = stats.positional?.[`${ring2}:${seat}`];
-      if (c) out.push({ seat, c });
+      if (c) out2.push({ seat, c });
     }
-    return out;
+    return out2;
   }
   function preflopBySeat(cells) {
     const dealt = cells.filter((x) => n$1(x.c.hands) > 0);
@@ -3063,12 +3063,12 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
     { role: "oop", label: "Out of position" }
   ];
   function roleCells(stats, ring2) {
-    const out = [];
+    const out2 = [];
     for (const { role, label } of ROLES) {
       const c = stats.postflop?.[`${ring2}:${role}`];
-      if (c) out.push({ label, c });
+      if (c) out2.push({ label, c });
     }
-    return out;
+    return out2;
   }
   const POSITION_TIP = "Worked out street by street: in position = last to act among the players still in the hand.";
   function postflopActions(rows) {
@@ -3098,11 +3098,11 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
   }
   function cardHtml(card) {
     const red = card.suit === "h" || card.suit === "d";
-    return `<span class="${red ? "red" : "blk"}">${esc$2(cardToString(card))}</span>`;
+    return `<span class="${red ? "red" : "blk"}">${esc$3(cardToString(card))}</span>`;
   }
   function showdowns(stats, ring2) {
     const records = (stats.showdowns ?? []).filter((r) => r.ring === ring2).slice(-12).reverse();
-    const body2 = records.map((r) => `<tr><td class="num">#${n$1(r.handNum)}</td><td class="cards">${r.cards.map(cardHtml).join(" ")}</td><th>${esc$2(String(r.pos))}</th><td>${esc$2(String(r.entry))}</td><td>${esc$2(r.aggressionStreet ?? "–")}</td><td class="${r.won ? "win" : "loss"}">${r.won ? "won" : "lost"}</td><td class="num">${n$1(r.potBB)}</td></tr>`);
+    const body2 = records.map((r) => `<tr><td class="num">#${n$1(r.handNum)}</td><td class="cards">${r.cards.map(cardHtml).join(" ")}</td><th>${esc$3(String(r.pos))}</th><td>${esc$3(String(r.entry))}</td><td>${esc$3(r.aggressionStreet ?? "–")}</td><td class="${r.won ? "win" : "loss"}">${r.won ? "won" : "lost"}</td><td class="num">${n$1(r.potBB)}</td></tr>`);
     return table$1("Showdowns, latest first", [
       ["Hand", "Hand number in the table log"],
       "Cards",
@@ -3224,7 +3224,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       }
     ];
   }
-  function esc$1(s) {
+  function esc$2(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function cellValue(cell) {
@@ -3249,7 +3249,7 @@ ${mark.level === "notable" ? "Stands out" : "Leaning"}: ${mark.title} (${what} $
 ${mark.advice}`;
       }
       const cls = "sg-cell" + (thin ? " thin" : "") + (empty ? " empty" : "") + (mark ? ` mk-${mark.dir} mk-${mark.level}` : "");
-      return `<div class="${cls}" title="${esc$1(tip)}"><span class="sg-label">${cell.label}</span><span class="sg-value">${value}${cell.kind === "rate" && !empty ? "<i>%</i>" : ""}</span><span class="sg-n">${empty ? "&nbsp;" : sample}</span></div>`;
+      return `<div class="${cls}" title="${esc$2(tip)}"><span class="sg-label">${cell.label}</span><span class="sg-value">${value}${cell.kind === "rate" && !empty ? "<i>%</i>" : ""}</span><span class="sg-n">${empty ? "&nbsp;" : sample}</span></div>`;
     }).join("") + "</div>";
   }
   const CLICK_SLOP$1 = 4;
@@ -3289,6 +3289,7 @@ ${mark.advice}`;
       parent.appendChild(this.el);
       parent.appendChild(this.pill);
       this.el.querySelector(".cw-min").addEventListener("click", () => this.setCollapsed(true));
+      if (opts.closable === false) this.el.querySelector(".cw-close").hidden = true;
       this.el.querySelector(".cw-close").addEventListener("click", () => {
         this.close();
         this.opts.onClose?.();
@@ -3422,8 +3423,8 @@ ${mark.advice}`;
   }
   const NOTE_SAVE_DELAY_MS = 600;
   const READS_SHOWN = 5;
-  let widget = null;
-  let deps;
+  let widget$1 = null;
+  let deps$1;
   let content;
   let notesBox;
   let notesField;
@@ -3433,8 +3434,8 @@ ${mark.advice}`;
   const openSections = /* @__PURE__ */ new Set(["seat"]);
   let noteTimer = null;
   function initPlayerPanel(root, panelDeps) {
-    deps = panelDeps;
-    widget = new Widget(root, {
+    deps$1 = panelDeps;
+    widget$1 = new Widget(root, {
       id: "player",
       shortTitle: "Player",
       defaults: { x: 0.7, y: 0.08, w: 440, h: 600, collapsed: false },
@@ -3442,16 +3443,16 @@ ${mark.advice}`;
       minH: 200,
       onClose: () => select(null)
     });
-    widget.body.innerHTML = `
+    widget$1.body.innerHTML = `
     <div class="pp-content"></div>
     <div class="pp-notes">
       <label>Your notes</label>
       <textarea spellcheck="false" placeholder="What you noticed about this player…"></textarea>
     </div>`;
-    content = widget.body.querySelector(".pp-content");
-    notesBox = widget.body.querySelector(".pp-notes");
+    content = widget$1.body.querySelector(".pp-content");
+    notesBox = widget$1.body.querySelector(".pp-notes");
     notesField = notesBox.querySelector("textarea");
-    widget.body.addEventListener("click", (e) => {
+    widget$1.body.addEventListener("click", (e) => {
       const el = e.target;
       const chip2 = el.closest(".ring-chip[data-ring]");
       if (chip2) {
@@ -3459,9 +3460,9 @@ ${mark.advice}`;
         render();
         return;
       }
-      if (el.closest('[data-act="exploit"]') && currentPid) deps.onExploit(currentPid);
+      if (el.closest('[data-act="exploit"]') && currentPid) deps$1.onExploit(currentPid);
     });
-    widget.body.addEventListener("toggle", (e) => {
+    widget$1.body.addEventListener("toggle", (e) => {
       const details = e.target;
       const sec = details.dataset?.sec;
       if (!sec) return;
@@ -3471,7 +3472,7 @@ ${mark.advice}`;
     notesField.addEventListener("input", () => {
       const pid = currentPid;
       if (!pid || pid === HERO_PID) return;
-      const name = deps.statsOf(pid)?.displayName ?? "";
+      const name = deps$1.statsOf(pid)?.displayName ?? "";
       if (noteTimer) clearTimeout(noteTimer);
       noteTimer = setTimeout(() => {
         noteTimer = null;
@@ -3480,24 +3481,24 @@ ${mark.advice}`;
     });
   }
   function togglePlayer(pid) {
-    if (!widget) return;
-    if (currentPid === pid && widget.isOpen && !widget.isCollapsed) {
-      widget.close();
+    if (!widget$1) return;
+    if (currentPid === pid && widget$1.isOpen && !widget$1.isCollapsed) {
+      widget$1.close();
       select(null);
       return;
     }
     select(pid);
-    widget.expand();
+    widget$1.expand();
   }
   function refreshPlayerPanel() {
-    if (widget?.isOpen && currentPid) render();
+    if (widget$1?.isOpen && currentPid) render();
   }
   function select(pid) {
     flushNote();
     if (pid !== currentPid) ring = void 0;
     currentPid = pid;
     lastHtml = "";
-    deps.onSelect(pid);
+    deps$1.onSelect(pid);
     if (!pid) return;
     render();
     void loadNote(pid);
@@ -3513,32 +3514,31 @@ ${mark.advice}`;
     if (!noteTimer || !currentPid || currentPid === HERO_PID) return;
     clearTimeout(noteTimer);
     noteTimer = null;
-    void saveNote(currentPid, deps.statsOf(currentPid)?.displayName ?? "", notesField.value);
+    void saveNote(currentPid, deps$1.statsOf(currentPid)?.displayName ?? "", notesField.value);
   }
-  function esc(s) {
+  function esc$1(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function render() {
-    if (!widget || !currentPid) return;
+    if (!widget$1 || !currentPid) return;
     const pid = currentPid;
     const isHero = pid === HERO_PID;
-    const stats = deps.statsOf(pid);
+    const stats = deps$1.statsOf(pid);
     const name = isHero ? "You" : stats?.displayName ?? "Player";
-    widget.setTitle(`${esc(name)}${stats ? ` <small>${stats.handsSeen} hands</small>` : ""}`);
+    widget$1.setTitle(`${esc$1(name)}${stats ? ` <small>${stats.handsSeen} hands</small>` : ""}`);
     const html = stats ? body(stats, isHero) : '<p class="placeholder">No hands counted for this player yet.</p>';
     if (html === lastHtml) return;
     lastHtml = html;
-    const scroll = widget.body.scrollTop;
+    const scroll = widget$1.body.scrollTop;
     content.innerHTML = html;
-    widget.body.scrollTop = scroll;
+    widget$1.body.scrollTop = scroll;
   }
   function body(stats, isHero) {
     const type = playerType(stats);
-    const head = type ? `<div class="pp-type"><span class="sb-type t-${type.toLowerCase()}">${type}</span> ${esc(TYPE_INFO[type].plays)}</div>` + (isHero ? '<div class="pp-counter">This is how your numbers look to an opponent who tracks you.</div>' : `<div class="pp-counter">${esc(TYPE_INFO[type].counter)}</div>`) : `<div class="pp-type muted">${stats.handsSeen < MIN_HANDS_FOR_TYPE ? `Type shown from ${MIN_HANDS_FOR_TYPE} hands.` : "Numbers sit between two types."}</div>`;
+    const head = type ? `<div class="pp-type"><span class="sb-type t-${type.toLowerCase()}">${type}</span> ${esc$1(TYPE_INFO[type].plays)}</div>` + (isHero ? '<div class="pp-counter">This is how your numbers look to an opponent who tracks you.</div>' : `<div class="pp-counter">${esc$1(TYPE_INFO[type].counter)}</div>`) : `<div class="pp-type muted">${stats.handsSeen < MIN_HANDS_FOR_TYPE ? `Type shown from ${MIN_HANDS_FOR_TYPE} hands.` : "Numbers sit between two types."}</div>`;
     const actions = isHero ? "" : `
     <div class="pp-actions">
-      <button data-act="exploit" title="Ask the AI how to exploit this player">🎯 Exploit read</button>
-      <span class="muted">answer shows in the side panel for now</span>
+      <button data-act="exploit" title="Ask the AI how to exploit this player; the answer opens in the AI window">🎯 Exploit read</button>
     </div>`;
     const rings = ringsWithData(stats);
     if (!ring || !rings.some((r) => r.ring === ring)) ring = readRing(stats, currentTableRing()) ?? rings[0]?.ring;
@@ -3572,7 +3572,7 @@ ${mark.advice}`;
       const range = r.typical ? ` · normal ${r.typical[0]}–${r.typical[1]}%` : "";
       const where = r.kind === "stat" ? `${r.label} ${r.scope}` : r.label;
       const tip = [r.measures, r.kind === "stat" ? null : r.detail].filter(Boolean).join("\n");
-      return `<div class="rd rd-${r.level}${r.dir ? ` rd-${r.dir}` : ""}"${tip ? ` title="${esc(tip)}"` : ""}><span class="rd-mark">${r.level === "notable" ? "●" : "○"}</span><div class="rd-main"><div class="rd-title">${esc(r.title)}</div><div class="rd-val">${esc(where)}: ${esc(value)}${range}</div>` + (isHero ? "" : `<div class="rd-adv">${esc(r.advice)}</div>`) + "</div></div>";
+      return `<div class="rd rd-${r.level}${r.dir ? ` rd-${r.dir}` : ""}"${tip ? ` title="${esc$1(tip)}"` : ""}><span class="rd-mark">${r.level === "notable" ? "●" : "○"}</span><div class="rd-main"><div class="rd-title">${esc$1(r.title)}</div><div class="rd-val">${esc$1(where)}: ${esc$1(value)}${range}</div>` + (isHero ? "" : `<div class="rd-adv">${esc$1(r.advice)}</div>`) + "</div></div>";
     };
     const shown = reads.slice(0, READS_SHOWN).map(row).join("");
     const rest = reads.slice(READS_SHOWN);
@@ -3773,11 +3773,11 @@ ${mark.advice}`;
       }
     }
     const top = (n2, ex1 = 0, ex2 = 0) => {
-      const out = [];
-      for (let r = 14; r >= 2 && out.length < n2; r--) {
-        if (counts[r] > 0 && r !== ex1 && r !== ex2) out.push(r);
+      const out2 = [];
+      for (let r = 14; r >= 2 && out2.length < n2; r--) {
+        if (counts[r] > 0 && r !== ex1 && r !== ex2) out2.push(r);
       }
-      return out;
+      return out2;
     };
     if (quad) {
       return 7 * CAT$1 + quad * W4 + (top(1, quad)[0] ?? 0) * W3;
@@ -4201,9 +4201,9 @@ Drag to move.`;
   function apply(s) {
     afkOn = (s?.afkMode ?? "off") !== "off";
     alertOn = Boolean(s?.goodHandAlert);
-    paint();
+    paint$1();
   }
-  function paint() {
+  function paint$1() {
     chip?.setContent(
       `<span class="ht-grip" title="Drag to move">⋮</span><button class="ht-afk${afkOn ? " on" : ""}" data-copilot-afk title="${afkOn ? "AFK is on: checks when free, folds otherwise. Click, or touch the table during the countdown, to stop." : "AFK: check when it is free, fold otherwise, while you are away."}">${afkOn ? "AFK on" : "AFK"}</button><button class="ht-bell${alertOn ? " on" : ""}" title="${alertOn ? "Strong-hand alert is on: ping and AFK off on a pocket pair, 60% equity or the nuts. Click to turn off." : "Strong-hand alert: ping and switch AFK off on a pocket pair, 60% equity or the nuts."}">${alertOn ? "🔔" : "🔕"}</button>`
     );
@@ -4219,10 +4219,146 @@ Drag to move.`;
     await setSettings({ ...s, goodHandAlert: on });
     if (on) playPing(0.12);
   }
+  let widget = null;
+  let deps;
+  let out;
+  let status;
+  let analyzeBtn;
+  let autoBtn;
+  let port = null;
+  let buffer = "";
+  let streaming = false;
+  let openOnStart = false;
+  function initAiWidget(root, aiDeps) {
+    deps = aiDeps;
+    widget = new Widget(root, {
+      id: "ai",
+      shortTitle: "AI",
+      defaults: { x: 0.01, y: 0.14, w: 380, h: 360, collapsed: true },
+      minW: 260,
+      minH: 140,
+      closable: false
+    });
+    widget.setTitle("AI");
+    widget.body.innerHTML = `
+    <div class="ai-bar">
+      <button class="ai-analyze" title="Read the table and ask the AI what to do now">Analyze</button>
+      <button class="ai-auto" title="">Auto</button>
+      <span class="ai-status"></span>
+    </div>
+    <div class="ai-out"><p class="placeholder">Analyze a decision here, or press 🎯 on a player for an exploit read.</p></div>`;
+    out = widget.body.querySelector(".ai-out");
+    status = widget.body.querySelector(".ai-status");
+    analyzeBtn = widget.body.querySelector(".ai-analyze");
+    autoBtn = widget.body.querySelector(".ai-auto");
+    analyzeBtn.addEventListener("click", () => {
+      if (streaming) return;
+      openOnStart = true;
+      setStatus("Reading the table…");
+      deps.onAnalyze();
+    });
+    autoBtn.addEventListener("click", async () => {
+      const s = await getSettings();
+      await setSettings({ ...s, autoAnalyze: !s.autoAnalyze });
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[STORAGE_KEYS.SETTINGS]) return;
+      paintAuto(Boolean(changes[STORAGE_KEYS.SETTINGS].newValue?.autoAnalyze));
+    });
+    void getSettings().then((s) => paintAuto(s.autoAnalyze));
+    widget.open();
+  }
+  function aiListening() {
+    return widget?.isOpen ?? false;
+  }
+  function aiRequest(msg, fromClick = false) {
+    if (fromClick) openOnStart = true;
+    try {
+      ensurePort().postMessage(msg);
+    } catch {
+      port = null;
+      try {
+        ensurePort().postMessage(msg);
+      } catch (e) {
+        showError(`Could not reach the extension: ${String(e)}`);
+      }
+    }
+  }
+  function ensurePort() {
+    if (port) return port;
+    const p = chrome.runtime.connect({ name: "overlay" });
+    p.onMessage.addListener(onMessage);
+    p.onDisconnect.addListener(() => {
+      if (port === p) port = null;
+      if (streaming) {
+        streaming = false;
+        setBusy(false);
+        setStatus("Connection lost — try again.", "error");
+      }
+    });
+    port = p;
+    return p;
+  }
+  function onMessage(msg) {
+    switch (msg.type) {
+      case "AI_STREAM_START":
+        if (!streaming) buffer = "";
+        streaming = true;
+        setBusy(true);
+        setStatus(msg.label ?? "Thinking…");
+        if (openOnStart) {
+          openOnStart = false;
+          widget?.expand();
+        }
+        paint();
+        break;
+      case "AI_STREAM_CHUNK":
+        buffer += msg.chunk;
+        paint();
+        break;
+      case "AI_STREAM_DONE":
+        streaming = false;
+        setBusy(false);
+        setStatus("");
+        paint();
+        break;
+      case "AI_STREAM_ERROR":
+        showError(msg.error);
+        break;
+    }
+  }
+  function showError(error) {
+    streaming = false;
+    openOnStart = false;
+    setBusy(false);
+    setStatus(error, "error");
+  }
+  function paintAuto(on) {
+    autoBtn.classList.toggle("on", on);
+    autoBtn.textContent = on ? "Auto on" : "Auto";
+    autoBtn.title = on ? "Analyzes every decision on its own while this window or its button is on the table. Click to stop." : "Analyze every decision on its own when it is your turn.";
+  }
+  function setBusy(on) {
+    analyzeBtn.disabled = on;
+    analyzeBtn.textContent = on ? "Thinking…" : "Analyze";
+    widget?.el.classList.toggle("busy", on);
+  }
+  function setStatus(text, tone = "") {
+    status.textContent = text;
+    status.className = `ai-status ${tone}`;
+  }
+  function esc(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function paint() {
+    const html = esc(buffer).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/^\s*(ACTION:.*)$/im, '<span class="ai-action">$1</span>');
+    out.innerHTML = html || (streaming ? '<p class="placeholder">…</p>' : "");
+    out.scrollTop = out.scrollHeight;
+  }
   let opponents = {};
   let hero = null;
   let started = false;
-  async function startOverlay(onExploit) {
+  async function startOverlay({ onExploit, onAnalyze }) {
     if (started) return;
     started = true;
     await loadLayout();
@@ -4238,6 +4374,7 @@ Drag to move.`;
     initAlerts(root);
     initHandChips();
     initHeroTools();
+    initAiWidget(root, { onAnalyze });
   }
   function updateOverlayStats(stats, heroStats2) {
     if (!started) return;
@@ -4389,7 +4526,7 @@ Drag to move.`;
     if (!healthCheck()) return;
     await loadFromStorage();
     detectHero();
-    await startOverlay(requestExploit);
+    await startOverlay({ onExploit: requestExploit, onAnalyze: () => requestAnalysis(true) });
     updateOverlayStats(getAllStats(), getHeroStatsSnapshot());
     setTimeout(autoPull, INITIAL_PULL_DELAY_MS);
     setInterval(() => {
@@ -4433,7 +4570,13 @@ Drag to move.`;
     console.log("[PokerNow Copilot] Active — hero:", heroEl ? readSeatIdentity(heroEl).displayName || "(unnamed)" : "(not seated)");
   }
   function requestExploit(playerId) {
-    chrome.runtime.sendMessage({ type: "EXPLOIT_REQUEST", playerId, stats: getAllStats() });
+    aiRequest({ type: "EXPLOIT_REQUEST", playerId, stats: getAllStats() }, true);
+  }
+  function requestAnalysis(fromClick, snapshot) {
+    const gameState = snapshot ?? snapshotGameState().gameState;
+    const msg = { type: "AI_ANALYZE_REQUEST", gameState, stats: getAllStats() };
+    if (fromClick || aiListening()) aiRequest(msg, fromClick);
+    else chrome.runtime.sendMessage(msg);
   }
   function handlePullRequest(sendResponse) {
     const { gameState, nameToIdMap: nameToIdMap2 } = snapshotGameState();
@@ -4610,11 +4753,7 @@ Drag to move.`;
     }
     if (!settings.autoAnalyze) return;
     console.log("[Copilot] Hero to act — actions:", gameState.availableActions);
-    chrome.runtime.sendMessage({
-      type: "AI_ANALYZE_REQUEST",
-      gameState,
-      stats: getAllStats()
-    });
+    requestAnalysis(false, gameState);
   }
   let alertedFor = "";
   async function onGameUpdate(gameState) {

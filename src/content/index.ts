@@ -13,7 +13,7 @@ import {
   ingestHand, updateNameMap, getAllStats, getHeroStatsSnapshot,
   loadFromStorage, setHeroName, setHeroPlayerId,
 } from '../stats/statsEngine';
-import { alertGoodHand, startOverlay, updateOverlayGame, updateOverlayStats } from '../overlay';
+import { aiListening, aiRequest, alertGoodHand, startOverlay, updateOverlayGame, updateOverlayStats } from '../overlay';
 import { goodHandReason } from '../equity/handInfo';
 import { STORAGE_KEYS } from '../shared/constants';
 import type { GameState, Settings } from '../shared/types';
@@ -53,7 +53,7 @@ async function init(): Promise<void> {
   detectHero();
 
   // Seat badges and the player panel, drawn at once with the stats already stored.
-  await startOverlay(requestExploit);
+  await startOverlay({ onExploit: requestExploit, onAnalyze: () => requestAnalysis(true) });
   updateOverlayStats(getAllStats(), getHeroStatsSnapshot());
 
   // Catch up on hands played while this page was not open, then keep checking
@@ -115,9 +115,21 @@ async function init(): Promise<void> {
   console.log('[PokerNow Copilot] Active — hero:', heroEl ? readSeatIdentity(heroEl).displayName || '(unnamed)' : '(not seated)');
 }
 
-/** The 🎯 button: asks the AI how to play against this player. */
+/** The 🎯 button: asks the AI how to play against this player; the answer opens in the AI window. */
 function requestExploit(playerId: string): void {
-  chrome.runtime.sendMessage({ type: 'EXPLOIT_REQUEST', playerId, stats: getAllStats() } as ExtMessage);
+  aiRequest({ type: 'EXPLOIT_REQUEST', playerId, stats: getAllStats() } as ExtMessage, true);
+}
+
+/**
+ * Asks for an analysis of the decision on the table now. From the AI window's
+ * button it always runs; automatically (on your turn) only while someone can
+ * read it: the AI window on the table, or the side panel.
+ */
+function requestAnalysis(fromClick: boolean, snapshot?: GameState): void {
+  const gameState = snapshot ?? snapshotGameState().gameState;
+  const msg = { type: 'AI_ANALYZE_REQUEST', gameState, stats: getAllStats() } as ExtMessage;
+  if (fromClick || aiListening()) aiRequest(msg, fromClick);
+  else chrome.runtime.sendMessage(msg);
 }
 
 function handlePullRequest(
@@ -431,11 +443,7 @@ async function onHeroTurn(): Promise<void> {
   if (!settings.autoAnalyze) return;
 
   console.log('[Copilot] Hero to act — actions:', gameState.availableActions);
-  chrome.runtime.sendMessage({
-    type: 'AI_ANALYZE_REQUEST',
-    gameState,
-    stats: getAllStats(),
-  } as ExtMessage);
+  requestAnalysis(false, gameState);
 }
 
 // ── Hand chips and the strong-hand alert ─────────────────────────────────────

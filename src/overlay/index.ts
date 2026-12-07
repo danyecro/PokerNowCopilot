@@ -9,6 +9,9 @@ import { initPinned } from './pinned';
 import { cardsText, initHandChips, updateHandChips } from './handChips';
 import { initHeroTools, refreshHeroTools } from './heroTools';
 import { initAlerts, playPing, showToast } from './alerts';
+import { aiListening, aiRequest, initAiWidget } from './aiWidget';
+
+export { aiListening, aiRequest };
 
 // The table overlay: seat badges, the player panel, the equity and nuts chips
 // and the AFK and alert buttons. The content script hands it the stats after
@@ -19,7 +22,12 @@ let opponents: Record<string, PlayerStats> = {};
 let hero: PlayerStats | null = null;
 let started = false;
 
-export async function startOverlay(onExploit: (pid: string) => void): Promise<void> {
+export interface OverlayDeps {
+  onExploit: (pid: string) => void;
+  onAnalyze: () => void;
+}
+
+export async function startOverlay({ onExploit, onAnalyze }: OverlayDeps): Promise<void> {
   if (started) return;
   started = true;
   await loadLayout();
@@ -35,6 +43,7 @@ export async function startOverlay(onExploit: (pid: string) => void): Promise<vo
   initAlerts(root);
   initHandChips();
   initHeroTools();
+  initAiWidget(root, { onAnalyze });
 }
 
 export function updateOverlayStats(stats: Record<string, PlayerStats>, heroStats: PlayerStats | null): void {

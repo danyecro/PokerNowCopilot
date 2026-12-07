@@ -15,6 +15,8 @@ export interface WidgetOptions {
   defaults: WidgetLayout;
   minW?: number;
   minH?: number;
+  /** False for a window that only collapses: its button is how it is reached. */
+  closable?: boolean;
   onClose?: () => void;
 }
 
@@ -63,6 +65,7 @@ export class Widget {
     parent.appendChild(this.pill);
 
     (this.el.querySelector('.cw-min') as HTMLElement).addEventListener('click', () => this.setCollapsed(true));
+    if (opts.closable === false) (this.el.querySelector('.cw-close') as HTMLElement).hidden = true;
     (this.el.querySelector('.cw-close') as HTMLElement).addEventListener('click', () => {
       this.close();
       this.opts.onClose?.();

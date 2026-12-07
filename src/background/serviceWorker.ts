@@ -4,12 +4,20 @@ import { analyzeHand, analyzeExploit, cancelAnalysis } from './aiClient';
 import { parseRecommendedKind } from '../content/actionReader';
 
 let sidePanelPort: chrome.runtime.Port | null = null;
+/** The AI windows on open tables; each content script opens one. */
+const overlayPorts = new Set<chrome.runtime.Port>();
 let lastGameState: GameState | null = null;
 
 chrome.runtime.onConnect.addListener(port => {
   if (port.name === 'sidepanel') {
     sidePanelPort = port;
     port.onDisconnect.addListener(() => { sidePanelPort = null; });
+  } else if (port.name === 'overlay') {
+    overlayPorts.add(port);
+    // Requests from the table come over the port, so it is registered before
+    // the request is looked at.
+    port.onMessage.addListener((msg: ExtMessage) => { handleMessage(msg).catch(console.error); });
+    port.onDisconnect.addListener(() => { overlayPorts.delete(port); });
   }
 });
 
@@ -39,14 +47,14 @@ async function handleMessage(msg: ExtMessage): Promise<void> {
       break;
 
     case 'AI_ANALYZE_REQUEST':
-      if (!sidePanelPort) break; // nobody listening — don't burn API calls
+      if (!sidePanelPort && overlayPorts.size === 0) break; // nobody listening — don't burn API calls
       await runAnalysis(msg.gameState, msg.stats);
       break;
 
     case 'EXPLOIT_REQUEST': {
       const exploitMsg = msg as ExploitRequestMessage;
       const target = exploitMsg.stats[exploitMsg.playerId];
-      if (!target) { sendToSidePanel({ type: 'AI_STREAM_ERROR', error: 'Player not found in stats' }); break; }
+      if (!target) { broadcast({ type: 'AI_STREAM_ERROR', error: 'Player not found in stats' }); break; }
       await runExploitAnalysis(target, lastGameState, exploitMsg.stats);
       break;
     }
@@ -108,7 +116,7 @@ async function runAnalysis(
   stats: Record<string, PlayerStats>,
 ): Promise<void> {
   cancelAnalysis();
-  sendToSidePanel({ type: 'AI_STREAM_START', label: 'Analyzing hand…' });
+  broadcast({ type: 'AI_STREAM_START', label: 'Analyzing hand…' });
 
   // Buffered alongside the stream so the finished ACTION: line can be sent to
   // the content script, which rings the matching button for the player.
@@ -116,13 +124,13 @@ async function runAnalysis(
 
   await analyzeHand(
     gameState, stats,
-    chunk  => { answer += chunk; sendToSidePanel({ type: 'AI_STREAM_CHUNK', chunk }); },
+    chunk  => { answer += chunk; broadcast({ type: 'AI_STREAM_CHUNK', chunk }); },
     ()     => {
-      sendToSidePanel({ type: 'AI_STREAM_DONE' });
+      broadcast({ type: 'AI_STREAM_DONE' });
       void highlightRecommendation(answer);
     },
-    error  => sendToSidePanel({ type: 'AI_STREAM_ERROR', error }),
-    label  => sendToSidePanel({ type: 'AI_STREAM_START', label }),  // retry status
+    error  => broadcast({ type: 'AI_STREAM_ERROR', error }),
+    label  => broadcast({ type: 'AI_STREAM_START', label }),  // retry status
   );
 }
 
@@ -155,14 +163,22 @@ async function runExploitAnalysis(
   _stats: Record<string, PlayerStats>,
 ): Promise<void> {
   cancelAnalysis();
-  sendToSidePanel({ type: 'AI_STREAM_START', label: `🎯 Exploit: ${target.displayName}` });
+  broadcast({ type: 'AI_STREAM_START', label: `🎯 Exploit: ${target.displayName}` });
   await analyzeExploit(
     target, gameState,
-    chunk  => sendToSidePanel({ type: 'AI_STREAM_CHUNK', chunk }),
-    ()     => sendToSidePanel({ type: 'AI_STREAM_DONE' }),
-    error  => sendToSidePanel({ type: 'AI_STREAM_ERROR', error }),
-    label  => sendToSidePanel({ type: 'AI_STREAM_START', label }),  // retry status
+    chunk  => broadcast({ type: 'AI_STREAM_CHUNK', chunk }),
+    ()     => broadcast({ type: 'AI_STREAM_DONE' }),
+    error  => broadcast({ type: 'AI_STREAM_ERROR', error }),
+    label  => broadcast({ type: 'AI_STREAM_START', label }),  // retry status
   );
+}
+
+/** The AI stream goes to the side panel and to every AI window on the table. */
+function broadcast(msg: ExtMessage): void {
+  sendToSidePanel(msg);
+  for (const p of overlayPorts) {
+    try { p.postMessage(msg); } catch { overlayPorts.delete(p); }
+  }
 }
 
 function sendToSidePanel(msg: ExtMessage): void {
