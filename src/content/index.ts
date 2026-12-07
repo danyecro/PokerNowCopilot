@@ -13,7 +13,7 @@ import {
   ingestHand, updateNameMap, getAllStats, getHeroStatsSnapshot,
   loadFromStorage, setHeroName, setHeroPlayerId,
 } from '../stats/statsEngine';
-import { updateOverlays, setOverlaysEnabled } from './overlayManager';
+import { startOverlay, updateOverlayStats } from '../overlay';
 import { startPopoverWatcher } from './popoverWatcher';
 import { getSettings } from '../shared/storage';
 import type { ExtMessage } from '../shared/messages';
@@ -49,9 +49,9 @@ async function init(): Promise<void> {
   await loadFromStorage();
   detectHero();
 
-  setOverlaysEnabled(true);
-  // Also do an initial overlay render with whatever stats are already loaded
-  updateOverlays(getAllStats(), (pid) => chrome.runtime.sendMessage({ type: 'EXPLOIT_REQUEST', playerId: pid, stats: getAllStats() }));
+  // Seat badges and the player panel, drawn at once with the stats already stored.
+  await startOverlay(requestExploit);
+  updateOverlayStats(getAllStats(), getHeroStatsSnapshot());
 
   // Catch up on hands played while this page was not open, then keep checking
   // even if the DOM watcher misses a hand end (see SAFETY_POLL_MS).
@@ -99,6 +99,7 @@ async function init(): Promise<void> {
   await waitForSelector(SEL.SEATS, SEATS_WAIT_MS);
   reportMissingSelectors();
   detectHero();
+  updateOverlayStats(getAllStats(), getHeroStatsSnapshot());
   startWatching(onHandEnd);
   startStreetWatcher(onStreetChange);
   startTurnWatcher(onHeroTurn, onTurnEnd);
@@ -106,6 +107,11 @@ async function init(): Promise<void> {
 
   const heroEl = document.querySelector(SEL.HERO);
   console.log('[PokerNow Copilot] Active — hero:', heroEl ? readSeatIdentity(heroEl).displayName || '(unnamed)' : '(not seated)');
+}
+
+/** The 🎯 button: asks the AI how to play against this player. */
+function requestExploit(playerId: string): void {
+  chrome.runtime.sendMessage({ type: 'EXPLOIT_REQUEST', playerId, stats: getAllStats() } as ExtMessage);
 }
 
 function handlePullRequest(
@@ -352,7 +358,7 @@ async function pullLog(opts: { minHands?: number }): Promise<LogPullResult> {
   // Repaint even when nothing was new. A manual pull that silently changes
   // nothing is indistinguishable from a broken button, and the stats may still
   // have moved through the name→id migration that runs on every ingest.
-  updateOverlays(opponentStats, (pid) => chrome.runtime.sendMessage({ type: 'EXPLOIT_REQUEST', playerId: pid, stats: opponentStats }));
+  updateOverlayStats(opponentStats, heroStats);
 
   chrome.runtime.sendMessage({ type: 'STATS_UPDATE', stats: opponentStats } as ExtMessage);
   chrome.runtime.sendMessage({ type: 'GAME_STATE_UPDATE', gameState } as ExtMessage);

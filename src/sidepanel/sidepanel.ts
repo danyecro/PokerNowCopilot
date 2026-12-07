@@ -8,7 +8,7 @@ import { getSettings, setSettings } from '../shared/storage';
 import { MANUAL_LOG_PULL_HANDS, STORAGE_KEYS } from '../shared/constants';
 import {
   RING_LABEL, defaultRing, positionalHands, renderPositionDetail, ringsWithData,
-} from './positionTable';
+} from '../ui/positionTable';
 
 let port: chrome.runtime.Port | null = null;
 let currentStats: Record<string, PlayerStats> = {};

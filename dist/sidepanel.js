@@ -398,21 +398,24 @@ function showdowns(stats, ring) {
     ["Pot", "Pot in big blinds"]
   ], body);
 }
-function renderPositionDetail(stats, ring) {
+function renderSeatTables(stats, ring) {
   const cells = seatCells(stats, ring);
+  return preflopBySeat(cells) + facingAnOpen(cells) + facingA3bet(cells);
+}
+function renderPostflopTables(stats, ring) {
   const roles = roleCells(stats, ring);
-  const tables = [
-    preflopBySeat(cells),
-    facingAnOpen(cells),
-    facingA3bet(cells),
-    postflopActions(roles),
-    postflopRates(roles),
-    showdowns(stats, ring)
-  ].join("");
+  return postflopActions(roles) + postflopRates(roles);
+}
+function renderShowdownTable(stats, ring) {
+  return showdowns(stats, ring);
+}
+const POSITION_LEGEND = `EP = UTG and UTG+1, MP = the seats in between (MP, HJ), then CO, BTN, SB, BB. Dimmed = fewer than ${THIN} samples. Counted from the table log, so hands seen before the position rework are in the totals above but not in these tables.`;
+function renderPositionDetail(stats, ring) {
+  const tables = renderSeatTables(stats, ring) + renderPostflopTables(stats, ring) + renderShowdownTable(stats, ring);
   if (!tables) {
     return '<span class="placeholder">No seat data at this table size yet — it fills in as hands finish.</span>';
   }
-  return tables + '<div class="pos-legend">EP = UTG and UTG+1, MP = the seats in between (MP, HJ), then CO, BTN, SB, BB. Dimmed = fewer than 5 samples. Counted from the table log, so hands seen before the position rework are in the totals above but not in these tables.</div>';
+  return tables + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
 }
 let port = null;
 let currentStats = {};

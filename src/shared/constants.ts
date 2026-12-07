@@ -145,5 +145,7 @@ export const STORAGE_KEYS = {
   SEEN_HAND_IDS: 'copilot_seen_hand_ids',
   HAND_CURSORS: 'copilot_hand_cursors',
   AGENT_ENGINE_SESSION: 'copilot_agent_session',
+  /** Where the table overlay's badges and windows were put. */
+  LAYOUT: 'copilot_layout',
   PLAYER_NOTE_PREFIX: 'player_note_',
 } as const;

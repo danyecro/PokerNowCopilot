@@ -138,12 +138,6 @@
   function isKnownModel(id) {
     return AVAILABLE_MODELS.some((m) => m.id === id);
   }
-  const THRESHOLDS = {
-    VPIP_TIGHT: 20,
-    VPIP_LOOSE: 40,
-    AF_PASSIVE: 1.5,
-    AF_AGGRESSIVE: 3.5
-  };
   const MIN_HANDS_FOR_STATS = 5;
   const MIN_HANDS_FOR_TAGS = 10;
   const HAND_END_DEBOUNCE_MS = 600;
@@ -156,7 +150,10 @@
     HERO_STATS: "copilot_hero_stats",
     SESSION_NAME_MAP: "copilot_name_map",
     SEEN_HAND_IDS: "copilot_seen_hand_ids",
-    HAND_CURSORS: "copilot_hand_cursors"
+    HAND_CURSORS: "copilot_hand_cursors",
+    /** Where the table overlay's badges and windows were put. */
+    LAYOUT: "copilot_layout",
+    PLAYER_NOTE_PREFIX: "player_note_"
   };
   const SUIT_SYMBOL_MAP = {
     "♥": "h",
@@ -205,12 +202,16 @@
     if (!rank || !suit) return null;
     return { rank, suit };
   }
+  function cardToString(card) {
+    const suitSymbols = { h: "♥", d: "♦", c: "♣", s: "♠" };
+    return `${card.rank}${suitSymbols[card.suit]}`;
+  }
   function ringSize(playersDealt) {
     if (playersDealt <= 2) return "hu";
     return playersDealt <= 6 ? "short" : "full";
   }
-  function middleLabels(count) {
-    switch (count) {
+  function middleLabels(count2) {
+    switch (count2) {
       case 0:
         return [];
       case 1:
@@ -224,7 +225,7 @@
       case 5:
         return ["UTG", "UTG+1", "MP", "HJ", "CO"];
       default: {
-        const mid = Array.from({ length: Math.max(0, count - 4) }, (_, i) => i === 0 ? "MP" : `MP+${i}`);
+        const mid = Array.from({ length: Math.max(0, count2 - 4) }, (_, i) => i === 0 ? "MP" : `MP+${i}`);
         return ["UTG", "UTG+1", ...mid, "HJ", "CO"];
       }
     }
@@ -330,13 +331,13 @@
     foldToCbetOpp: false,
     foldToCbet: false
   });
-  function newPlayer(ref, hand, ring) {
+  function newPlayer(ref, hand, ring2) {
     const label = hand.positions[ref] ?? "";
     return {
       ref,
       label,
       bucket: label ? positionBucket(label) : void 0,
-      ring,
+      ring: ring2,
       vpip: false,
       pfr: false,
       limp: false,
@@ -368,9 +369,9 @@
   }
   function analyzeHand(hand) {
     const playersDealt = hand.players.length;
-    const ring = ringSize(playersDealt);
+    const ring2 = ringSize(playersDealt);
     const out = {};
-    for (const ref of hand.players) out[ref] = newPlayer(ref, hand, ring);
+    for (const ref of hand.players) out[ref] = newPlayer(ref, hand, ring2);
     const bucketOfRef = (ref) => {
       const label = ref ? hand.positions[ref] : void 0;
       return label ? positionBucket(label) : void 0;
@@ -482,7 +483,7 @@
       if (hand.winner.includes(ref)) p.wonPot = true;
       if (wentToShowdown && stillIn.has(ref)) p.showdown = true;
     }
-    return { ring, playersDealt, players: out };
+    return { ring: ring2, playersDealt, players: out };
   }
   function showdownRecord(hand, facts) {
     const cards = hand.showdownCards[facts.ref];
@@ -502,7 +503,7 @@
     if (denominator === 0) return 0;
     return Math.round(numerator / denominator * 1e3) / 1e3;
   }
-  const n = (v) => v ?? 0;
+  const n$2 = (v) => v ?? 0;
   function createEmptyStats(playerId, displayName) {
     return {
       playerId,
@@ -615,7 +616,7 @@
   function addCounters(a, b) {
     const out = { ...a };
     for (const [k, v] of Object.entries(b)) {
-      if (typeof v === "number") out[k] = n(out[k]) + v;
+      if (typeof v === "number") out[k] = n$2(out[k]) + v;
     }
     return out;
   }
@@ -665,31 +666,31 @@
     if (f.vpip) c.vpipAct++;
     c.pfrOpp++;
     if (f.pfr) c.pfrAct++;
-    if (f.limp) c.limp = n(c.limp) + 1;
+    if (f.limp) c.limp = n$2(c.limp) + 1;
     if (f.rfiOpp) {
-      c.rfiOpp = n(c.rfiOpp) + 1;
-      if (f.rfi) c.rfiAct = n(c.rfiAct) + 1;
+      c.rfiOpp = n$2(c.rfiOpp) + 1;
+      if (f.rfi) c.rfiAct = n$2(c.rfiAct) + 1;
     }
     if (f.vsOpen) {
       c.threeBetOpp++;
       if (f.vsOpen.move === "raise") c.threeBetAct++;
     }
     if (f.vs3bet) {
-      c.fourBetOpp = n(c.fourBetOpp) + 1;
-      if (f.vs3bet.move === "raise") c.fourBetAct = n(c.fourBetAct) + 1;
+      c.fourBetOpp = n$2(c.fourBetOpp) + 1;
+      if (f.vs3bet.move === "raise") c.fourBetAct = n$2(c.fourBetAct) + 1;
       if (f.vs3bet.asOpener) {
-        c.foldTo3betOpp = n(c.foldTo3betOpp) + 1;
-        if (f.vs3bet.move === "fold") c.foldTo3betAct = n(c.foldTo3betAct) + 1;
+        c.foldTo3betOpp = n$2(c.foldTo3betOpp) + 1;
+        if (f.vs3bet.move === "fold") c.foldTo3betAct = n$2(c.foldTo3betAct) + 1;
       }
     }
-    if (f.sawFlop) c.sawFlop = n(c.sawFlop) + 1;
+    if (f.sawFlop) c.sawFlop = n$2(c.sawFlop) + 1;
     for (const [role, t] of Object.entries(f.postflop)) {
       c.bets += t.bets;
       c.raises += t.raises;
       c.calls += t.calls;
       if (t.cbetOpp) {
-        c.cbetMadeOpp = n(c.cbetMadeOpp) + 1;
-        if (t.cbet) c.cbetMade = n(c.cbetMade) + 1;
+        c.cbetMadeOpp = n$2(c.cbetMadeOpp) + 1;
+        if (t.cbet) c.cbetMade = n$2(c.cbetMade) + 1;
       }
       if (t.foldToCbetOpp) {
         c.cbetOpp++;
@@ -715,8 +716,8 @@
       stats.postflop[key] = cell;
     }
     if (f.showdown) {
-      c.showdowns = n(c.showdowns) + 1;
-      if (f.wonPot) c.showdownWins = n(c.showdownWins) + 1;
+      c.showdowns = n$2(c.showdowns) + 1;
+      if (f.wonPot) c.showdownWins = n$2(c.showdownWins) + 1;
     }
     if (f.bucket) {
       const key = `${f.ring}:${f.bucket}`;
@@ -828,6 +829,10 @@
   async function saveHeroStats(stats) {
     await chrome.storage.local.set({ [STORAGE_KEYS.HERO_STATS]: stats });
   }
+  async function setPlayerNote(note) {
+    const key = STORAGE_KEYS.PLAYER_NOTE_PREFIX + note.playerId;
+    await chrome.storage.local.set({ [key]: note });
+  }
   async function getSeenHandIds() {
     const result = await chrome.storage.local.get(STORAGE_KEYS.SEEN_HAND_IDS);
     const ids = result[STORAGE_KEYS.SEEN_HAND_IDS];
@@ -863,7 +868,7 @@
   }
   const seenHandIds = /* @__PURE__ */ new Set();
   let statsCache = {};
-  let heroStats = null;
+  let heroStats$1 = null;
   let heroPlayerId = null;
   let heroName = null;
   let nameToIdMap = {};
@@ -896,8 +901,8 @@
     if (nameMapSaveTimer) return;
     nameMapSaveTimer = setTimeout(() => {
       nameMapSaveTimer = null;
-      const entries = Object.entries(nameToIdMap);
-      setSessionNameMap(Object.fromEntries(entries.slice(-600))).catch(() => {
+      const entries2 = Object.entries(nameToIdMap);
+      setSessionNameMap(Object.fromEntries(entries2.slice(-600))).catch(() => {
       });
     }, 1500);
   }
@@ -917,10 +922,10 @@
     for (const [name, id] of Object.entries(nameToIdMap)) {
       if (name === id || !statsCache[name]) continue;
       if (heroPlayerId !== null && id === heroPlayerId) {
-        const base = heroStats ?? createEmptyStats(id, name);
-        heroStats = { ...absorbLegacy(base, name, id) };
-        heroStats.tags = computeTags(heroStats);
-        saveHeroStats(heroStats).catch(() => {
+        const base = heroStats$1 ?? createEmptyStats(id, name);
+        heroStats$1 = { ...absorbLegacy(base, name, id) };
+        heroStats$1.tags = computeTags(heroStats$1);
+        saveHeroStats(heroStats$1).catch(() => {
         });
       } else {
         const base = statsCache[id] ?? createEmptyStats(id, name);
@@ -936,9 +941,9 @@
     heroPlayerId = id;
     const stray = statsCache[id];
     if (stray) {
-      heroStats = heroStats ? mergeStats(heroStats, stray) : stray;
+      heroStats$1 = heroStats$1 ? mergeStats(heroStats$1, stray) : stray;
       delete statsCache[id];
-      saveHeroStats(heroStats).catch(() => {
+      saveHeroStats(heroStats$1).catch(() => {
       });
       saveAllPlayerStats(statsCache).catch(() => {
       });
@@ -950,16 +955,16 @@
       statsCache = Object.fromEntries(
         Object.entries(stored).map(([id, s]) => [id, normalizeStats(s)])
       );
-      const hero = await getHeroStats();
-      heroStats = hero ? normalizeStats(hero) : null;
-      if (heroStats && heroStats.playerId && heroStats.playerId !== heroStats.displayName) {
-        heroPlayerId = heroStats.playerId;
+      const hero2 = await getHeroStats();
+      heroStats$1 = hero2 ? normalizeStats(hero2) : null;
+      if (heroStats$1 && heroStats$1.playerId && heroStats$1.playerId !== heroStats$1.displayName) {
+        heroPlayerId = heroStats$1.playerId;
       }
       nameToIdMap = { ...await getSessionNameMap(), ...nameToIdMap };
       for (const id of await getSeenHandIds()) seenHandIds.add(id);
     } catch {
       statsCache = {};
-      heroStats = null;
+      heroStats$1 = null;
     }
   }
   function resolveIdentity(logRef, hand) {
@@ -982,7 +987,7 @@
   function ingestHand(hand) {
     learnIdentities(hand);
     if (seenHandIds.has(hand.handId)) {
-      return { opponentStats: { ...statsCache }, heroStats, ingested: false };
+      return { opponentStats: { ...statsCache }, heroStats: heroStats$1, ingested: false };
     }
     seenHandIds.add(hand.handId);
     saveSeenHandIds([...seenHandIds]).catch(() => {
@@ -992,11 +997,11 @@
       const { playerId, displayName } = resolveIdentity(logRef, hand);
       const isHero = isHeroPlayer(playerId, displayName);
       if (isHero) {
-        let current = heroStats ?? createEmptyStats(playerId, displayName);
+        let current = heroStats$1 ?? createEmptyStats(playerId, displayName);
         current = absorbLegacy(current, displayName, playerId);
         const updated = ingestHandForPlayer(logRef, hand, current, facts);
-        heroStats = { ...updated, playerId, displayName, tags: computeTags(updated) };
-        saveHeroStats(heroStats).catch(() => {
+        heroStats$1 = { ...updated, playerId, displayName, tags: computeTags(updated) };
+        saveHeroStats(heroStats$1).catch(() => {
         });
       } else {
         let current = statsCache[playerId] ?? createEmptyStats(playerId, displayName);
@@ -1007,13 +1012,13 @@
     }
     saveAllPlayerStats(statsCache).catch(() => {
     });
-    return { opponentStats: { ...statsCache }, heroStats, ingested: true };
+    return { opponentStats: { ...statsCache }, heroStats: heroStats$1, ingested: true };
   }
   function getAllStats() {
     return { ...statsCache };
   }
   function getHeroStatsSnapshot() {
-    return heroStats;
+    return heroStats$1;
   }
   const KIND_CLASSES = ["fold", "check", "call", "raise", "bet", "allin"];
   function isHeroTurn(root = document) {
@@ -1332,10 +1337,10 @@
   const BADGE_ID = "copilot-afk-badge";
   function planAfkAction(mode, actions) {
     if (mode === "off" || !actions) return null;
-    const enabled2 = actions.filter((a) => !a.disabled);
-    const check = enabled2.find((a) => a.kind === "check") ?? null;
-    const fold = enabled2.find((a) => a.kind === "fold") ?? null;
-    return mode === "check-fold" ? check ?? fold : fold ?? check;
+    const enabled = actions.filter((a) => !a.disabled);
+    const check = enabled.find((a) => a.kind === "check") ?? null;
+    const fold2 = enabled.find((a) => a.kind === "fold") ?? null;
+    return mode === "check-fold" ? check ?? fold2 : fold2 ?? check;
   }
   let pending = null;
   let detachCancel = null;
@@ -1512,13 +1517,13 @@
   }
   function parseStackEntries(text) {
     const read = (source) => {
-      const entries = [];
+      const entries2 = [];
       const re = new RegExp(source, "g");
       let entry;
       while ((entry = re.exec(text)) !== null) {
-        entries.push({ seat: +entry[1], name: entry[2], stack: +entry[3] });
+        entries2.push({ seat: +entry[1], name: entry[2], stack: +entry[3] });
       }
-      return entries;
+      return entries2;
     };
     const withIds = read(STACK_ENTRY.source);
     return withIds.length > 0 ? withIds : read(STACK_ENTRY_NO_ID.source);
@@ -1680,11 +1685,11 @@
     }
     return blocks;
   }
-  function logEntriesToLines(entries) {
-    return toLines$1(entries);
+  function logEntriesToLines(entries2) {
+    return toLines$1(entries2);
   }
-  function toLines$1(entries) {
-    return [...entries].reverse().map((el) => el.querySelector("p.content")?.textContent?.trim() ?? "").filter((l) => l.length > 0);
+  function toLines$1(entries2) {
+    return [...entries2].reverse().map((el) => el.querySelector("p.content")?.textContent?.trim() ?? "").filter((l) => l.length > 0);
   }
   let pulling = false;
   async function pullLogEntries(opts = {}) {
@@ -1703,8 +1708,8 @@
     let lastOlderNum = Number.POSITIVE_INFINITY;
     try {
       for (let page = 0; page < opts.maxPages; page++) {
-        const entries = Array.from(session.entries.querySelectorAll(SEL.LOG_ENTRY));
-        pages.unshift(logEntriesToLines(entries));
+        const entries2 = Array.from(session.entries.querySelectorAll(SEL.LOG_ENTRY));
+        pages.unshift(logEntriesToLines(entries2));
         if (opts.enough(pages.flat())) break;
         const older = findOlderPageButton(session.modal, lastOlderNum);
         if (!older) break;
@@ -1743,15 +1748,15 @@
         return null;
       }
       await waitForEntriesStable(modal);
-      const entries = modal.querySelector(SEL.LOG_ENTRIES);
-      if (!entries) {
+      const entries2 = modal.querySelector(SEL.LOG_ENTRIES);
+      if (!entries2) {
         release(!wasOpen);
         return null;
       }
       let released = false;
       return {
         modal,
-        entries,
+        entries: entries2,
         done: () => {
           if (!released) {
             released = true;
@@ -1789,11 +1794,11 @@
     ).filter((b) => !b.disabled).map((b) => ({ button: b, handNum: Number(b.textContent?.match(/#(\d+)/)?.[1]) })).filter((c) => Number.isFinite(c.handNum) && c.handNum < below).sort((a, b) => a.handNum - b.handNum);
     return candidates[0] ?? null;
   }
-  function pageSignature(entries) {
-    const list = entries.querySelectorAll(SEL.LOG_ENTRY);
+  function pageSignature(entries2) {
+    const list = entries2.querySelectorAll(SEL.LOG_ENTRY);
     return `${list.length}|${list[0]?.textContent?.trim() ?? ""}`;
   }
-  function waitForPageChange(entries, before) {
+  function waitForPageChange(entries2, before) {
     return new Promise((resolve) => {
       const TIMEOUT = 2500;
       let settle = null;
@@ -1804,12 +1809,12 @@
         resolve(changed);
       };
       const observer2 = new MutationObserver(() => {
-        if (pageSignature(entries) === before) return;
+        if (pageSignature(entries2) === before) return;
         if (settle) clearTimeout(settle);
         settle = setTimeout(() => finish(true), 150);
       });
-      observer2.observe(entries, { childList: true, subtree: true });
-      const deadline = setTimeout(() => finish(pageSignature(entries) !== before), TIMEOUT);
+      observer2.observe(entries2, { childList: true, subtree: true });
+      const deadline = setTimeout(() => finish(pageSignature(entries2) !== before), TIMEOUT);
     });
   }
   function waitUntilFree(timeoutMs) {
@@ -1841,9 +1846,9 @@
         resolve();
       }, MAX_WAIT);
       const observer2 = new MutationObserver(() => {
-        const count2 = modal.querySelectorAll(SEL.LOG_ENTRY).length;
-        if (count2 !== lastCount) {
-          lastCount = count2;
+        const count22 = modal.querySelectorAll(SEL.LOG_ENTRY).length;
+        if (count22 !== lastCount) {
+          lastCount = count22;
           if (stableTimer) clearTimeout(stableTimer);
           stableTimer = setTimeout(() => {
             clearTimeout(deadline);
@@ -1853,8 +1858,8 @@
         }
       });
       observer2.observe(modal, { childList: true, subtree: true });
-      const count = modal.querySelectorAll(SEL.LOG_ENTRY).length;
-      lastCount = count;
+      const count2 = modal.querySelectorAll(SEL.LOG_ENTRY).length;
+      lastCount = count2;
       stableTimer = setTimeout(() => {
         clearTimeout(deadline);
         observer2.disconnect();
@@ -1978,20 +1983,20 @@
     const end = `-- ending hand #${handNumber} --`;
     return lines.some((line) => line === end);
   }
-  function toLines(body) {
-    let entries = [];
-    if (Array.isArray(body)) {
-      entries = body;
-    } else if (body && typeof body === "object") {
+  function toLines(body2) {
+    let entries2 = [];
+    if (Array.isArray(body2)) {
+      entries2 = body2;
+    } else if (body2 && typeof body2 === "object") {
       for (const key of ["entries", "log", "msgs", "data"]) {
-        const val = body[key];
+        const val = body2[key];
         if (Array.isArray(val)) {
-          entries = val;
+          entries2 = val;
           break;
         }
       }
     }
-    return entries.filter((e) => e && typeof e.msg === "string" && e.msg.length > 0).sort((a, b) => Number(a.createdAt) - Number(b.createdAt)).map((e) => e.msg);
+    return entries2.filter((e) => e && typeof e.msg === "string" && e.msg.length > 0).sort((a, b) => Number(a.createdAt) - Number(b.createdAt)).map((e) => e.msg);
   }
   async function findLatestHandNumber(gameId, knownExisting = 0) {
     let lo = Math.max(0, knownExisting);
@@ -2037,13 +2042,13 @@
     }
     return result;
   }
-  async function fetchRecentHands(gameId, count, cursorHint, onProgress) {
+  async function fetchRecentHands(gameId, count2, cursorHint, onProgress) {
     const latest = await findLatestHandNumber(gameId, cursorHint);
     const empty = { lines: [], handNumbers: [], failed: 0, latest };
     if (latest === 0) return empty;
     const newest = isCompleteHand(await fetchHand(gameId, latest), latest) ? latest : latest - 1;
     if (newest < 1) return empty;
-    const first = Math.max(1, newest - count + 1);
+    const first = Math.max(1, newest - count2 + 1);
     const total = newest - first + 1;
     const byHand = /* @__PURE__ */ new Map();
     let failed = 0;
@@ -2066,177 +2071,964 @@
       latest
     };
   }
-  function getBadgeColor(stats) {
-    if (stats.handsSeen < MIN_HANDS_FOR_STATS) return "gray";
-    const isAggressive = stats.vpip > THRESHOLDS.VPIP_LOOSE / 100 && stats.af > THRESHOLDS.AF_AGGRESSIVE;
-    const isTight = stats.vpip < THRESHOLDS.VPIP_TIGHT / 100;
-    const isCallingStation = stats.vpip > THRESHOLDS.VPIP_LOOSE / 100 && stats.af < THRESHOLDS.AF_PASSIVE;
-    if (isAggressive) return "red";
-    if (isTight) return "blue";
-    if (isCallingStation) return "yellow";
-    return "gray";
+  const css = "/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,\n   and the page's styles do not reach in (inherited ones are reset on :host). */\n\n:host {\n  all: initial;\n  --bg: rgba(15, 20, 30, 0.94);\n  --bg-soft: rgba(255, 255, 255, 0.05);\n  --line: rgba(107, 218, 255, 0.35);\n  --line-soft: rgba(255, 255, 255, 0.08);\n  --text: #e5e7eb;\n  --muted: #8b95a5;\n  --dim: #5b6575;\n  --accent: #93c5fd;\n  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n  color: var(--text);\n}\n\n[hidden] { display: none !important; }\n\nbutton {\n  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;\n}\n\n.muted { color: var(--muted); }\n.placeholder { color: var(--muted); margin: 6px 0; }\n\n/* ── Seat badges ─────────────────────────────────────────────────────────── */\n\n.seat-layer { position: absolute; inset: 0; pointer-events: none; }\n\n.seat-badge {\n  position: absolute; top: 0; left: 0;\n  display: flex; align-items: center; gap: 4px;\n  padding: 1px 7px;\n  background: rgba(17, 24, 39, 0.9);\n  border: 1px solid var(--line);\n  border-radius: 9px;\n  font-size: 12px; line-height: 17px; white-space: nowrap;\n  color: var(--text);\n  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.seat-badge:hover { border-color: rgba(107, 218, 255, 0.8); }\n.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }\n.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }\n.seat-badge.hero { border-style: dashed; }\n.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }\n.sb-n { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }\n.sb-note { color: #fbbf24; font-size: 8px; }\n.sb-mark:empty { display: none; }\n\n/* Player types: targets warm, regulars cool, wild ones red. */\n.sb-type {\n  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;\n  padding: 0 4px; border-radius: 4px; background: var(--bg-soft);\n}\n.t-fish    { color: #f59e0b; }\n.t-station { color: #eab308; }\n.t-maniac  { color: #ef4444; }\n.t-lag     { color: #fb923c; }\n.t-tag     { color: #38bdf8; }\n.t-rock    { color: #94a3b8; }\n.t-nit     { color: #7c8aa0; }\n\n/* ── Windows ─────────────────────────────────────────────────────────────── */\n\n.cw {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column;\n  background: var(--bg);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);\n  overflow: hidden;\n  pointer-events: auto;\n}\n.cw-head {\n  display: flex; align-items: center; gap: 8px;\n  padding: 6px 8px 6px 10px;\n  background: rgba(255, 255, 255, 0.04);\n  border-bottom: 1px solid var(--line-soft);\n  cursor: move; user-select: none; touch-action: none;\n}\n.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }\n.cw-actions { display: flex; gap: 2px; }\n.cw-actions button {\n  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;\n}\n.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }\n.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }\n.cw-grip {\n  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;\n  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,\n    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);\n}\n.cw-pill {\n  position: absolute; top: 0; left: 0;\n  padding: 3px 10px;\n  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;\n  font-weight: 700; color: var(--accent);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);\n  pointer-events: auto; touch-action: none; user-select: none;\n}\n.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }\n\n/* ── Player panel ────────────────────────────────────────────────────────── */\n\n.pp-type { margin-bottom: 2px; }\n.pp-counter { color: var(--muted); margin-bottom: 6px; }\n.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }\n.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }\n.pp-actions button {\n  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;\n  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;\n}\n.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }\n.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }\n.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }\n.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }\n.pp-notes textarea {\n  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;\n  background: rgba(0, 0, 0, 0.3); color: var(--text);\n  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;\n  font: inherit;\n}\n.pp-notes textarea:focus { outline: none; border-color: var(--line); }\n\ndetails { border-top: 1px solid var(--line-soft); margin-top: 6px; }\nsummary {\n  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;\n}\nsummary small { color: var(--muted); font-weight: 400; }\n\n/* ── Stat grid ───────────────────────────────────────────────────────────── */\n\n.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }\n.sg-cell {\n  display: flex; flex-direction: column; align-items: flex-start;\n  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);\n  cursor: help;\n}\n.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }\n.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }\n.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }\n.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }\n.sg-cell.empty .sg-value { color: #3a4252; }\n\n/* ── Split tables (shared with the side panel's look) ────────────────────── */\n\n.ring-chip {\n  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;\n  padding: 1px 8px; font-size: 10px;\n}\n.ring-chip small { color: #6b7280; margin-left: 2px; }\n.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }\n.ring-chip[data-on] small { color: #93c5fd; }\n\n.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }\n.pos-table caption {\n  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;\n  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;\n}\n.pos-table th, .pos-table td {\n  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;\n}\n.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }\n.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }\n.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }\n.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }\n.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }\n.pos-table td.none { color: #374151; }\n.pos-table tr.grp th { color: #93c5fd; }\n.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }\n.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.cards .red { color: #f87171; }\n.pos-table td.win { color: #4ade80; }\n.pos-table td.loss { color: #f87171; }\n.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }\n";
+  const HOST_ID = "copilot-root";
+  let shadow = null;
+  function overlayRoot() {
+    const existing = document.getElementById(HOST_ID);
+    if (shadow && existing) return shadow;
+    const host = document.createElement("div");
+    host.id = HOST_ID;
+    host.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:10000;";
+    shadow = host.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = css;
+    shadow.appendChild(style);
+    for (const type of ["keydown", "keyup", "keypress"]) {
+      shadow.addEventListener(type, (e) => {
+        if (isEditable(e.target)) e.stopPropagation();
+      });
+    }
+    document.body.appendChild(host);
+    return shadow;
   }
-  const BADGE_COLORS = {
-    red: { bg: "#c0392b", text: "#fff", border: "#922b21" },
-    blue: { bg: "#2471a3", text: "#fff", border: "#1a5276" },
-    yellow: { bg: "#d4ac0d", text: "#000", border: "#9a7d0a" },
-    gray: { bg: "#555", text: "#ccc", border: "#333" }
-  };
-  const OVERLAY_ID = "copilot-overlay-layer";
-  const badgeMap = /* @__PURE__ */ new Map();
-  const seatMap = /* @__PURE__ */ new Map();
-  let currentStats = {};
-  let onExploitFn = () => {
-  };
-  let enabled = true;
-  function setOverlaysEnabled(on) {
-    enabled = on;
-    const overlay = document.getElementById(OVERLAY_ID);
-    if (overlay) overlay.style.display = "block";
+  function isEditable(target) {
+    return target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
   }
-  function updateOverlays(stats, onExploit) {
-    currentStats = stats;
-    onExploitFn = onExploit;
-    if (!enabled) return;
-    ensureOverlay();
+  const SAVE_DELAY_MS = 400;
+  let layout = { widgets: {}, seats: {} };
+  let saveTimer = null;
+  function isFiniteNumber(v) {
+    return typeof v === "number" && Number.isFinite(v);
+  }
+  async function loadLayout() {
+    const stored = (await chrome.storage.local.get(STORAGE_KEYS.LAYOUT))[STORAGE_KEYS.LAYOUT];
+    layout = { widgets: {}, seats: {} };
+    for (const [id, w] of Object.entries(stored?.widgets ?? {})) {
+      if (w && isFiniteNumber(w.x) && isFiniteNumber(w.y) && isFiniteNumber(w.w) && isFiniteNumber(w.h)) {
+        layout.widgets[id] = { x: w.x, y: w.y, w: w.w, h: w.h, collapsed: Boolean(w.collapsed) };
+      }
+    }
+    for (const [slot, o] of Object.entries(stored?.seats ?? {})) {
+      if (o && isFiniteNumber(o.dx) && isFiniteNumber(o.dy)) layout.seats[slot] = { dx: o.dx, dy: o.dy };
+    }
+  }
+  function scheduleSave() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      void chrome.storage.local.set({ [STORAGE_KEYS.LAYOUT]: layout });
+    }, SAVE_DELAY_MS);
+  }
+  function getWidgetLayout(id) {
+    const w = layout.widgets[id];
+    return w ? { ...w } : void 0;
+  }
+  function setWidgetLayout(id, w) {
+    layout.widgets[id] = { ...w };
+    scheduleSave();
+  }
+  function getSeatOffset(slot) {
+    return layout.seats[slot] ?? { dx: 0, dy: 0 };
+  }
+  function setSeatOffset(slot, offset) {
+    layout.seats[slot] = { dx: offset.dx, dy: offset.dy };
+    scheduleSave();
+  }
+  const cache = /* @__PURE__ */ new Map();
+  let onChange = () => {
+  };
+  const keyOf = (playerId) => STORAGE_KEYS.PLAYER_NOTE_PREFIX + playerId;
+  function watchNotes(changed) {
+    onChange = changed;
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      let any = false;
+      for (const [key, change] of Object.entries(changes)) {
+        if (!key.startsWith(STORAGE_KEYS.PLAYER_NOTE_PREFIX)) continue;
+        cache.set(key.slice(STORAGE_KEYS.PLAYER_NOTE_PREFIX.length), change.newValue ?? null);
+        any = true;
+      }
+      if (any) onChange();
+    });
+  }
+  async function ensureNotes(playerIds) {
+    const missing = playerIds.filter((id) => id && !cache.has(id));
+    if (missing.length === 0) return false;
+    const result = await chrome.storage.local.get(missing.map(keyOf));
+    for (const id of missing) cache.set(id, result[keyOf(id)] ?? null);
+    return true;
+  }
+  function noteText(playerId) {
+    return cache.get(playerId)?.text ?? "";
+  }
+  function hasNote(playerId) {
+    return noteText(playerId).trim() !== "";
+  }
+  async function saveNote(playerId, displayName, text) {
+    const prev = cache.get(playerId) ?? null;
+    const note = {
+      playerId,
+      displayName,
+      text,
+      colorHex: prev?.colorHex,
+      autoTags: prev?.autoTags ?? [],
+      updatedAt: Date.now()
+    };
+    cache.set(playerId, note);
+    await setPlayerNote(note);
+  }
+  const MIN_HANDS_FOR_TYPE = 20;
+  const MIN_POSTFLOP_ACTIONS = 10;
+  const TYPE_INFO = {
+    Maniac: {
+      plays: "Plays a lot of hands and raises most of them.",
+      counter: "Call down lighter, let them bluff, and 3-bet your strong hands for value."
+    },
+    LAG: {
+      plays: "Loose and aggressive: many hands, mostly raised.",
+      counter: "Defend a bit wider against their opens and do not fold too easily to one bet."
+    },
+    TAG: {
+      plays: "Tight and aggressive: few hands, usually raised.",
+      counter: "Respect their raises; steal when they fold their blinds too often."
+    },
+    Rock: {
+      plays: "Tight and passive: few hands, rarely raised.",
+      counter: "Steal their blinds; when they bet or raise, believe them."
+    },
+    Nit: {
+      plays: "Plays very few hands.",
+      counter: "Steal often and fold to their 3-bets unless you are strong."
+    },
+    Station: {
+      plays: "Plays many hands and calls rather than raises, before and after the flop.",
+      counter: "Value-bet thinner and do not bluff: they call."
+    },
+    Fish: {
+      plays: "Plays many hands, mostly by calling or limping.",
+      counter: "Isolate them preflop and value-bet; bluff less."
+    }
+  };
+  function playerType(stats) {
+    if (stats.handsSeen < MIN_HANDS_FOR_TYPE) return null;
+    const vpip = stats.vpip * 100;
+    const pfr = stats.pfr * 100;
+    const raiseShare = vpip > 0 ? pfr / vpip : 0;
+    const c = stats.counters;
+    const postflopActions2 = c.bets + c.raises + c.calls;
+    if (vpip >= 40 && pfr >= 28) return "Maniac";
+    if (vpip >= 35 && raiseShare < 0.4) {
+      return postflopActions2 >= MIN_POSTFLOP_ACTIONS && stats.af < 1.2 ? "Station" : "Fish";
+    }
+    if (vpip >= 28 && raiseShare >= 0.6) return "LAG";
+    if (vpip <= 12) return "Nit";
+    if (vpip <= 22 && raiseShare < 0.5) return "Rock";
+    if (vpip >= 14 && vpip < 28 && raiseShare >= 0.6) return "TAG";
+    return null;
+  }
+  const HERO_PID = "__hero__";
+  const CLICK_SLOP$1 = 4;
+  const BELOW_SEAT = 18;
+  const entries = /* @__PURE__ */ new Map();
+  let layer = null;
+  let opponents$1 = {};
+  let heroStats = null;
+  let selectedPid = null;
+  let onPick = () => {
+  };
+  function initSeatHud(root, pick) {
+    onPick = pick;
+    layer = document.createElement("div");
+    layer.className = "seat-layer";
+    root.appendChild(layer);
+    window.addEventListener("resize", scheduleReposition, { passive: true });
+    window.addEventListener("scroll", scheduleReposition, { passive: true, capture: true });
+  }
+  function seatedPlayerIds() {
+    return [...entries.values()].map((e) => e.pid).filter((pid) => pid !== HERO_PID);
+  }
+  function updateSeatHud(stats, hero2) {
+    opponents$1 = stats;
+    heroStats = hero2;
     syncBadges();
-    attachRepositionTriggers();
+    observeTable();
     scheduleReposition();
   }
-  function ensureOverlay() {
-    let overlay = document.getElementById(OVERLAY_ID);
-    if (!overlay) {
-      overlay = document.createElement("div");
-      overlay.id = OVERLAY_ID;
-      Object.assign(overlay.style, {
-        position: "fixed",
-        inset: "0",
-        pointerEvents: "none",
-        zIndex: "10000",
-        overflow: "hidden"
-      });
-      document.body.appendChild(overlay);
-    }
-    return overlay;
+  function setSelectedBadge(pid) {
+    selectedPid = pid;
+    for (const e of entries.values()) e.badge.toggleAttribute("data-selected", e.pid === pid);
+  }
+  function refreshBadges() {
+    syncBadges();
+    scheduleReposition();
+  }
+  function slotOf(seatEl) {
+    return Array.from(seatEl.classList).find((c) => /^table-player-\d+$/.test(c)) ?? null;
   }
   function syncBadges() {
-    const overlay = ensureOverlay();
-    seatMap.clear();
+    if (!layer) return;
+    const seen = /* @__PURE__ */ new Set();
     document.querySelectorAll(SEL.ALL_PLAYERS).forEach((seatEl) => {
-      const pid = readSeatIdentity(seatEl).playerId;
-      if (!pid || seatEl.classList.contains("you-player")) return;
-      seatMap.set(pid, seatEl);
+      const slot = slotOf(seatEl);
+      if (!slot) return;
+      const isHero = seatEl.classList.contains("you-player");
+      const pid = isHero ? HERO_PID : readSeatIdentity(seatEl).playerId;
+      if (!pid) return;
+      seen.add(slot);
+      let entry = entries.get(slot);
+      if (!entry) {
+        const badge = document.createElement("div");
+        badge.className = "seat-badge";
+        layer.appendChild(badge);
+        entry = { slot, seatEl, pid, badge, html: "" };
+        entries.set(slot, entry);
+        dragOrPick(entry);
+      }
+      entry.seatEl = seatEl;
+      entry.pid = pid;
+      paint(entry, isHero ? heroStats : opponents$1[pid], isHero);
     });
-    for (const [pid, badge] of badgeMap) {
-      if (!seatMap.has(pid)) {
-        badge.remove();
-        badgeMap.delete(pid);
+    for (const [slot, entry] of entries) {
+      if (!seen.has(slot)) {
+        entry.badge.remove();
+        entries.delete(slot);
       }
-    }
-    for (const pid of seatMap.keys()) {
-      const stats = currentStats[pid];
-      let badge = badgeMap.get(pid);
-      if (!badge) {
-        badge = document.createElement("div");
-        badge.style.position = "absolute";
-        badge.style.pointerEvents = "none";
-        overlay.appendChild(badge);
-        badgeMap.set(pid, badge);
-      }
-      renderBadge(badge, pid, stats);
     }
   }
-  function renderBadge(badge, pid, stats) {
-    const color = stats ? getBadgeColor(stats) : "gray";
-    const palette = BADGE_COLORS[color] ?? BADGE_COLORS.gray;
-    Object.assign(badge.style, {
-      background: palette.bg,
-      color: palette.text,
-      border: `1px solid ${palette.border}`,
-      borderRadius: "3px",
-      fontSize: "10px",
-      fontFamily: "monospace",
-      lineHeight: "1.3",
-      whiteSpace: "nowrap",
-      padding: "1px 5px",
-      display: "flex",
-      alignItems: "center",
-      gap: "3px",
-      userSelect: "none"
-    });
-    if (!stats || stats.handsSeen < MIN_HANDS_FOR_STATS) {
-      badge.innerHTML = `<span style="opacity:.7">n=${stats?.handsSeen ?? 0}</span>`;
-      return;
+  function paint(entry, stats, isHero) {
+    const { badge, pid } = entry;
+    const name = isHero ? "You" : stats?.displayName ?? readSeatIdentity(entry.seatEl).displayName;
+    const hands = stats?.handsSeen ?? 0;
+    const type = stats ? playerType(stats) : null;
+    const note = !isHero && hasNote(pid);
+    let html;
+    if (!stats || hands < MIN_HANDS_FOR_STATS) {
+      html = `<span class="sb-n">n ${hands}</span>${note ? '<span class="sb-note">●</span>' : ""}`;
+    } else {
+      const vpip = Math.round(stats.vpip * 100), pfr = Math.round(stats.pfr * 100);
+      html = `<span class="sb-mark"></span><b class="sb-vp">${vpip}/${pfr}</b>` + (type ? `<span class="sb-type t-${type.toLowerCase()}">${type}</span>` : "") + `<span class="sb-n">${hands}</span>` + (note ? '<span class="sb-note">●</span>' : "");
     }
-    const vpip = Math.round(stats.vpip * 100);
-    const pfr = Math.round(stats.pfr * 100);
-    const af = stats.af.toFixed(1);
-    const tag = stats.tags[0] ? ` ${shortTag(stats.tags[0])}` : "";
-    badge.innerHTML = `
-    <span>${vpip}/${pfr} AF${af}${tag}</span>
-    <button data-pid="${pid}" title="Potential exploits"
-      style="background:none;border:none;cursor:pointer;font-size:10px;
-             padding:0 1px;line-height:1;opacity:.8;pointer-events:auto;">🎯</button>
-  `;
-    const btn = badge.querySelector("button[data-pid]");
-    if (btn) {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        onExploitFn(pid);
+    if (html !== entry.html) {
+      badge.innerHTML = html;
+      entry.html = html;
+    }
+    badge.classList.toggle("hero", isHero);
+    badge.dataset.type = type ?? "";
+    badge.toggleAttribute("data-selected", pid === selectedPid);
+    const typeLine = type ? ` · ${type}: ${TYPE_INFO[type].plays}` : "";
+    badge.title = `${name}${typeLine}
+${hands} hands · VPIP/PFR${note ? " · you have a note" : ""}
+Click for details, drag to move.`;
+  }
+  function dragOrPick(entry) {
+    const { badge } = entry;
+    badge.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const startX = e.clientX, startY = e.clientY;
+      const seatRect = entry.seatEl.getBoundingClientRect();
+      const origin = currentTranslate(badge);
+      let moved = false;
+      badge.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const dx = ev.clientX - startX, dy = ev.clientY - startY;
+        if (!moved && Math.abs(dx) + Math.abs(dy) < CLICK_SLOP$1) return;
+        moved = true;
+        badge.classList.add("dragging");
+        badge.style.transform = `translate(${Math.round(origin.x + dx)}px, ${Math.round(origin.y + dy)}px)`;
       };
-    }
+      const end = (ev) => {
+        badge.removeEventListener("pointermove", move);
+        badge.removeEventListener("pointerup", end);
+        badge.removeEventListener("pointercancel", end);
+        badge.classList.remove("dragging");
+        if (!moved) {
+          onPick(entry.pid);
+          return;
+        }
+        if (seatRect.width > 0 && seatRect.height > 0) {
+          const prev = getSeatOffset(entry.slot);
+          setSeatOffset(entry.slot, {
+            dx: prev.dx + (ev.clientX - startX) / seatRect.width,
+            dy: prev.dy + (ev.clientY - startY) / seatRect.height
+          });
+        }
+      };
+      badge.addEventListener("pointermove", move);
+      badge.addEventListener("pointerup", end);
+      badge.addEventListener("pointercancel", end);
+    });
   }
-  function repositionAll() {
-    if (!enabled || badgeMap.size === 0) return;
-    const layout = [];
-    for (const [pid, badge] of badgeMap) {
-      const seatEl = seatMap.get(pid);
-      if (!seatEl) continue;
-      layout.push({
-        badge,
-        rect: seatEl.getBoundingClientRect(),
-        width: badge.offsetWidth || 80
-      });
-    }
-    for (const { badge, rect, width } of layout) {
-      if (rect.width === 0 && rect.height === 0) {
-        badge.style.display = "none";
-        continue;
-      }
-      badge.style.display = "flex";
-      badge.style.left = `${rect.left + rect.width / 2 - width / 2}px`;
-      badge.style.top = `${rect.bottom - 18}px`;
-    }
+  function currentTranslate(el) {
+    const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform);
+    return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };
   }
   let scheduled = false;
-  let listenersAttached = false;
+  let tableObserved = null;
   function scheduleReposition() {
-    if (scheduled || !enabled) return;
+    if (scheduled) return;
     scheduled = true;
     requestAnimationFrame(() => {
       scheduled = false;
       repositionAll();
     });
   }
-  function attachRepositionTriggers() {
-    if (listenersAttached) return;
-    listenersAttached = true;
-    window.addEventListener("resize", scheduleReposition, { passive: true });
-    window.addEventListener("scroll", scheduleReposition, { passive: true, capture: true });
-    const table = document.querySelector(SEL.SEATS);
-    if (table && typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(scheduleReposition).observe(table);
+  function observeTable() {
+    const table2 = document.querySelector(SEL.SEATS);
+    if (!table2 || table2 === tableObserved || typeof ResizeObserver === "undefined") return;
+    tableObserved = table2;
+    new ResizeObserver(scheduleReposition).observe(table2);
+  }
+  function repositionAll() {
+    const layout2 = [...entries.values()].filter((e) => !e.badge.classList.contains("dragging")).map((e) => ({ e, rect: e.seatEl.getBoundingClientRect(), w: e.badge.offsetWidth || 70 }));
+    for (const { e, rect, w } of layout2) {
+      if (rect.width === 0 && rect.height === 0) {
+        e.badge.hidden = true;
+        continue;
+      }
+      e.badge.hidden = false;
+      const off = getSeatOffset(e.slot);
+      const x = rect.left + rect.width / 2 - w / 2 + off.dx * rect.width;
+      const y = rect.bottom - BELOW_SEAT + off.dy * rect.height;
+      e.badge.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }
   }
-  const TAG_SHORT = {
-    "Slowplays monsters": "Slow",
-    "Bluffs draws": "Bluff",
-    "Bombs river": "Bomb↑",
-    "Folds to turn pressure": "F↑Turn",
-    "Calling station": "Fish"
+  const SEAT_ORDER = ["EP", "MP", "CO", "BTN", "SB", "BB"];
+  const RING_ORDER = ["full", "short", "hu"];
+  const RING_LABEL = {
+    full: "Full ring 7+",
+    short: "Short 3–6",
+    hu: "Heads-up"
   };
-  function shortTag(tag) {
-    return TAG_SHORT[tag] ?? tag;
+  const THIN = 5;
+  const n$1 = (v) => v ?? 0;
+  function esc$2(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function rate(num, den) {
+    if (den <= 0) return '<td class="none">–</td>';
+    const pct = Math.round(num / den * 100);
+    return `<td class="rate${den < THIN ? " thin" : ""}"><b>${pct}%</b> <small>${num}/${den}</small></td>`;
+  }
+  const count = (v) => `<td class="num">${n$1(v)}</td>`;
+  function table(title, head, body2, foot = "") {
+    if (body2.length === 0) return "";
+    const cols = head.map((h) => typeof h === "string" ? `<th>${h}</th>` : `<th title="${esc$2(h[1])}">${h[0]}</th>`).join("");
+    return `<table class="pos-table"><caption>${esc$2(title)}</caption><thead><tr>${cols}</tr></thead><tbody>${body2.join("")}</tbody>` + (foot ? `<tfoot>${foot}</tfoot>` : "") + "</table>";
+  }
+  function ringsWithData(stats) {
+    const hands = {};
+    for (const [key, cell] of Object.entries(stats.positional ?? {})) {
+      const ring2 = key.split(":")[0];
+      hands[ring2] = n$1(hands[ring2]) + n$1(cell.hands);
+    }
+    for (const key of Object.keys(stats.postflop ?? {})) {
+      const ring2 = key.split(":")[0];
+      if (hands[ring2] === void 0) hands[ring2] = 0;
+    }
+    return RING_ORDER.filter((r) => hands[r] !== void 0).map((ring2) => ({ ring: ring2, hands: n$1(hands[ring2]) }));
+  }
+  function defaultRing(rings) {
+    return [...rings].sort((a, b) => b.hands - a.hands)[0]?.ring;
+  }
+  function positionalHands(stats) {
+    return Object.values(stats.positional ?? {}).reduce((sum, cell) => sum + n$1(cell.hands), 0);
+  }
+  function seatCells(stats, ring2) {
+    const out = [];
+    for (const seat of SEAT_ORDER) {
+      const c = stats.positional?.[`${ring2}:${seat}`];
+      if (c) out.push({ seat, c });
+    }
+    return out;
+  }
+  function preflopBySeat(cells) {
+    const dealt = cells.filter((x) => n$1(x.c.hands) > 0);
+    const sum = { hands: 0, vpip: 0, pfr: 0, rfi: 0, rfiOpp: 0, limp: 0 };
+    const body2 = dealt.map(({ seat, c }) => {
+      sum.hands += n$1(c.hands);
+      sum.vpip += n$1(c.vpip);
+      sum.pfr += n$1(c.pfr);
+      sum.rfi += n$1(c.rfi);
+      sum.rfiOpp += n$1(c.rfiOpp);
+      sum.limp += n$1(c.limp);
+      return `<tr><th>${seat}</th>${count(c.hands)}${rate(n$1(c.vpip), n$1(c.hands))}${rate(n$1(c.pfr), n$1(c.hands))}${rate(n$1(c.rfi), n$1(c.rfiOpp))}${rate(n$1(c.limp), n$1(c.hands))}</tr>`;
+    });
+    const foot = dealt.length > 1 ? `<tr><th>All</th>${count(sum.hands)}${rate(sum.vpip, sum.hands)}${rate(sum.pfr, sum.hands)}${rate(sum.rfi, sum.rfiOpp)}${rate(sum.limp, sum.hands)}</tr>` : "";
+    return table("Preflop by seat", [
+      "Seat",
+      ["Hands", "Hands dealt in from this seat"],
+      ["VPIP", "Put money in voluntarily (a call or a raise, not a blind posted)"],
+      ["PFR", "Raised preflop"],
+      ["RFI", "Raised first in: opened a pot nobody had entered. The opportunity is every time the action reached him with nobody in yet (never counted for the big blind)."],
+      ["Limp", "Called into a pot nobody had raised, or completed from the small blind"]
+    ], body2, foot);
+  }
+  const zeroOpen = () => ({ opp: 0, fold: 0, call: 0, threeBet: 0 });
+  const addOpen = (a, b) => ({
+    opp: a.opp + n$1(b?.opp),
+    fold: a.fold + n$1(b?.fold),
+    call: a.call + n$1(b?.call),
+    threeBet: a.threeBet + n$1(b?.threeBet)
+  });
+  const openCells = (o) => `${count(o.opp)}${rate(o.fold, o.opp)}${rate(o.call, o.opp)}${rate(o.threeBet, o.opp)}`;
+  function facingAnOpen(cells) {
+    const body2 = [];
+    let total = zeroOpen();
+    let groups = 0;
+    for (const opener of SEAT_ORDER) {
+      const defenders = cells.map(({ seat, c }) => ({ seat, v: addOpen(zeroOpen(), c.vsOpen?.[opener]) })).filter((x) => x.v.opp > 0);
+      if (defenders.length === 0) continue;
+      const sum = defenders.reduce((acc, x) => addOpen(acc, x.v), zeroOpen());
+      total = addOpen(total, sum);
+      groups++;
+      body2.push(`<tr class="grp"><th>vs ${opener} open</th>${openCells(sum)}</tr>`);
+      for (const d of defenders) body2.push(`<tr class="sub"><th>in ${d.seat}</th>${openCells(d.v)}</tr>`);
+    }
+    return table("Facing a raise (3-bet spot)", [
+      "Raiser",
+      ["Faced", "First decision facing exactly one raise"],
+      "Fold",
+      "Call",
+      ["3-bet", "Re-raised"]
+    ], body2, groups > 1 ? `<tr><th>All</th>${openCells(total)}</tr>` : "");
+  }
+  function facingA3bet(cells) {
+    const rows = cells.filter((x) => n$1(x.c.vs3betOpp) > 0);
+    const sum = { opp: 0, fold: 0, call: 0, four: 0 };
+    const line = (opp, fold2, call, four) => `${count(opp)}${rate(fold2, opp)}${rate(call, opp)}${rate(four, opp)}`;
+    const body2 = rows.map(({ seat, c }) => {
+      sum.opp += n$1(c.vs3betOpp);
+      sum.fold += n$1(c.vs3betFold);
+      sum.call += n$1(c.vs3betCall);
+      sum.four += n$1(c.vs3bet4bet);
+      return `<tr><th>${seat}</th>${line(n$1(c.vs3betOpp), n$1(c.vs3betFold), n$1(c.vs3betCall), n$1(c.vs3bet4bet))}</tr>`;
+    });
+    return table("Opened, then faced a 3-bet", [
+      ["Seat", "The seat he opened from"],
+      "Faced",
+      "Fold",
+      "Call",
+      ["4-bet", "Re-raised the 3-bet"]
+    ], body2, rows.length > 1 ? `<tr><th>All</th>${line(sum.opp, sum.fold, sum.call, sum.four)}</tr>` : "");
+  }
+  const ROLES = [
+    { role: "ip", label: "In position" },
+    { role: "oop", label: "Out of position" }
+  ];
+  function roleCells(stats, ring2) {
+    const out = [];
+    for (const { role, label } of ROLES) {
+      const c = stats.postflop?.[`${ring2}:${role}`];
+      if (c) out.push({ label, c });
+    }
+    return out;
+  }
+  const POSITION_TIP = "Worked out street by street: in position = last to act among the players still in the hand.";
+  function postflopActions(rows) {
+    const body2 = rows.map(({ label, c }) => {
+      const aggressive = n$1(c.bets) + n$1(c.raises);
+      const af = n$1(c.calls) === 0 ? aggressive > 0 ? "∞" : "–" : (aggressive / n$1(c.calls)).toFixed(1);
+      return `<tr><th>${label}</th>${count(c.bets)}${count(c.raises)}${count(c.calls)}${count(c.checks)}${count(c.folds)}<td class="num" title="(bets + raises) / calls">${af}</td></tr>`;
+    });
+    return table("Postflop actions", [
+      ["Role", POSITION_TIP],
+      "Bet",
+      "Raise",
+      "Call",
+      "Check",
+      "Fold",
+      ["AF", "(bets + raises) / calls"]
+    ], body2);
+  }
+  function postflopRates(rows) {
+    const body2 = rows.map(({ label, c }) => `<tr><th>${label}</th>${rate(n$1(c.cbet), n$1(c.cbetOpp))}${rate(n$1(c.foldToCbet), n$1(c.foldToCbetOpp))}${rate(n$1(c.foldToBet), n$1(c.facingBet))}</tr>`);
+    return table("Postflop rates", [
+      ["Role", POSITION_TIP],
+      ["C-bet", "Preflop aggressor, first to act on the flop with nobody having bet: how often he bet"],
+      ["Fold to c-bet", "Facing the preflop aggressor's first flop bet: how often he folded"],
+      ["Fold to bet", "Any street: folded when facing a bet or raise"]
+    ], body2);
+  }
+  function cardHtml(card) {
+    const red = card.suit === "h" || card.suit === "d";
+    return `<span class="${red ? "red" : "blk"}">${esc$2(cardToString(card))}</span>`;
+  }
+  function showdowns(stats, ring2) {
+    const records = (stats.showdowns ?? []).filter((r) => r.ring === ring2).slice(-12).reverse();
+    const body2 = records.map((r) => `<tr><td class="num">#${n$1(r.handNum)}</td><td class="cards">${r.cards.map(cardHtml).join(" ")}</td><th>${esc$2(String(r.pos))}</th><td>${esc$2(String(r.entry))}</td><td>${esc$2(r.aggressionStreet ?? "–")}</td><td class="${r.won ? "win" : "loss"}">${r.won ? "won" : "lost"}</td><td class="num">${n$1(r.potBB)}</td></tr>`);
+    return table("Showdowns, latest first", [
+      ["Hand", "Hand number in the table log"],
+      "Cards",
+      ["Seat", "Where he sat"],
+      ["Entry", "How he got into the pot: his highest preflop raise (open, 3bet, 4bet), else call, limp or check"],
+      ["Last bet", "Last street he bet or raised on"],
+      "Result",
+      ["Pot", "Pot in big blinds"]
+    ], body2);
+  }
+  function renderSeatTables(stats, ring2) {
+    const cells = seatCells(stats, ring2);
+    return preflopBySeat(cells) + facingAnOpen(cells) + facingA3bet(cells);
+  }
+  function renderPostflopTables(stats, ring2) {
+    const roles = roleCells(stats, ring2);
+    return postflopActions(roles) + postflopRates(roles);
+  }
+  function renderShowdownTable(stats, ring2) {
+    return showdowns(stats, ring2);
+  }
+  const POSITION_LEGEND = `EP = UTG and UTG+1, MP = the seats in between (MP, HJ), then CO, BTN, SB, BB. Dimmed = fewer than ${THIN} samples. Counted from the table log, so hands seen before the position rework are in the totals above but not in these tables.`;
+  const n = (v) => v ?? 0;
+  function foldToBet(stats) {
+    let num = 0, den = 0;
+    for (const cell of Object.values(stats.postflop ?? {})) {
+      num += n(cell.foldToBet);
+      den += n(cell.facingBet);
+    }
+    return { num, den };
+  }
+  function overallCells(stats) {
+    const c = stats.counters;
+    const ftb = foldToBet(stats);
+    return [
+      {
+        label: "VPIP",
+        kind: "rate",
+        num: c.vpipAct,
+        den: c.vpipOpp,
+        tip: "Put money in voluntarily before the flop (a call or a raise, not a blind posted)"
+      },
+      {
+        label: "PFR",
+        kind: "rate",
+        num: c.pfrAct,
+        den: c.pfrOpp,
+        tip: "Raised before the flop"
+      },
+      {
+        label: "3B",
+        kind: "rate",
+        num: c.threeBetAct,
+        den: c.threeBetOpp,
+        tip: "3-bet: re-raised when facing exactly one raise"
+      },
+      {
+        label: "F3B",
+        kind: "rate",
+        num: n(c.foldTo3betAct),
+        den: n(c.foldTo3betOpp),
+        tip: "Fold to 3-bet: opened, got re-raised, and folded"
+      },
+      {
+        label: "RFI",
+        kind: "rate",
+        num: n(c.rfiAct),
+        den: n(c.rfiOpp),
+        tip: "Raised first in: opened a pot nobody had entered"
+      },
+      {
+        label: "Limp",
+        kind: "rate",
+        num: n(c.limp),
+        den: c.vpipOpp,
+        tip: "Called into a pot nobody had raised, or completed from the small blind"
+      },
+      {
+        label: "CB",
+        kind: "rate",
+        num: n(c.cbetMade),
+        den: n(c.cbetMadeOpp),
+        tip: "C-bet: raised preflop, then bet the flop when it was checked to them or they were first"
+      },
+      {
+        label: "FCB",
+        kind: "rate",
+        num: c.cbetFold,
+        den: c.cbetOpp,
+        tip: "Fold to c-bet: folded to the preflop raiser's first flop bet"
+      },
+      {
+        label: "FvB",
+        kind: "rate",
+        num: ftb.num,
+        den: ftb.den,
+        tip: "Fold to a bet: folded when facing a bet or raise after the flop, any street"
+      },
+      {
+        label: "AF",
+        kind: "ratio",
+        num: c.bets + c.raises,
+        den: c.calls,
+        tip: "Aggression factor after the flop: (bets + raises) / calls"
+      },
+      {
+        label: "WTSD",
+        kind: "rate",
+        num: n(c.showdowns),
+        den: n(c.sawFlop),
+        tip: "Went to showdown: of the flops they saw, how many reached a showdown"
+      },
+      {
+        label: "W$SD",
+        kind: "rate",
+        num: n(c.showdownWins),
+        den: n(c.showdowns),
+        tip: "Won money at showdown: of their showdowns, how many they won"
+      }
+    ];
+  }
+  function esc$1(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function cellValue(cell) {
+    if (cell.kind === "ratio") {
+      if (cell.den === 0) return cell.num > 0 ? "∞" : "–";
+      return (cell.num / cell.den).toFixed(1);
+    }
+    return cell.den > 0 ? `${Math.round(cell.num / cell.den * 100)}` : "–";
+  }
+  function renderStatGrid(cells) {
+    return '<div class="stat-grid">' + cells.map((cell) => {
+      const value = cellValue(cell);
+      const empty = value === "–";
+      const sample = `${cell.num}/${cell.den}`;
+      const thin = !empty && (cell.kind === "ratio" ? cell.num + cell.den : cell.den) < THIN;
+      const tip = `${cell.tip}. ${empty ? "No chances yet." : `${sample}${cell.kind === "rate" ? " chances" : ""}.`}`;
+      return `<div class="sg-cell${thin ? " thin" : ""}${empty ? " empty" : ""}" title="${esc$1(tip)}"><span class="sg-label">${cell.label}</span><span class="sg-value">${value}${cell.kind === "rate" && !empty ? "<i>%</i>" : ""}</span><span class="sg-n">${empty ? "&nbsp;" : sample}</span></div>`;
+    }).join("") + "</div>";
+  }
+  const CLICK_SLOP = 4;
+  const KEEP_VISIBLE = 40;
+  class Widget {
+    el;
+    body;
+    titleEl;
+    pill;
+    opts;
+    layout;
+    shown = false;
+    constructor(parent, opts) {
+      this.opts = opts;
+      this.layout = getWidgetLayout(opts.id) ?? { ...opts.defaults };
+      this.el = document.createElement("div");
+      this.el.className = "cw";
+      this.el.dataset.id = opts.id;
+      this.el.hidden = true;
+      this.el.innerHTML = `
+      <div class="cw-head">
+        <span class="cw-title"></span>
+        <span class="cw-actions">
+          <button class="cw-min" title="Collapse">–</button>
+          <button class="cw-close" title="Close">×</button>
+        </span>
+      </div>
+      <div class="cw-body"></div>
+      <div class="cw-grip" title="Drag to resize"></div>`;
+      this.titleEl = this.el.querySelector(".cw-title");
+      this.body = this.el.querySelector(".cw-body");
+      this.pill = document.createElement("button");
+      this.pill.className = "cw-pill";
+      this.pill.hidden = true;
+      this.pill.title = `Open ${opts.shortTitle} (drag to move)`;
+      this.pill.textContent = `+ ${opts.shortTitle}`;
+      parent.appendChild(this.el);
+      parent.appendChild(this.pill);
+      this.el.querySelector(".cw-min").addEventListener("click", () => this.setCollapsed(true));
+      this.el.querySelector(".cw-close").addEventListener("click", () => {
+        this.close();
+        this.opts.onClose?.();
+      });
+      this.dragToMove(this.el.querySelector(".cw-head"));
+      this.dragToMove(this.pill, () => this.setCollapsed(false));
+      this.dragToResize(this.el.querySelector(".cw-grip"));
+      window.addEventListener("resize", () => {
+        if (this.shown) this.place();
+      }, { passive: true });
+    }
+    setTitle(html) {
+      if (this.titleEl.innerHTML !== html) this.titleEl.innerHTML = html;
+    }
+    get isOpen() {
+      return this.shown;
+    }
+    get isCollapsed() {
+      return this.layout.collapsed;
+    }
+    open() {
+      this.shown = true;
+      this.render();
+    }
+    close() {
+      this.shown = false;
+      this.render();
+    }
+    /** Opens it from the collapsed button as well. */
+    expand() {
+      this.shown = true;
+      if (this.layout.collapsed) this.setCollapsed(false);
+      else this.render();
+    }
+    setCollapsed(collapsed) {
+      this.layout.collapsed = collapsed;
+      this.save();
+      this.render();
+    }
+    render() {
+      this.el.hidden = !this.shown || this.layout.collapsed;
+      this.pill.hidden = !this.shown || !this.layout.collapsed;
+      if (this.shown) this.place();
+    }
+    /** Puts the window (or its button) where the layout says, kept on screen; returns where that was. */
+    place() {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const minW = this.opts.minW ?? 220, minH = this.opts.minH ?? 120;
+      const w = Math.max(minW, Math.min(this.layout.w, vw - 8));
+      const h = Math.max(minH, Math.min(this.layout.h, vh - 8));
+      let x = this.layout.x * vw, y = this.layout.y * vh;
+      x = Math.min(Math.max(x, KEEP_VISIBLE - w), vw - KEEP_VISIBLE);
+      y = Math.min(Math.max(y, 0), vh - KEEP_VISIBLE);
+      x = Math.round(x);
+      y = Math.round(y);
+      const target = this.layout.collapsed ? this.pill : this.el;
+      target.style.transform = `translate(${x}px, ${y}px)`;
+      if (!this.layout.collapsed) {
+        this.el.style.width = `${Math.round(w)}px`;
+        this.el.style.height = `${Math.round(h)}px`;
+      }
+      return { x, y };
+    }
+    save() {
+      setWidgetLayout(this.opts.id, this.layout);
+    }
+    /**
+     * Dragging `handle` moves the window. A press that does not travel counts as
+     * a click and calls `onClick`. Presses on the window's own buttons and fields
+     * are left alone.
+     */
+    dragToMove(handle, onClick) {
+      handle.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        if (handle !== this.pill && e.target.closest("button, input, textarea, select, a")) return;
+        e.preventDefault();
+        const startX = e.clientX, startY = e.clientY;
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const origX = this.layout.x * vw, origY = this.layout.y * vh;
+        let moved = false;
+        handle.setPointerCapture(e.pointerId);
+        const move = (ev) => {
+          const dx = ev.clientX - startX, dy = ev.clientY - startY;
+          if (!moved && Math.abs(dx) + Math.abs(dy) < CLICK_SLOP) return;
+          moved = true;
+          this.layout.x = (origX + dx) / vw;
+          this.layout.y = (origY + dy) / vh;
+          this.place();
+        };
+        const end = () => {
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", end);
+          handle.removeEventListener("pointercancel", end);
+          if (moved) {
+            const at = this.place();
+            this.layout.x = at.x / vw;
+            this.layout.y = at.y / vh;
+            this.save();
+          } else {
+            onClick?.();
+          }
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", end);
+        handle.addEventListener("pointercancel", end);
+      });
+    }
+    dragToResize(grip) {
+      grip.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const startX = e.clientX, startY = e.clientY;
+        const origW = this.el.offsetWidth, origH = this.el.offsetHeight;
+        grip.setPointerCapture(e.pointerId);
+        const move = (ev) => {
+          this.layout.w = Math.max(this.opts.minW ?? 220, origW + ev.clientX - startX);
+          this.layout.h = Math.max(this.opts.minH ?? 120, origH + ev.clientY - startY);
+          this.place();
+        };
+        const end = () => {
+          grip.removeEventListener("pointermove", move);
+          grip.removeEventListener("pointerup", end);
+          grip.removeEventListener("pointercancel", end);
+          this.save();
+        };
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", end);
+        grip.addEventListener("pointercancel", end);
+      });
+    }
+  }
+  const NOTE_SAVE_DELAY_MS = 600;
+  let widget = null;
+  let deps;
+  let content;
+  let notesBox;
+  let notesField;
+  let currentPid = null;
+  let ring;
+  let lastHtml = "";
+  const openSections = /* @__PURE__ */ new Set(["seat"]);
+  let noteTimer = null;
+  function initPlayerPanel(root, panelDeps) {
+    deps = panelDeps;
+    widget = new Widget(root, {
+      id: "player",
+      shortTitle: "Player",
+      defaults: { x: 0.7, y: 0.08, w: 440, h: 600, collapsed: false },
+      minW: 300,
+      minH: 200,
+      onClose: () => select(null)
+    });
+    widget.body.innerHTML = `
+    <div class="pp-content"></div>
+    <div class="pp-notes">
+      <label>Your notes</label>
+      <textarea spellcheck="false" placeholder="What you noticed about this player…"></textarea>
+    </div>`;
+    content = widget.body.querySelector(".pp-content");
+    notesBox = widget.body.querySelector(".pp-notes");
+    notesField = notesBox.querySelector("textarea");
+    widget.body.addEventListener("click", (e) => {
+      const el = e.target;
+      const chip = el.closest(".ring-chip[data-ring]");
+      if (chip) {
+        ring = chip.dataset.ring;
+        render();
+        return;
+      }
+      if (el.closest('[data-act="exploit"]') && currentPid) deps.onExploit(currentPid);
+    });
+    widget.body.addEventListener("toggle", (e) => {
+      const details = e.target;
+      const sec = details.dataset?.sec;
+      if (!sec) return;
+      if (details.open) openSections.add(sec);
+      else openSections.delete(sec);
+    }, true);
+    notesField.addEventListener("input", () => {
+      const pid = currentPid;
+      if (!pid || pid === HERO_PID) return;
+      const name = deps.statsOf(pid)?.displayName ?? "";
+      if (noteTimer) clearTimeout(noteTimer);
+      noteTimer = setTimeout(() => {
+        noteTimer = null;
+        void saveNote(pid, name, notesField.value);
+      }, NOTE_SAVE_DELAY_MS);
+    });
+  }
+  function togglePlayer(pid) {
+    if (!widget) return;
+    if (currentPid === pid && widget.isOpen && !widget.isCollapsed) {
+      widget.close();
+      select(null);
+      return;
+    }
+    select(pid);
+    widget.expand();
+  }
+  function refreshPlayerPanel() {
+    if (widget?.isOpen && currentPid) render();
+  }
+  function select(pid) {
+    flushNote();
+    if (pid !== currentPid) ring = void 0;
+    currentPid = pid;
+    lastHtml = "";
+    deps.onSelect(pid);
+    if (!pid) return;
+    render();
+    void loadNote(pid);
+  }
+  async function loadNote(pid) {
+    notesBox.hidden = pid === HERO_PID;
+    if (pid === HERO_PID) return;
+    notesField.value = "";
+    await ensureNotes([pid]);
+    if (currentPid === pid) notesField.value = noteText(pid);
+  }
+  function flushNote() {
+    if (!noteTimer || !currentPid || currentPid === HERO_PID) return;
+    clearTimeout(noteTimer);
+    noteTimer = null;
+    void saveNote(currentPid, deps.statsOf(currentPid)?.displayName ?? "", notesField.value);
+  }
+  function esc(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function render() {
+    if (!widget || !currentPid) return;
+    const pid = currentPid;
+    const isHero = pid === HERO_PID;
+    const stats = deps.statsOf(pid);
+    const name = isHero ? "You" : stats?.displayName ?? "Player";
+    widget.setTitle(`${esc(name)}${stats ? ` <small>${stats.handsSeen} hands</small>` : ""}`);
+    const html = stats ? body(stats, isHero) : '<p class="placeholder">No hands counted for this player yet.</p>';
+    if (html === lastHtml) return;
+    lastHtml = html;
+    const scroll = widget.body.scrollTop;
+    content.innerHTML = html;
+    widget.body.scrollTop = scroll;
+  }
+  function body(stats, isHero) {
+    const type = playerType(stats);
+    const head = type ? `<div class="pp-type"><span class="sb-type t-${type.toLowerCase()}">${type}</span> ${esc(TYPE_INFO[type].plays)}</div>` + (isHero ? '<div class="pp-counter">This is how your numbers look to an opponent who tracks you.</div>' : `<div class="pp-counter">${esc(TYPE_INFO[type].counter)}</div>`) : `<div class="pp-type muted">${stats.handsSeen < MIN_HANDS_FOR_TYPE ? `Type shown from ${MIN_HANDS_FOR_TYPE} hands.` : "Numbers sit between two types."}</div>`;
+    const actions = isHero ? "" : `
+    <div class="pp-actions">
+      <button data-act="exploit" title="Ask the AI how to exploit this player">🎯 Exploit read</button>
+      <span class="muted">answer shows in the side panel for now</span>
+    </div>`;
+    const rings = ringsWithData(stats);
+    if (!ring || !rings.some((r) => r.ring === ring)) ring = defaultRing(rings);
+    const bySeat = positionalHands(stats);
+    let split = "";
+    if (ring) {
+      const chips = rings.map((r) => `<button class="ring-chip" data-ring="${r.ring}"${r.ring === ring ? " data-on" : ""}>${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join("");
+      const sd = (stats.showdowns ?? []).filter((r) => r.ring === ring).length;
+      split = `<div class="pp-rings">${chips}</div>` + fold("seat", "By seat", renderSeatTables(stats, ring)) + fold("pos", "In / out of position", renderPostflopTables(stats, ring)) + fold("sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats, ring)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
+    } else {
+      split = '<p class="placeholder">No seat data yet: it fills in as hands finish.</p>';
+    }
+    return head + `<div class="pp-sub">All seats and table sizes · ${stats.handsSeen} hands` + (bySeat < stats.handsSeen ? ` · ${bySeat} split by seat` : "") + "</div>" + renderStatGrid(overallCells(stats)) + actions + split;
+  }
+  function fold(sec, title, inner) {
+    const open = openSections.has(sec) ? " open" : "";
+    const content2 = inner || '<p class="placeholder">Nothing counted here yet.</p>';
+    return `<details data-sec="${sec}"${open}><summary>${title}</summary>${content2}</details>`;
+  }
+  let opponents = {};
+  let hero = null;
+  let started = false;
+  async function startOverlay(onExploit) {
+    if (started) return;
+    started = true;
+    await loadLayout();
+    const root = overlayRoot();
+    initSeatHud(root, (pid) => togglePlayer(pid));
+    initPlayerPanel(root, {
+      statsOf: (pid) => pid === HERO_PID ? hero : opponents[pid] ?? null,
+      onExploit,
+      onSelect: setSelectedBadge
+    });
+    watchNotes(() => refreshBadges());
+  }
+  function updateOverlayStats(stats, heroStats2) {
+    if (!started) return;
+    opponents = stats;
+    hero = heroStats2;
+    updateSeatHud(stats, heroStats2);
+    refreshPlayerPanel();
+    void ensureNotes(seatedPlayerIds()).then((loaded) => {
+      if (loaded) refreshBadges();
+    });
   }
   const POKERNOW_COLORS = {
     red: "#e41a1c",
@@ -2368,8 +3160,8 @@
     if (!healthCheck()) return;
     await loadFromStorage();
     detectHero();
-    setOverlaysEnabled(true);
-    updateOverlays(getAllStats(), (pid) => chrome.runtime.sendMessage({ type: "EXPLOIT_REQUEST", playerId: pid, stats: getAllStats() }));
+    await startOverlay(requestExploit);
+    updateOverlayStats(getAllStats(), getHeroStatsSnapshot());
     setTimeout(autoPull, INITIAL_PULL_DELAY_MS);
     setInterval(() => {
       if (Date.now() - lastPullAt >= SAFETY_POLL_MS) autoPull();
@@ -2398,12 +3190,16 @@
     await waitForSelector(SEL.SEATS, SEATS_WAIT_MS);
     reportMissingSelectors();
     detectHero();
+    updateOverlayStats(getAllStats(), getHeroStatsSnapshot());
     startWatching(onHandEnd);
     startStreetWatcher(onStreetChange);
     startTurnWatcher(onHeroTurn, onTurnEnd);
     startPopoverWatcher(getAllStats);
     const heroEl = document.querySelector(SEL.HERO);
     console.log("[PokerNow Copilot] Active — hero:", heroEl ? readSeatIdentity(heroEl).displayName || "(unnamed)" : "(not seated)");
+  }
+  function requestExploit(playerId) {
+    chrome.runtime.sendMessage({ type: "EXPLOIT_REQUEST", playerId, stats: getAllStats() });
   }
   function handlePullRequest(sendResponse) {
     const { gameState, nameToIdMap: nameToIdMap2 } = snapshotGameState();
@@ -2541,7 +3337,7 @@
     detectHero();
     const gameId = getGameId();
     if (gameId && log.cursor !== null) await setHandCursor(gameId, log.cursor);
-    updateOverlays(opponentStats, (pid) => chrome.runtime.sendMessage({ type: "EXPLOIT_REQUEST", playerId: pid, stats: opponentStats }));
+    updateOverlayStats(opponentStats, heroStats2);
     chrome.runtime.sendMessage({ type: "STATS_UPDATE", stats: opponentStats });
     chrome.runtime.sendMessage({ type: "GAME_STATE_UPDATE", gameState });
     if (heroStats2) {

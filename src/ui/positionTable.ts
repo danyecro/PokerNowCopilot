@@ -20,7 +20,7 @@ export const RING_LABEL: Record<RingSize, string> = {
 };
 
 /** A rate over fewer samples than this is shown dimmed. */
-const THIN = 5;
+export const THIN = 5;
 /** Showdown rows listed per table size. */
 const SHOWDOWN_ROWS = 12;
 
@@ -244,23 +244,38 @@ function showdowns(stats: PlayerStats, ring: RingSize): string {
 
 // ── Whole view ───────────────────────────────────────────────────────────────
 
+// The view comes in three parts so the table overlay can show each behind its
+// own fold-out; the side panel still shows them all at once.
+
+/** Preflop by seat, facing an open, and the opener facing a 3-bet. Empty when there is nothing. */
+export function renderSeatTables(stats: PlayerStats, ring: RingSize): string {
+  const cells = seatCells(stats, ring);
+  return preflopBySeat(cells) + facingAnOpen(cells) + facingA3bet(cells);
+}
+
+/** Postflop actions and rates in and out of position. Empty when there is nothing. */
+export function renderPostflopTables(stats: PlayerStats, ring: RingSize): string {
+  const roles = roleCells(stats, ring);
+  return postflopActions(roles) + postflopRates(roles);
+}
+
+/** The latest showdowns at this table size. Empty when there are none. */
+export function renderShowdownTable(stats: PlayerStats, ring: RingSize): string {
+  return showdowns(stats, ring);
+}
+
+export const POSITION_LEGEND =
+  'EP = UTG and UTG+1, MP = the seats in between (MP, HJ), then CO, BTN, SB, BB. '
+  + `Dimmed = fewer than ${THIN} samples. Counted from the table log, so hands seen before the `
+  + 'position rework are in the totals above but not in these tables.';
+
 /** The tables for one player at one table size. */
 export function renderPositionDetail(stats: PlayerStats, ring: RingSize): string {
-  const cells = seatCells(stats, ring);
-  const roles = roleCells(stats, ring);
-  const tables = [
-    preflopBySeat(cells),
-    facingAnOpen(cells),
-    facingA3bet(cells),
-    postflopActions(roles),
-    postflopRates(roles),
-    showdowns(stats, ring),
-  ].join('');
+  const tables = renderSeatTables(stats, ring)
+    + renderPostflopTables(stats, ring)
+    + renderShowdownTable(stats, ring);
   if (!tables) {
     return '<span class="placeholder">No seat data at this table size yet — it fills in as hands finish.</span>';
   }
-  return tables
-    + '<div class="pos-legend">EP = UTG and UTG+1, MP = the seats in between (MP, HJ), then CO, BTN, SB, BB. '
-    + 'Dimmed = fewer than 5 samples. Counted from the table log, so hands seen before the '
-    + 'position rework are in the totals above but not in these tables.</div>';
+  return tables + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
 }
