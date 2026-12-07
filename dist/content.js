@@ -503,7 +503,7 @@
     if (denominator === 0) return 0;
     return Math.round(numerator / denominator * 1e3) / 1e3;
   }
-  const n$2 = (v) => v ?? 0;
+  const n$3 = (v) => v ?? 0;
   function createEmptyStats(playerId, displayName) {
     return {
       playerId,
@@ -616,7 +616,7 @@
   function addCounters(a, b) {
     const out = { ...a };
     for (const [k, v] of Object.entries(b)) {
-      if (typeof v === "number") out[k] = n$2(out[k]) + v;
+      if (typeof v === "number") out[k] = n$3(out[k]) + v;
     }
     return out;
   }
@@ -666,31 +666,31 @@
     if (f.vpip) c.vpipAct++;
     c.pfrOpp++;
     if (f.pfr) c.pfrAct++;
-    if (f.limp) c.limp = n$2(c.limp) + 1;
+    if (f.limp) c.limp = n$3(c.limp) + 1;
     if (f.rfiOpp) {
-      c.rfiOpp = n$2(c.rfiOpp) + 1;
-      if (f.rfi) c.rfiAct = n$2(c.rfiAct) + 1;
+      c.rfiOpp = n$3(c.rfiOpp) + 1;
+      if (f.rfi) c.rfiAct = n$3(c.rfiAct) + 1;
     }
     if (f.vsOpen) {
       c.threeBetOpp++;
       if (f.vsOpen.move === "raise") c.threeBetAct++;
     }
     if (f.vs3bet) {
-      c.fourBetOpp = n$2(c.fourBetOpp) + 1;
-      if (f.vs3bet.move === "raise") c.fourBetAct = n$2(c.fourBetAct) + 1;
+      c.fourBetOpp = n$3(c.fourBetOpp) + 1;
+      if (f.vs3bet.move === "raise") c.fourBetAct = n$3(c.fourBetAct) + 1;
       if (f.vs3bet.asOpener) {
-        c.foldTo3betOpp = n$2(c.foldTo3betOpp) + 1;
-        if (f.vs3bet.move === "fold") c.foldTo3betAct = n$2(c.foldTo3betAct) + 1;
+        c.foldTo3betOpp = n$3(c.foldTo3betOpp) + 1;
+        if (f.vs3bet.move === "fold") c.foldTo3betAct = n$3(c.foldTo3betAct) + 1;
       }
     }
-    if (f.sawFlop) c.sawFlop = n$2(c.sawFlop) + 1;
+    if (f.sawFlop) c.sawFlop = n$3(c.sawFlop) + 1;
     for (const [role, t] of Object.entries(f.postflop)) {
       c.bets += t.bets;
       c.raises += t.raises;
       c.calls += t.calls;
       if (t.cbetOpp) {
-        c.cbetMadeOpp = n$2(c.cbetMadeOpp) + 1;
-        if (t.cbet) c.cbetMade = n$2(c.cbetMade) + 1;
+        c.cbetMadeOpp = n$3(c.cbetMadeOpp) + 1;
+        if (t.cbet) c.cbetMade = n$3(c.cbetMade) + 1;
       }
       if (t.foldToCbetOpp) {
         c.cbetOpp++;
@@ -716,8 +716,8 @@
       stats.postflop[key] = cell;
     }
     if (f.showdown) {
-      c.showdowns = n$2(c.showdowns) + 1;
-      if (f.wonPot) c.showdownWins = n$2(c.showdownWins) + 1;
+      c.showdowns = n$3(c.showdowns) + 1;
+      if (f.wonPot) c.showdownWins = n$3(c.showdownWins) + 1;
     }
     if (f.bucket) {
       const key = `${f.ring}:${f.bucket}`;
@@ -2071,7 +2071,7 @@
       latest
     };
   }
-  const css = "/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,\n   and the page's styles do not reach in (inherited ones are reset on :host). */\n\n:host {\n  all: initial;\n  --bg: rgba(15, 20, 30, 0.94);\n  --bg-soft: rgba(255, 255, 255, 0.05);\n  --line: rgba(107, 218, 255, 0.35);\n  --line-soft: rgba(255, 255, 255, 0.08);\n  --text: #e5e7eb;\n  --muted: #8b95a5;\n  --dim: #5b6575;\n  --accent: #93c5fd;\n  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n  color: var(--text);\n}\n\n[hidden] { display: none !important; }\n\nbutton {\n  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;\n}\n\n.muted { color: var(--muted); }\n.placeholder { color: var(--muted); margin: 6px 0; }\n\n/* ── Seat badges ─────────────────────────────────────────────────────────── */\n\n.seat-layer { position: absolute; inset: 0; pointer-events: none; }\n\n.seat-badge {\n  position: absolute; top: 0; left: 0;\n  display: flex; align-items: center; gap: 4px;\n  padding: 1px 7px;\n  background: rgba(17, 24, 39, 0.9);\n  border: 1px solid var(--line);\n  border-radius: 9px;\n  font-size: 12px; line-height: 17px; white-space: nowrap;\n  color: var(--text);\n  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.seat-badge:hover { border-color: rgba(107, 218, 255, 0.8); }\n.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }\n.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }\n.seat-badge.hero { border-style: dashed; }\n.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }\n.sb-n { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }\n.sb-note { color: #fbbf24; font-size: 8px; }\n.sb-mark:empty { display: none; }\n\n/* Player types: targets warm, regulars cool, wild ones red. */\n.sb-type {\n  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;\n  padding: 0 4px; border-radius: 4px; background: var(--bg-soft);\n}\n.t-fish    { color: #f59e0b; }\n.t-station { color: #eab308; }\n.t-maniac  { color: #ef4444; }\n.t-lag     { color: #fb923c; }\n.t-tag     { color: #38bdf8; }\n.t-rock    { color: #94a3b8; }\n.t-nit     { color: #7c8aa0; }\n\n/* ── Windows ─────────────────────────────────────────────────────────────── */\n\n.cw {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column;\n  background: var(--bg);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);\n  overflow: hidden;\n  pointer-events: auto;\n}\n.cw-head {\n  display: flex; align-items: center; gap: 8px;\n  padding: 6px 8px 6px 10px;\n  background: rgba(255, 255, 255, 0.04);\n  border-bottom: 1px solid var(--line-soft);\n  cursor: move; user-select: none; touch-action: none;\n}\n.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }\n.cw-actions { display: flex; gap: 2px; }\n.cw-actions button {\n  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;\n}\n.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }\n.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }\n.cw-grip {\n  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;\n  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,\n    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);\n}\n.cw-pill {\n  position: absolute; top: 0; left: 0;\n  padding: 3px 10px;\n  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;\n  font-weight: 700; color: var(--accent);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);\n  pointer-events: auto; touch-action: none; user-select: none;\n}\n.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }\n\n/* ── Player panel ────────────────────────────────────────────────────────── */\n\n.pp-type { margin-bottom: 2px; }\n.pp-counter { color: var(--muted); margin-bottom: 6px; }\n.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }\n.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }\n.pp-actions button {\n  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;\n  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;\n}\n.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }\n.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }\n.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }\n.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }\n.pp-notes textarea {\n  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;\n  background: rgba(0, 0, 0, 0.3); color: var(--text);\n  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;\n  font: inherit;\n}\n.pp-notes textarea:focus { outline: none; border-color: var(--line); }\n\ndetails { border-top: 1px solid var(--line-soft); margin-top: 6px; }\nsummary {\n  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;\n}\nsummary small { color: var(--muted); font-weight: 400; }\n\n/* ── Stat grid ───────────────────────────────────────────────────────────── */\n\n.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }\n.sg-cell {\n  display: flex; flex-direction: column; align-items: flex-start;\n  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);\n  cursor: help;\n}\n.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }\n.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }\n.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }\n.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }\n.sg-cell.empty .sg-value { color: #3a4252; }\n\n/* ── Split tables (shared with the side panel's look) ────────────────────── */\n\n.ring-chip {\n  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;\n  padding: 1px 8px; font-size: 10px;\n}\n.ring-chip small { color: #6b7280; margin-left: 2px; }\n.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }\n.ring-chip[data-on] small { color: #93c5fd; }\n\n.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }\n.pos-table caption {\n  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;\n  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;\n}\n.pos-table th, .pos-table td {\n  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;\n}\n.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }\n.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }\n.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }\n.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }\n.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }\n.pos-table td.none { color: #374151; }\n.pos-table tr.grp th { color: #93c5fd; }\n.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }\n.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.cards .red { color: #f87171; }\n.pos-table td.win { color: #4ade80; }\n.pos-table td.loss { color: #f87171; }\n.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }\n";
+  const css = "/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,\n   and the page's styles do not reach in (inherited ones are reset on :host). */\n\n:host {\n  all: initial;\n  --bg: rgba(15, 20, 30, 0.94);\n  --bg-soft: rgba(255, 255, 255, 0.05);\n  --line: rgba(107, 218, 255, 0.35);\n  --line-soft: rgba(255, 255, 255, 0.08);\n  --text: #e5e7eb;\n  --muted: #8b95a5;\n  --dim: #5b6575;\n  --accent: #93c5fd;\n  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n  color: var(--text);\n}\n\n[hidden] { display: none !important; }\n\nbutton {\n  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;\n}\n\n.muted { color: var(--muted); }\n.placeholder { color: var(--muted); margin: 6px 0; }\n\n/* ── Seat badges ─────────────────────────────────────────────────────────── */\n\n.seat-layer { position: absolute; inset: 0; pointer-events: none; }\n\n.seat-badge {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column; align-items: center;\n  padding: 1px 7px;\n  background: rgba(17, 24, 39, 0.9);\n  border: 1px solid var(--line);\n  border-radius: 9px;\n  font-size: 12px; line-height: 17px; white-space: nowrap;\n  color: var(--text);\n  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.seat-badge:hover { border-color: rgba(107, 218, 255, 0.8); }\n.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }\n.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }\n.seat-badge.hero { border-style: dashed; }\n.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }\n.sb-n { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }\n.sb-note { color: #fbbf24; font-size: 8px; }\n.sb-row { display: flex; align-items: center; gap: 4px; }\n/* Stand-out markers: filled when sure, hollow while only leaning. */\n.sb-mark { font-size: 10px; font-weight: 700; color: #fbbf24; }\n.sb-mark.lean { color: #a78b4f; }\n.sb-edge {\n  max-width: 150px; overflow: hidden; text-overflow: ellipsis;\n  font-size: 10px; line-height: 14px; color: #fcd34d;\n  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;\n}\n.sb-edge.tendency { color: #a8a29e; }\n\n/* Player types: targets warm, regulars cool, wild ones red. */\n.sb-type {\n  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;\n  padding: 0 4px; border-radius: 4px; background: var(--bg-soft);\n}\n.t-fish    { color: #f59e0b; }\n.t-station { color: #eab308; }\n.t-maniac  { color: #ef4444; }\n.t-lag     { color: #fb923c; }\n.t-tag     { color: #38bdf8; }\n.t-rock    { color: #94a3b8; }\n.t-nit     { color: #7c8aa0; }\n\n/* ── Windows ─────────────────────────────────────────────────────────────── */\n\n.cw {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column;\n  background: var(--bg);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);\n  overflow: hidden;\n  pointer-events: auto;\n}\n.cw-head {\n  display: flex; align-items: center; gap: 8px;\n  padding: 6px 8px 6px 10px;\n  background: rgba(255, 255, 255, 0.04);\n  border-bottom: 1px solid var(--line-soft);\n  cursor: move; user-select: none; touch-action: none;\n}\n.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }\n.cw-actions { display: flex; gap: 2px; }\n.cw-actions button {\n  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;\n}\n.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }\n.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }\n.cw-grip {\n  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;\n  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,\n    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);\n}\n.cw-pill {\n  position: absolute; top: 0; left: 0;\n  padding: 3px 10px;\n  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;\n  font-weight: 700; color: var(--accent);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);\n  pointer-events: auto; touch-action: none; user-select: none;\n}\n.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }\n\n/* ── Player panel ────────────────────────────────────────────────────────── */\n\n.pp-type { margin-bottom: 2px; }\n.pp-counter { color: var(--muted); margin-bottom: 6px; }\n.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }\n.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }\n.pp-actions button {\n  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;\n  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;\n}\n.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }\n.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }\n.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }\n.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }\n.pp-notes textarea {\n  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;\n  background: rgba(0, 0, 0, 0.3); color: var(--text);\n  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;\n  font: inherit;\n}\n.pp-notes textarea:focus { outline: none; border-color: var(--line); }\n\ndetails { border-top: 1px solid var(--line-soft); margin-top: 6px; }\nsummary {\n  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;\n}\nsummary small { color: var(--muted); font-weight: 400; }\n\n/* ── Stat grid ───────────────────────────────────────────────────────────── */\n\n.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }\n.sg-cell {\n  display: flex; flex-direction: column; align-items: flex-start;\n  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);\n  cursor: help;\n}\n.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }\n.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }\n.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }\n.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }\n.sg-cell.empty .sg-value { color: #3a4252; }\n/* Outside the normal range: gold above, blue below; a frame when sure. */\n.sg-cell.mk-high .sg-value { color: #fbbf24; }\n.sg-cell.mk-low .sg-value { color: #60a5fa; }\n.sg-cell.mk-high.mk-notable { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6); }\n.sg-cell.mk-low.mk-notable { box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.6); }\n.sg-cell.mk-tendency .sg-value { opacity: 0.8; }\n\n/* ── Stand-out numbers ───────────────────────────────────────────────────── */\n\n.rd-head {\n  margin: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--muted);\n  text-transform: uppercase; letter-spacing: 0.5px;\n}\n.rd-head small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); margin-left: 4px; }\n.rd { display: flex; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }\n.rd:last-child { border-bottom: none; }\n.rd-mark { flex: none; width: 12px; color: #fbbf24; font-size: 11px; line-height: 17px; }\n.rd-tendency .rd-mark { color: #a78b4f; }\n.rd-low .rd-mark { color: #60a5fa; }\n.rd-low.rd-tendency .rd-mark { color: #5577a0; }\n.rd-main { min-width: 0; }\n.rd-title { font-weight: 600; }\n.rd-tendency .rd-title { color: #cbd5e1; font-weight: 500; }\n.rd-val { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }\n.rd-adv { font-size: 12px; color: #fde68a; }\n.rd-tendency .rd-adv { color: #b8b09a; }\n\n/* ── Split tables (shared with the side panel's look) ────────────────────── */\n\n.ring-chip {\n  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;\n  padding: 1px 8px; font-size: 10px;\n}\n.ring-chip small { color: #6b7280; margin-left: 2px; }\n.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }\n.ring-chip[data-on] small { color: #93c5fd; }\n\n.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }\n.pos-table caption {\n  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;\n  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;\n}\n.pos-table th, .pos-table td {\n  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;\n}\n.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }\n.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }\n.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }\n.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }\n.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }\n.pos-table td.none { color: #374151; }\n.pos-table tr.grp th { color: #93c5fd; }\n.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }\n.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.cards .red { color: #f87171; }\n.pos-table td.win { color: #4ade80; }\n.pos-table td.loss { color: #f87171; }\n.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }\n";
   const HOST_ID = "copilot-root";
   let shadow = null;
   function overlayRoot() {
@@ -2227,6 +2227,487 @@
     if (vpip >= 14 && vpip < 28 && raiseShare >= 0.6) return "TAG";
     return null;
   }
+  const STAT_MEANING = {
+    VPIP: {
+      label: "VPIP",
+      measures: "Put money in voluntarily before the flop (a call or a raise, not a blind posted)",
+      high: { title: "Plays too many hands", advice: "Value-bet thinner and bluff less; isolate them with good hands.", edge: "Isolate, value-bet thin" },
+      low: { title: "Plays very few hands", advice: "Steal their blinds; when they do put money in, give them credit.", edge: "Steal their blinds" }
+    },
+    PFR: {
+      label: "PFR",
+      measures: "Raised before the flop",
+      high: { title: "Raises a lot before the flop", advice: "3-bet them lighter for value and call their opens wider.", edge: "3-bet them for value" },
+      low: { title: "Rarely raises before the flop", advice: "When they do raise it is strong; isolate their limps and calls.", edge: "Their raise = strong" }
+    },
+    "3B": {
+      label: "3B",
+      measures: "3-bet: re-raised when facing exactly one raise",
+      high: { title: "3-bets a lot", advice: "Open a bit tighter in front of them and 4-bet your strong hands.", edge: "4-bet your strong hands" },
+      low: { title: "Rarely 3-bets", advice: "A 3-bet from them is strong; open wider in front of them.", edge: "Their 3-bet = strong" }
+    },
+    F3B: {
+      label: "F3B",
+      measures: "Fold to 3-bet: opened, got re-raised, and folded",
+      high: { title: "Folds to 3-bets a lot", advice: "3-bet them more, bluffs included.", edge: "3-bet them light" },
+      low: { title: "Rarely folds to a 3-bet", advice: "3-bet them for value only, not as a bluff.", edge: "3-bet for value only" }
+    },
+    Limp: {
+      label: "Limp",
+      measures: "Called into a pot nobody had raised, or completed from the small blind",
+      high: { title: "Limps a lot", advice: "Raise to isolate them and take the pot after the flop.", edge: "Raise their limps" },
+      low: { title: "Hardly ever limps", advice: "Nothing to adjust: limping little is normal.", edge: "Nothing to adjust" }
+    },
+    RFI: {
+      label: "RFI",
+      measures: "Raised first in: opened a pot nobody had entered, from this seat",
+      high: { title: "Opens a lot from here", advice: "3-bet their opens from this seat lighter, and defend wider.", edge: "3-bet their opens" },
+      low: { title: "Opens little from here", advice: "Respect an open from this seat; steal when they fold.", edge: "Respect their opens" }
+    },
+    BBF: {
+      label: "BB fold",
+      measures: "In the big blind facing an open: folded",
+      high: { title: "Folds the big blind to opens a lot", advice: "Open wider when only they are left behind you.", edge: "Steal from their BB" },
+      low: { title: "Defends the big blind very wide", advice: "Open a little tighter and bet your good hands after the flop.", edge: "Value-bet vs their BB" }
+    },
+    CB: {
+      label: "CB",
+      measures: "C-bet: raised before the flop, then bet the flop with the first chance to",
+      high: { title: "C-bets almost every flop", advice: "Their c-bets are often air: call or raise them more.", edge: "Float and raise c-bets" },
+      low: { title: "Rarely c-bets", advice: "A c-bet from them means a hand; take the pot when they check.", edge: "Their c-bet = a hand" }
+    },
+    FCB: {
+      label: "FCB",
+      measures: "Fold to c-bet: folded to the preflop raiser's first flop bet",
+      high: { title: "Folds to c-bets a lot", advice: "C-bet them often, with weak hands too.", edge: "C-bet them often" },
+      low: { title: "Rarely folds to a c-bet", advice: "C-bet them for value and give up your bluffs.", edge: "C-bet for value only" }
+    },
+    FvB: {
+      label: "FvB",
+      measures: "Fold to a bet: folded when facing a bet or raise after the flop, any street",
+      high: { title: "Folds to bets a lot after the flop", advice: "Bet when they check; bluff them more.", edge: "Bet, bluff them more" },
+      low: { title: "Rarely folds to a bet", advice: "Value-bet thinner and stop bluffing them.", edge: "No bluffs, thin value" }
+    },
+    AGG: {
+      label: "Aggr",
+      measures: "Postflop aggression: bets and raises out of bets, raises and calls",
+      high: { title: "Very aggressive after the flop", advice: "Call down lighter and let them bluff into your good hands.", edge: "Call down lighter" },
+      low: { title: "Passive after the flop", advice: "Their bets and raises mean strength; bet your own hands for value.", edge: "Their bets = strong" }
+    },
+    WTSD: {
+      label: "WTSD",
+      measures: "Went to showdown: of the flops they saw, how many reached a showdown",
+      high: { title: "Goes to showdown a lot", advice: "Value-bet more streets; bluff less.", edge: "Value-bet, no bluffs" },
+      low: { title: "Rarely goes to showdown", advice: "Keep betting: they give up before the river.", edge: "Keep betting" }
+    },
+    "W$SD": {
+      label: "W$SD",
+      measures: "Won money at showdown: of their showdowns, how many they won",
+      high: { title: "Usually has it at showdown", advice: "Respect their river bets and raises.", edge: "Respect river bets" },
+      low: { title: "Often loses at showdown", advice: "They call or bluff with weak hands: value-bet thinner.", edge: "Value-bet thinner" }
+    }
+  };
+  const TYPICAL = {
+    VPIP: { full: [14, 30], short: [20, 34], hu: [45, 80] },
+    PFR: { full: [9, 22], short: [14, 27], hu: [35, 75] },
+    "3B": { full: [3, 9], short: [4, 11], hu: [8, 22] },
+    F3B: { full: [40, 70], short: [40, 70], hu: [35, 65] },
+    Limp: { full: [0, 10], short: [0, 10], hu: null },
+    BBF: { full: [30, 60], short: [25, 55], hu: [15, 45] },
+    CB: { full: [45, 75], short: [45, 75], hu: [45, 80] },
+    FCB: { full: [30, 60], short: [30, 60], hu: [25, 55] },
+    FvB: { full: [30, 60], short: [30, 60], hu: [25, 55] },
+    AGG: { full: [45, 75], short: [45, 75], hu: [45, 78] },
+    WTSD: { full: [22, 35], short: [22, 35], hu: [25, 40] },
+    "W$SD": { full: [44, 60], short: [44, 60], hu: [44, 60] }
+  };
+  const TYPICAL_RFI = {
+    full: { EP: [8, 18], MP: [12, 24], CO: [20, 35], BTN: [30, 55], SB: [20, 45] },
+    short: { EP: [12, 24], MP: [16, 28], CO: [22, 38], BTN: [35, 60], SB: [25, 50] },
+    hu: {}
+  };
+  function typicalRange(stat, ring2, seat) {
+    if (stat === "RFI") return seat ? TYPICAL_RFI[ring2][seat] ?? null : null;
+    return TYPICAL[stat][ring2];
+  }
+  const Z = 1.645;
+  const MIN_TENDENCY = 5;
+  const TENDENCY_MARGIN = 2;
+  const SELF_MIN = 8;
+  const SELF_MARGIN = 0.1;
+  const n$2 = (v) => v ?? 0;
+  const pct = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
+  function wilson(num, den) {
+    if (den <= 0) return [0, 1];
+    const p = num / den;
+    const z2 = Z * Z;
+    const centre = p + z2 / (2 * den);
+    const spread = Z * Math.sqrt(p * (1 - p) / den + z2 / (4 * den * den));
+    const scale = 1 + z2 / den;
+    return [Math.max(0, (centre - spread) / scale), Math.min(1, (centre + spread) / scale)];
+  }
+  function judge(num, den, range) {
+    if (!range || den < MIN_TENDENCY) return null;
+    const lo = range[0] / 100, hi = range[1] / 100;
+    const p = num / den;
+    const [wLo, wHi] = wilson(num, den);
+    if (wLo > hi) return { level: "notable", dir: "high" };
+    if (wHi < lo) return { level: "notable", dir: "low" };
+    const margin = TENDENCY_MARGIN / 100;
+    if (p > hi + margin) return { level: "tendency", dir: "high" };
+    if (p < lo - margin) return { level: "tendency", dir: "low" };
+    return null;
+  }
+  const SEATS = ["EP", "MP", "CO", "BTN", "SB", "BB"];
+  function ringTotals(stats, ring2) {
+    const t = {
+      seats: [],
+      hands: 0,
+      vpip: 0,
+      pfr: 0,
+      limp: 0,
+      rfi: 0,
+      rfiOpp: 0,
+      vsOpenOpp: 0,
+      threeBet: 0,
+      vs3betOpp: 0,
+      vs3betFold: 0,
+      bbOpp: 0,
+      bbFold: 0,
+      roles: {},
+      post: { cbet: 0, cbetOpp: 0, fcb: 0, fcbOpp: 0, fvb: 0, facing: 0, aggr: 0, calls: 0 }
+    };
+    for (const seat of SEATS) {
+      const c = stats.positional?.[`${ring2}:${seat}`];
+      if (!c) continue;
+      t.seats.push({ seat, c });
+      t.hands += n$2(c.hands);
+      t.vpip += n$2(c.vpip);
+      t.pfr += n$2(c.pfr);
+      t.limp += n$2(c.limp);
+      t.rfi += n$2(c.rfi);
+      t.rfiOpp += n$2(c.rfiOpp);
+      t.vs3betOpp += n$2(c.vs3betOpp);
+      t.vs3betFold += n$2(c.vs3betFold);
+      for (const v of Object.values(c.vsOpen ?? {})) {
+        t.vsOpenOpp += n$2(v?.opp);
+        t.threeBet += n$2(v?.threeBet);
+        if (seat === "BB") {
+          t.bbOpp += n$2(v?.opp);
+          t.bbFold += n$2(v?.fold);
+        }
+      }
+    }
+    for (const role of ["ip", "oop"]) {
+      const c = stats.postflop?.[`${ring2}:${role}`];
+      if (!c) continue;
+      t.roles[role] = c;
+      t.post.cbet += n$2(c.cbet);
+      t.post.cbetOpp += n$2(c.cbetOpp);
+      t.post.fcb += n$2(c.foldToCbet);
+      t.post.fcbOpp += n$2(c.foldToCbetOpp);
+      t.post.fvb += n$2(c.foldToBet);
+      t.post.facing += n$2(c.facingBet);
+      t.post.aggr += n$2(c.bets) + n$2(c.raises);
+      t.post.calls += n$2(c.calls);
+    }
+    return t;
+  }
+  function statRead(id, stat, scope, num, den, ring2, seat) {
+    const range = typicalRange(stat, ring2, seat);
+    const verdict = judge(num, den, range);
+    if (!verdict || !range) return null;
+    const meaning = STAT_MEANING[stat];
+    const side = verdict.dir === "high" ? meaning.high : meaning.low;
+    return {
+      id,
+      kind: "stat",
+      level: verdict.level,
+      dir: verdict.dir,
+      stat,
+      label: seat ? `${meaning.label} ${seat}` : meaning.label,
+      scope,
+      num,
+      den,
+      typical: range,
+      title: side.title,
+      advice: side.advice,
+      edge: side.edge,
+      measures: meaning.measures
+    };
+  }
+  function clearlyAbove(a, an, b, bn) {
+    if (an < SELF_MIN || bn < SELF_MIN) return false;
+    const p1 = a / an, p2 = b / bn;
+    if (p1 - p2 < SELF_MARGIN) return false;
+    const p = (a + b) / (an + bn);
+    const se = Math.sqrt(p * (1 - p) * (1 / an + 1 / bn));
+    return se > 0 && (p1 - p2) / se >= Z;
+  }
+  function selfReads(t) {
+    const out = [];
+    for (const { seat, c } of t.seats) {
+      const restHands = t.hands - n$2(c.hands), restVpip = t.vpip - n$2(c.vpip);
+      if ((seat === "EP" || seat === "MP") && clearlyAbove(n$2(c.vpip), n$2(c.hands), restVpip, restHands)) {
+        out.push({
+          id: `self:vpip:${seat}`,
+          kind: "self",
+          level: "notable",
+          label: `VPIP ${seat}`,
+          scope: `from ${seat}`,
+          num: n$2(c.vpip),
+          den: n$2(c.hands),
+          detail: `${pct(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct(restVpip, restHands)}% elsewhere`,
+          title: `Looser from ${seat} than from later seats`,
+          advice: `Their ${seat} hands are weaker than an ${seat} range should be: isolate and value-bet them there.`,
+          edge: `Isolate their ${seat} entries`
+        });
+      }
+      if ((seat === "CO" || seat === "BTN") && clearlyAbove(restVpip, restHands, n$2(c.vpip), n$2(c.hands))) {
+        out.push({
+          id: `self:vpip:${seat}`,
+          kind: "self",
+          level: "notable",
+          label: `VPIP ${seat}`,
+          scope: `from ${seat}`,
+          num: n$2(c.vpip),
+          den: n$2(c.hands),
+          detail: `${pct(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct(restVpip, restHands)}% elsewhere`,
+          title: `Tighter from ${seat} than from earlier seats`,
+          advice: `They do not use position: when they play from ${seat}, give them credit.`,
+          edge: `Respect their ${seat} entries`
+        });
+      }
+    }
+    const ip = t.roles.ip, oop = t.roles.oop;
+    if (ip && oop) {
+      const a = n$2(ip.foldToBet), an = n$2(ip.facingBet), b = n$2(oop.foldToBet), bn = n$2(oop.facingBet);
+      if (clearlyAbove(a, an, b, bn)) {
+        out.push({
+          id: "self:fvb:ip",
+          kind: "self",
+          level: "notable",
+          label: "FvB IP",
+          scope: "in vs out of position",
+          num: a,
+          den: an,
+          detail: `${pct(a, an)}% in position vs ${pct(b, bn)}% out of position`,
+          title: "Folds to bets far more in position",
+          advice: "Lead into them when you are out of position; they let go when they act last.",
+          edge: "Lead into them"
+        });
+      } else if (clearlyAbove(b, bn, a, an)) {
+        out.push({
+          id: "self:fvb:oop",
+          kind: "self",
+          level: "notable",
+          label: "FvB OOP",
+          scope: "out of vs in position",
+          num: b,
+          den: bn,
+          detail: `${pct(b, bn)}% out of position vs ${pct(a, an)}% in position`,
+          title: "Folds to bets far more out of position",
+          advice: "Bet when you have position on them.",
+          edge: "Bet in position on them"
+        });
+      }
+    }
+    return out;
+  }
+  function comboReads(t) {
+    const out = [];
+    const vpip = t.hands > 0 ? t.vpip / t.hands : 0;
+    const raiseShare = t.vpip > 0 ? t.pfr / t.vpip : 0;
+    const fvb = t.post.facing > 0 ? t.post.fvb / t.post.facing : 0;
+    const actions = t.post.aggr + t.post.calls;
+    const aggr = actions > 0 ? t.post.aggr / actions : 0;
+    const vpipSure = wilson(t.vpip, t.hands)[0];
+    const fvbText = `FvB ${pct(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
+    if (t.hands >= 15 && vpip >= 0.4 && raiseShare < 0.35 && t.post.facing >= MIN_TENDENCY && fvb >= 0.5) {
+      out.push({
+        id: "combo:loose-folder",
+        kind: "combo",
+        level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[0] >= 0.4 ? "notable" : "tendency",
+        label: "Style",
+        scope: "all seats",
+        detail: `VPIP ${pct(t.vpip, t.hands)}%, PFR ${pct(t.pfr, t.hands)}%, ${fvbText}`,
+        title: "Calls a lot before the flop, then folds to bets",
+        advice: "C-bet and bet when they check; do not slowplay against them.",
+        edge: "Bet when they check"
+      });
+    }
+    if (t.hands >= 15 && vpip >= 0.4 && t.post.facing >= SELF_MIN && fvb <= 0.3 && actions >= 10 && aggr <= 0.45) {
+      out.push({
+        id: "combo:station",
+        kind: "combo",
+        level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[1] <= 0.4 ? "notable" : "tendency",
+        label: "Style",
+        scope: "all seats",
+        detail: `VPIP ${pct(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct(t.post.aggr, actions)}%`,
+        title: "Calls a lot and rarely folds to a bet",
+        advice: "Value-bet thin over several streets; never bluff them.",
+        edge: "Thin value, no bluffs"
+      });
+    }
+    if (t.hands >= 15 && vpip >= 0.35 && actions >= 12 && aggr >= 0.75) {
+      out.push({
+        id: "combo:maniac",
+        kind: "combo",
+        level: wilson(t.post.aggr, actions)[0] >= 0.65 ? "notable" : "tendency",
+        label: "Style",
+        scope: "all seats",
+        detail: `VPIP ${pct(t.vpip, t.hands)}%, aggression ${pct(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
+        title: "Plays many hands and bets or raises most of them",
+        advice: "Call down lighter and trap with strong hands; do not bluff into them.",
+        edge: "Trap, call down light"
+      });
+    }
+    for (const { seat, c } of t.seats) {
+      const hands = n$2(c.hands), played = n$2(c.vpip), raised = n$2(c.pfr);
+      if (seat === "BB" || hands < MIN_TENDENCY || played / hands < 0.6 || raised / Math.max(played, 1) >= 0.25) continue;
+      out.push({
+        id: `seat-loose:${seat}`,
+        kind: "combo",
+        level: wilson(played, hands)[0] >= 0.5 ? "notable" : "tendency",
+        label: `VPIP ${seat}`,
+        scope: `from ${seat}`,
+        num: played,
+        den: hands,
+        detail: `VPIP ${pct(played, hands)}% (${played}/${hands}), PFR ${pct(raised, hands)}% from ${seat}`,
+        title: `Plays almost every hand from ${seat}, rarely with a raise`,
+        advice: `Raise to isolate them when they limp or call from ${seat}; that range is wide and weak.`,
+        edge: `Isolate their ${seat} limps`
+      });
+    }
+    const rfi = t.rfiOpp > 0 ? t.rfi / t.rfiOpp : 0;
+    const f3b = t.vs3betOpp > 0 ? t.vs3betFold / t.vs3betOpp : 0;
+    if (t.rfiOpp >= 10 && rfi >= 0.3 && t.vs3betOpp >= MIN_TENDENCY && f3b >= 0.65) {
+      out.push({
+        id: "combo:open-fold",
+        kind: "combo",
+        level: wilson(t.vs3betFold, t.vs3betOpp)[0] >= 0.55 ? "notable" : "tendency",
+        label: "Style",
+        scope: "all seats",
+        detail: `RFI ${pct(t.rfi, t.rfiOpp)}%, F3B ${pct(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
+        title: "Opens wide but gives up to 3-bets",
+        advice: "3-bet their opens, light too.",
+        edge: "3-bet their opens"
+      });
+    }
+    return out;
+  }
+  function outside(r) {
+    if (r.num === void 0 || !r.den || !r.typical) return 0;
+    const p = r.num / r.den * 100;
+    return p > r.typical[1] ? p - r.typical[1] : r.typical[0] - p;
+  }
+  function computeReads(stats, ring2) {
+    const t = ringTotals(stats, ring2);
+    const c = stats.counters;
+    const stat = [
+      statRead("vpip", "VPIP", "all seats", t.vpip, t.hands, ring2),
+      statRead("pfr", "PFR", "all seats", t.pfr, t.hands, ring2),
+      statRead("3b", "3B", "all seats", t.threeBet, t.vsOpenOpp, ring2),
+      statRead("f3b", "F3B", "all seats", t.vs3betFold, t.vs3betOpp, ring2),
+      statRead("limp", "Limp", "all seats", t.limp, t.hands, ring2),
+      statRead("bbf", "BBF", "in the big blind", t.bbFold, t.bbOpp, ring2),
+      ...t.seats.map(({ seat, c: s }) => statRead(`rfi:${seat}`, "RFI", `from ${seat}`, n$2(s.rfi), n$2(s.rfiOpp), ring2, seat)),
+      statRead("cb", "CB", "flop", t.post.cbet, t.post.cbetOpp, ring2),
+      statRead("fcb", "FCB", "flop", t.post.fcb, t.post.fcbOpp, ring2),
+      statRead("fvb", "FvB", "after the flop", t.post.fvb, t.post.facing, ring2),
+      statRead("agg", "AGG", "after the flop", t.post.aggr, t.post.aggr + t.post.calls, ring2),
+      // Showdowns are not split by table size; judged against this size's range.
+      statRead("wtsd", "WTSD", "all tables", n$2(c.showdowns), n$2(c.sawFlop), ring2),
+      statRead("wsd", "W$SD", "all tables", n$2(c.showdownWins), n$2(c.showdowns), ring2)
+    ];
+    const reads = stat.filter((r) => r !== null);
+    for (const role of ["ip", "oop"]) {
+      const cell = t.roles[role];
+      if (!cell) continue;
+      const scope = role === "ip" ? "in position" : "out of position";
+      for (const r of [
+        statRead(`fvb:${role}`, "FvB", scope, n$2(cell.foldToBet), n$2(cell.facingBet), ring2),
+        statRead(`cb:${role}`, "CB", scope, n$2(cell.cbet), n$2(cell.cbetOpp), ring2)
+      ]) {
+        if (!r) continue;
+        const whole = reads.find((x) => x.kind === "stat" && x.stat === r.stat && x.scope !== scope && !x.scope.includes("position"));
+        if (whole && whole.dir === r.dir && (whole.level === "notable" || r.level === "tendency")) continue;
+        r.label = `${r.label} ${role.toUpperCase()}`;
+        reads.push(r);
+      }
+    }
+    const looseOverall = reads.some((r) => r.id === "vpip" && r.dir === "high");
+    const combos = comboReads(t).filter((r) => !(looseOverall && r.id.startsWith("seat-loose:") && r.level === "tendency"));
+    const looseSeats = new Set(combos.filter((r) => r.id.startsWith("seat-loose:")).map((r) => r.id.slice("seat-loose:".length)));
+    const kept = reads.filter((r) => !(r.id.startsWith("rfi:") && r.dir === "low" && looseSeats.has(r.id.slice(4))));
+    const rank = (r) => (r.level === "notable" ? 0 : 10) + (r.kind === "combo" ? 0 : r.kind === "stat" ? 1 : 2);
+    return [...combos, ...kept, ...selfReads(t)].sort((a, b) => rank(a) - rank(b) || outside(b) - outside(a));
+  }
+  function handsByRing(stats) {
+    const out = {};
+    for (const [key, cell] of Object.entries(stats.positional ?? {})) {
+      const ring2 = key.split(":")[0];
+      out[ring2] = n$2(out[ring2]) + n$2(cell.hands);
+    }
+    return out;
+  }
+  const PREFER_TABLE_RING = 8;
+  function readRing(stats, tableRing2) {
+    const byRing = handsByRing(stats);
+    if (tableRing2 && n$2(byRing[tableRing2]) >= PREFER_TABLE_RING) return tableRing2;
+    let best, most = 0;
+    for (const [ring2, hands] of Object.entries(byRing)) {
+      if (hands > most) {
+        best = ring2;
+        most = hands;
+      }
+    }
+    return best;
+  }
+  function dominantRing(stats, share = 0.8) {
+    const byRing = handsByRing(stats);
+    const total = Object.values(byRing).reduce((s, v) => s + n$2(v), 0);
+    if (total === 0) return void 0;
+    const ring2 = readRing(stats);
+    return ring2 && n$2(byRing[ring2]) / total >= share ? ring2 : void 0;
+  }
+  function summarizeReads(reads) {
+    return {
+      notable: reads.filter((r) => r.level === "notable").length,
+      tendency: reads.filter((r) => r.level === "tendency").length,
+      top: reads[0] ?? null
+    };
+  }
+  function readValue(r) {
+    if (r.kind !== "stat" || r.num === void 0 || !r.den) return r.detail ?? "";
+    return `${pct(r.num, r.den)}% (${r.num}/${r.den})`;
+  }
+  const GRID_STAT = {
+    VPIP: "VPIP",
+    PFR: "PFR",
+    "3B": "3B",
+    F3B: "F3B",
+    Limp: "Limp",
+    CB: "CB",
+    FCB: "FCB",
+    FvB: "FvB",
+    WTSD: "WTSD",
+    "W$SD": "W$SD"
+  };
+  function markCell(label, num, den, ring2) {
+    let stat = GRID_STAT[label];
+    let a = num, b = den;
+    if (label === "AF") {
+      stat = "AGG";
+      b = num + den;
+    }
+    if (!stat) return null;
+    const range = typicalRange(stat, ring2);
+    const verdict = judge(a, b, range);
+    if (!verdict || !range) return null;
+    const side = verdict.dir === "high" ? STAT_MEANING[stat].high : STAT_MEANING[stat].low;
+    return { ...verdict, typical: range, title: side.title, advice: side.advice };
+  }
   const HERO_PID = "__hero__";
   const CLICK_SLOP$1 = 4;
   const BELOW_SEAT = 18;
@@ -2237,6 +2718,7 @@
   let selectedPid = null;
   let onPick = () => {
   };
+  let tableRing;
   function initSeatHud(root, pick) {
     onPick = pick;
     layer = document.createElement("div");
@@ -2244,6 +2726,9 @@
     root.appendChild(layer);
     window.addEventListener("resize", scheduleReposition, { passive: true });
     window.addEventListener("scroll", scheduleReposition, { passive: true, capture: true });
+  }
+  function currentTableRing() {
+    return tableRing;
   }
   function seatedPlayerIds() {
     return [...entries.values()].map((e) => e.pid).filter((pid) => pid !== HERO_PID);
@@ -2269,7 +2754,10 @@
   function syncBadges() {
     if (!layer) return;
     const seen = /* @__PURE__ */ new Set();
-    document.querySelectorAll(SEL.ALL_PLAYERS).forEach((seatEl) => {
+    const seats = document.querySelectorAll(SEL.ALL_PLAYERS);
+    const occupied = Array.from(seats).filter((el) => readSeatIdentity(el).displayName).length;
+    tableRing = occupied > 0 ? ringSize(occupied) : void 0;
+    seats.forEach((seatEl) => {
       const slot = slotOf(seatEl);
       if (!slot) return;
       const isHero = seatEl.classList.contains("you-player");
@@ -2302,12 +2790,21 @@
     const hands = stats?.handsSeen ?? 0;
     const type = stats ? playerType(stats) : null;
     const note = !isHero && hasNote(pid);
+    const ring2 = stats ? readRing(stats, tableRing) : void 0;
+    const reads = stats && ring2 && hands >= MIN_HANDS_FOR_STATS ? computeReads(stats, ring2) : [];
+    const sum = summarizeReads(reads);
     let html;
     if (!stats || hands < MIN_HANDS_FOR_STATS) {
-      html = `<span class="sb-n">n ${hands}</span>${note ? '<span class="sb-note">●</span>' : ""}`;
+      html = `<div class="sb-row"><span class="sb-n">n ${hands}</span>${note ? '<span class="sb-note">●</span>' : ""}</div>`;
     } else {
       const vpip = Math.round(stats.vpip * 100), pfr = Math.round(stats.pfr * 100);
-      html = `<span class="sb-mark"></span><b class="sb-vp">${vpip}/${pfr}</b>` + (type ? `<span class="sb-type t-${type.toLowerCase()}">${type}</span>` : "") + `<span class="sb-n">${hands}</span>` + (note ? '<span class="sb-note">●</span>' : "");
+      let mark = "";
+      if (sum.notable > 0) mark = `<span class="sb-mark sure">●${sum.notable > 1 ? sum.notable : ""}</span>`;
+      else if (sum.tendency > 0) mark = '<span class="sb-mark lean">○</span>';
+      html = '<div class="sb-row">' + mark + `<b class="sb-vp">${vpip}/${pfr}</b>` + (type ? `<span class="sb-type t-${type.toLowerCase()}">${type}</span>` : "") + `<span class="sb-n">${hands}</span>` + (note ? '<span class="sb-note">●</span>' : "") + "</div>";
+      if (!isHero && sum.top) {
+        html += `<div class="sb-edge ${sum.top.level}">${esc$3(sum.top.edge)}</div>`;
+      }
     }
     if (html !== entry.html) {
       badge.innerHTML = html;
@@ -2317,9 +2814,13 @@
     badge.dataset.type = type ?? "";
     badge.toggleAttribute("data-selected", pid === selectedPid);
     const typeLine = type ? ` · ${type}: ${TYPE_INFO[type].plays}` : "";
+    const readLines = reads.slice(0, 3).map((r) => `${r.level === "notable" ? "●" : "○"} ${r.title}: ${readValue(r)}`).join("\n");
     badge.title = `${name}${typeLine}
-${hands} hands · VPIP/PFR${note ? " · you have a note" : ""}
-Click for details, drag to move.`;
+${hands} hands · VPIP/PFR${note ? " · you have a note" : ""}` + (readLines ? `
+${readLines}` : "") + "\nClick for details, drag to move.";
+  }
+  function esc$3(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function dragOrPick(entry) {
     const { badge } = entry;
@@ -2408,8 +2909,8 @@ Click for details, drag to move.`;
   }
   function rate(num, den) {
     if (den <= 0) return '<td class="none">–</td>';
-    const pct = Math.round(num / den * 100);
-    return `<td class="rate${den < THIN ? " thin" : ""}"><b>${pct}%</b> <small>${num}/${den}</small></td>`;
+    const pct2 = Math.round(num / den * 100);
+    return `<td class="rate${den < THIN ? " thin" : ""}"><b>${pct2}%</b> <small>${num}/${den}</small></td>`;
   }
   const count = (v) => `<td class="num">${n$1(v)}</td>`;
   function table(title, head, body2, foot = "") {
@@ -2428,9 +2929,6 @@ Click for details, drag to move.`;
       if (hands[ring2] === void 0) hands[ring2] = 0;
     }
     return RING_ORDER.filter((r) => hands[r] !== void 0).map((ring2) => ({ ring: ring2, hands: n$1(hands[ring2]) }));
-  }
-  function defaultRing(rings) {
-    return [...rings].sort((a, b) => b.hands - a.hands)[0]?.ring;
   }
   function positionalHands(stats) {
     return Object.values(stats.positional ?? {}).reduce((sum, cell) => sum + n$1(cell.hands), 0);
@@ -2689,14 +3187,22 @@ Click for details, drag to move.`;
     }
     return cell.den > 0 ? `${Math.round(cell.num / cell.den * 100)}` : "–";
   }
-  function renderStatGrid(cells) {
+  function renderStatGrid(cells, marks = {}) {
     return '<div class="stat-grid">' + cells.map((cell) => {
       const value = cellValue(cell);
       const empty = value === "–";
       const sample = `${cell.num}/${cell.den}`;
       const thin = !empty && (cell.kind === "ratio" ? cell.num + cell.den : cell.den) < THIN;
-      const tip = `${cell.tip}. ${empty ? "No chances yet." : `${sample}${cell.kind === "rate" ? " chances" : ""}.`}`;
-      return `<div class="sg-cell${thin ? " thin" : ""}${empty ? " empty" : ""}" title="${esc$1(tip)}"><span class="sg-label">${cell.label}</span><span class="sg-value">${value}${cell.kind === "rate" && !empty ? "<i>%</i>" : ""}</span><span class="sg-n">${empty ? "&nbsp;" : sample}</span></div>`;
+      const mark = empty ? void 0 : marks[cell.label];
+      let tip = `${cell.tip}. ${empty ? "No chances yet." : `${sample}${cell.kind === "rate" ? " chances" : ""}.`}`;
+      if (mark) {
+        const what = cell.kind === "ratio" ? "aggression share" : "normal";
+        tip += `
+${mark.level === "notable" ? "Stands out" : "Leaning"}: ${mark.title} (${what} ${mark.typical[0]}–${mark.typical[1]}%).
+${mark.advice}`;
+      }
+      const cls = "sg-cell" + (thin ? " thin" : "") + (empty ? " empty" : "") + (mark ? ` mk-${mark.dir} mk-${mark.level}` : "");
+      return `<div class="${cls}" title="${esc$1(tip)}"><span class="sg-label">${cell.label}</span><span class="sg-value">${value}${cell.kind === "rate" && !empty ? "<i>%</i>" : ""}</span><span class="sg-n">${empty ? "&nbsp;" : sample}</span></div>`;
     }).join("") + "</div>";
   }
   const CLICK_SLOP = 4;
@@ -2868,6 +3374,7 @@ Click for details, drag to move.`;
     }
   }
   const NOTE_SAVE_DELAY_MS = 600;
+  const READS_SHOWN = 5;
   let widget = null;
   let deps;
   let content;
@@ -2987,17 +3494,42 @@ Click for details, drag to move.`;
       <span class="muted">answer shows in the side panel for now</span>
     </div>`;
     const rings = ringsWithData(stats);
-    if (!ring || !rings.some((r) => r.ring === ring)) ring = defaultRing(rings);
+    if (!ring || !rings.some((r) => r.ring === ring)) ring = readRing(stats, currentTableRing()) ?? rings[0]?.ring;
     const bySeat = positionalHands(stats);
+    const cells = overallCells(stats);
+    const marks = {};
+    const gridRing = dominantRing(stats);
+    if (gridRing) {
+      for (const cell of cells) {
+        const mark = markCell(cell.label, cell.num, cell.den, gridRing);
+        if (mark) marks[cell.label] = mark;
+      }
+    }
     let split = "";
     if (ring) {
       const chips = rings.map((r) => `<button class="ring-chip" data-ring="${r.ring}"${r.ring === ring ? " data-on" : ""}>${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join("");
       const sd = (stats.showdowns ?? []).filter((r) => r.ring === ring).length;
-      split = `<div class="pp-rings">${chips}</div>` + fold("seat", "By seat", renderSeatTables(stats, ring)) + fold("pos", "In / out of position", renderPostflopTables(stats, ring)) + fold("sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats, ring)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
+      split = `<div class="pp-rings">${chips}</div>` + renderReads(computeReads(stats, ring), isHero) + fold("seat", "By seat", renderSeatTables(stats, ring)) + fold("pos", "In / out of position", renderPostflopTables(stats, ring)) + fold("sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats, ring)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
     } else {
       split = '<p class="placeholder">No seat data yet: it fills in as hands finish.</p>';
     }
-    return head + `<div class="pp-sub">All seats and table sizes · ${stats.handsSeen} hands` + (bySeat < stats.handsSeen ? ` · ${bySeat} split by seat` : "") + "</div>" + renderStatGrid(overallCells(stats)) + actions + split;
+    return head + `<div class="pp-sub">All seats and table sizes · ${stats.handsSeen} hands` + (bySeat < stats.handsSeen ? ` · ${bySeat} split by seat` : "") + (gridRing ? ` · colours against ${RING_LABEL[gridRing].toLowerCase()} norms` : "") + "</div>" + renderStatGrid(cells, marks) + actions + split;
+  }
+  function renderReads(reads, isHero) {
+    const head = '<div class="rd-head">Stand-out numbers <small>● sure · ○ leaning</small></div>';
+    if (reads.length === 0) {
+      return head + '<p class="placeholder">Nothing stands out at this table size yet. A number is only called out once the hands back it.</p>';
+    }
+    const row = (r) => {
+      const value = readValue(r);
+      const range = r.typical ? ` · normal ${r.typical[0]}–${r.typical[1]}%` : "";
+      const where = r.kind === "stat" ? `${r.label} ${r.scope}` : r.label;
+      const tip = [r.measures, r.kind === "stat" ? null : r.detail].filter(Boolean).join("\n");
+      return `<div class="rd rd-${r.level}${r.dir ? ` rd-${r.dir}` : ""}"${tip ? ` title="${esc(tip)}"` : ""}><span class="rd-mark">${r.level === "notable" ? "●" : "○"}</span><div class="rd-main"><div class="rd-title">${esc(r.title)}</div><div class="rd-val">${esc(where)}: ${esc(value)}${range}</div>` + (isHero ? "" : `<div class="rd-adv">${esc(r.advice)}</div>`) + "</div></div>";
+    };
+    const shown = reads.slice(0, READS_SHOWN).map(row).join("");
+    const rest = reads.slice(READS_SHOWN);
+    return head + (isHero ? '<div class="pp-counter">Where your own numbers leave the normal range: what a tracking opponent would use.</div>' : "") + shown + (rest.length ? fold("more", `${rest.length} more`, rest.map(row).join("")) : "");
   }
   function fold(sec, title, inner) {
     const open = openSections.has(sec) ? " open" : "";

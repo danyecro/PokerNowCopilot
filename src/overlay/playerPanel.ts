@@ -1,17 +1,19 @@
 import type { PlayerStats, RingSize } from '../shared/types';
 import { playerType, TYPE_INFO, MIN_HANDS_FOR_TYPE } from '../stats/playerType';
 import { overallCells, renderStatGrid } from '../ui/statGrid';
+import { computeReads, dominantRing, markCell, readRing, readValue, type CellMark, type StatRead } from '../stats/reads';
 import {
-  POSITION_LEGEND, RING_LABEL, defaultRing, positionalHands, renderPostflopTables,
+  POSITION_LEGEND, RING_LABEL, positionalHands, renderPostflopTables,
   renderSeatTables, renderShowdownTable, ringsWithData,
 } from '../ui/positionTable';
 import { Widget } from './widget';
-import { HERO_PID } from './seatHud';
+import { HERO_PID, currentTableRing } from './seatHud';
 import { ensureNotes, noteText, saveNote } from './notes';
 
-// The player panel: one player's numbers over all seats at the top, the split
-// tables (by seat, in/out of position, showdowns) behind fold-outs below, and
-// your note on them. Opened from a seat badge.
+// The player panel: one player's numbers over all seats at the top, what
+// stands out about them at one table size, the split tables (by seat, in/out
+// of position, showdowns) behind fold-outs, and your note on them. Opened from
+// a seat badge.
 
 export interface PanelDeps {
   statsOf: (pid: string) => PlayerStats | null;
@@ -21,8 +23,10 @@ export interface PanelDeps {
 }
 
 const NOTE_SAVE_DELAY_MS = 600;
+/** Reads listed before the rest go behind a fold-out. */
+const READS_SHOWN = 5;
 
-type Section = 'seat' | 'pos' | 'sd';
+type Section = 'seat' | 'pos' | 'sd' | 'more';
 
 let widget: Widget | null = null;
 let deps: PanelDeps;
@@ -165,8 +169,19 @@ function body(stats: PlayerStats, isHero: boolean): string {
     </div>`;
 
   const rings = ringsWithData(stats);
-  if (!ring || !rings.some(r => r.ring === ring)) ring = defaultRing(rings);
+  if (!ring || !rings.some(r => r.ring === ring)) ring = readRing(stats, currentTableRing()) ?? rings[0]?.ring;
   const bySeat = positionalHands(stats);
+
+  // The overall grid mixes every table size; colour it only when one size holds almost all hands.
+  const cells = overallCells(stats);
+  const marks: Record<string, CellMark> = {};
+  const gridRing = dominantRing(stats);
+  if (gridRing) {
+    for (const cell of cells) {
+      const mark = markCell(cell.label, cell.num, cell.den, gridRing);
+      if (mark) marks[cell.label] = mark;
+    }
+  }
 
   let split = '';
   if (ring) {
@@ -175,6 +190,7 @@ function body(stats: PlayerStats, isHero: boolean): string {
       + `${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join('');
     const sd = (stats.showdowns ?? []).filter(r => r.ring === ring).length;
     split = `<div class="pp-rings">${chips}</div>`
+      + renderReads(computeReads(stats, ring), isHero)
       + fold('seat', 'By seat', renderSeatTables(stats, ring))
       + fold('pos', 'In / out of position', renderPostflopTables(stats, ring))
       + fold('sd', `Showdowns <small>${sd}</small>`, renderShowdownTable(stats, ring))
@@ -185,10 +201,39 @@ function body(stats: PlayerStats, isHero: boolean): string {
 
   return head
     + `<div class="pp-sub">All seats and table sizes · ${stats.handsSeen} hands`
-    + (bySeat < stats.handsSeen ? ` · ${bySeat} split by seat` : '') + '</div>'
-    + renderStatGrid(overallCells(stats))
+    + (bySeat < stats.handsSeen ? ` · ${bySeat} split by seat` : '')
+    + (gridRing ? ` · colours against ${RING_LABEL[gridRing].toLowerCase()} norms` : '') + '</div>'
+    + renderStatGrid(cells, marks)
     + actions
     + split;
+}
+
+/** What stands out at the chosen table size, strongest first. */
+function renderReads(reads: StatRead[], isHero: boolean): string {
+  const head = '<div class="rd-head">Stand-out numbers <small>● sure · ○ leaning</small></div>';
+  if (reads.length === 0) {
+    return head + '<p class="placeholder">Nothing stands out at this table size yet. '
+      + 'A number is only called out once the hands back it.</p>';
+  }
+  const row = (r: StatRead): string => {
+    const value = readValue(r);
+    const range = r.typical ? ` · normal ${r.typical[0]}–${r.typical[1]}%` : '';
+    const where = r.kind === 'stat' ? `${r.label} ${r.scope}` : r.label;
+    const tip = [r.measures, r.kind === 'stat' ? null : r.detail].filter(Boolean).join('\n');
+    return `<div class="rd rd-${r.level}${r.dir ? ` rd-${r.dir}` : ''}"${tip ? ` title="${esc(tip)}"` : ''}>`
+      + `<span class="rd-mark">${r.level === 'notable' ? '●' : '○'}</span>`
+      + '<div class="rd-main">'
+      + `<div class="rd-title">${esc(r.title)}</div>`
+      + `<div class="rd-val">${esc(where)}: ${esc(value)}${range}</div>`
+      + (isHero ? '' : `<div class="rd-adv">${esc(r.advice)}</div>`)
+      + '</div></div>';
+  };
+  const shown = reads.slice(0, READS_SHOWN).map(row).join('');
+  const rest = reads.slice(READS_SHOWN);
+  return head
+    + (isHero ? '<div class="pp-counter">Where your own numbers leave the normal range: what a tracking opponent would use.</div>' : '')
+    + shown
+    + (rest.length ? fold('more', `${rest.length} more`, rest.map(row).join('')) : '');
 }
 
 function fold(sec: Section, title: string, inner: string): string {

@@ -1,4 +1,5 @@
 import type { PlayerStats } from '../shared/types';
+import type { CellMark } from '../stats/reads';
 import { THIN } from './positionTable';
 
 // One player's main numbers over every seat and table size, as a compact grid:
@@ -73,14 +74,26 @@ export function cellValue(cell: GridCell): string {
   return cell.den > 0 ? `${Math.round((cell.num / cell.den) * 100)}` : '–';
 }
 
-export function renderStatGrid(cells: GridCell[]): string {
+/**
+ * The grid as HTML. A cell with a mark is outside the normal range: gold when
+ * above it, blue when below, a solid frame when the sample makes it sure.
+ */
+export function renderStatGrid(cells: GridCell[], marks: Record<string, CellMark> = {}): string {
   return '<div class="stat-grid">' + cells.map(cell => {
     const value = cellValue(cell);
     const empty = value === '–';
     const sample = `${cell.num}/${cell.den}`;
     const thin = !empty && (cell.kind === 'ratio' ? cell.num + cell.den : cell.den) < THIN;
-    const tip = `${cell.tip}. ${empty ? 'No chances yet.' : `${sample}${cell.kind === 'rate' ? ' chances' : ''}.`}`;
-    return `<div class="sg-cell${thin ? ' thin' : ''}${empty ? ' empty' : ''}" title="${esc(tip)}">`
+    const mark = empty ? undefined : marks[cell.label];
+    let tip = `${cell.tip}. ${empty ? 'No chances yet.' : `${sample}${cell.kind === 'rate' ? ' chances' : ''}.`}`;
+    if (mark) {
+      const what = cell.kind === 'ratio' ? 'aggression share' : 'normal';
+      tip += `\n${mark.level === 'notable' ? 'Stands out' : 'Leaning'}: ${mark.title}`
+        + ` (${what} ${mark.typical[0]}–${mark.typical[1]}%).\n${mark.advice}`;
+    }
+    const cls = 'sg-cell' + (thin ? ' thin' : '') + (empty ? ' empty' : '')
+      + (mark ? ` mk-${mark.dir} mk-${mark.level}` : '');
+    return `<div class="${cls}" title="${esc(tip)}">`
       + `<span class="sg-label">${cell.label}</span>`
       + `<span class="sg-value">${value}${cell.kind === 'rate' && !empty ? '<i>%</i>' : ''}</span>`
       + `<span class="sg-n">${empty ? '&nbsp;' : sample}</span>`

@@ -1,14 +1,17 @@
-import type { PlayerStats } from '../shared/types';
+import type { PlayerStats, RingSize } from '../shared/types';
 import { SEL } from '../content/selectors';
 import { readSeatIdentity } from '../content/gameStateReader';
 import { MIN_HANDS_FOR_STATS } from '../shared/constants';
 import { playerType, TYPE_INFO } from '../stats/playerType';
+import { computeReads, readRing, readValue, summarizeReads } from '../stats/reads';
+import { ringSize } from '../parser/positions';
 import { getSeatOffset, setSeatOffset } from './layoutStore';
 import { hasNote } from './notes';
 
-// A small badge by every seat: VPIP/PFR, hands, the player's type and a dot if
-// you have a note on them. Click it for the player panel, drag it out of the
-// way; where you put it is kept per seat.
+// A small badge by every seat: VPIP/PFR, hands, the player's type, a marker
+// when a number stands out, a dot if you have a note on them, and under it the
+// one thing to do against them. Click it for the player panel, drag it out of
+// the way; where you put it is kept per seat.
 //
 // Positioning reads every seat's geometry first and only then writes, in one
 // pass, and runs only when the window, the table or the seats change. Reading
@@ -37,6 +40,10 @@ let opponents: Record<string, PlayerStats> = {};
 let heroStats: PlayerStats | null = null;
 let selectedPid: string | null = null;
 let onPick: (pid: string) => void = () => {};
+let tableRing: RingSize | undefined;
+
+/** What a badge shows besides the numbers; the popup will set these. */
+export const badgeOptions = { marks: true, edge: true };
 
 export function initSeatHud(root: ShadowRoot, pick: (pid: string) => void): void {
   onPick = pick;
@@ -45,6 +52,11 @@ export function initSeatHud(root: ShadowRoot, pick: (pid: string) => void): void
   root.appendChild(layer);
   window.addEventListener('resize', scheduleReposition, { passive: true });
   window.addEventListener('scroll', scheduleReposition, { passive: true, capture: true });
+}
+
+/** Table size by the seats taken right now; undefined before the seats are drawn. */
+export function currentTableRing(): RingSize | undefined {
+  return tableRing;
 }
 
 /** Ids of the players seated right now, hero excluded. */
@@ -81,8 +93,11 @@ function slotOf(seatEl: Element): string | null {
 function syncBadges(): void {
   if (!layer) return;
   const seen = new Set<string>();
+  const seats = document.querySelectorAll<Element>(SEL.ALL_PLAYERS);
+  const occupied = Array.from(seats).filter(el => readSeatIdentity(el).displayName).length;
+  tableRing = occupied > 0 ? ringSize(occupied) : undefined;
 
-  document.querySelectorAll<Element>(SEL.ALL_PLAYERS).forEach(seatEl => {
+  seats.forEach(seatEl => {
     const slot = slotOf(seatEl);
     if (!slot) return;
     const isHero = seatEl.classList.contains('you-player');
@@ -118,17 +133,27 @@ function paint(entry: Entry, stats: PlayerStats | null | undefined, isHero: bool
   const hands = stats?.handsSeen ?? 0;
   const type = stats ? playerType(stats) : null;
   const note = !isHero && hasNote(pid);
+  const ring = stats ? readRing(stats, tableRing) : undefined;
+  const reads = stats && ring && hands >= MIN_HANDS_FOR_STATS ? computeReads(stats, ring) : [];
+  const sum = summarizeReads(reads);
 
   let html: string;
   if (!stats || hands < MIN_HANDS_FOR_STATS) {
-    html = `<span class="sb-n">n ${hands}</span>${note ? '<span class="sb-note">●</span>' : ''}`;
+    html = `<div class="sb-row"><span class="sb-n">n ${hands}</span>${note ? '<span class="sb-note">●</span>' : ''}</div>`;
   } else {
     const vpip = Math.round(stats.vpip * 100), pfr = Math.round(stats.pfr * 100);
-    html = '<span class="sb-mark"></span>'
+    let mark = '';
+    if (badgeOptions.marks && sum.notable > 0) mark = `<span class="sb-mark sure">●${sum.notable > 1 ? sum.notable : ''}</span>`;
+    else if (badgeOptions.marks && sum.tendency > 0) mark = '<span class="sb-mark lean">○</span>';
+    html = '<div class="sb-row">' + mark
       + `<b class="sb-vp">${vpip}/${pfr}</b>`
       + (type ? `<span class="sb-type t-${type.toLowerCase()}">${type}</span>` : '')
       + `<span class="sb-n">${hands}</span>`
-      + (note ? '<span class="sb-note">●</span>' : '');
+      + (note ? '<span class="sb-note">●</span>' : '')
+      + '</div>';
+    if (badgeOptions.edge && !isHero && sum.top) {
+      html += `<div class="sb-edge ${sum.top.level}">${esc(sum.top.edge)}</div>`;
+    }
   }
   if (html !== entry.html) {
     badge.innerHTML = html;
@@ -139,7 +164,15 @@ function paint(entry: Entry, stats: PlayerStats | null | undefined, isHero: bool
   badge.dataset.type = type ?? '';
   badge.toggleAttribute('data-selected', pid === selectedPid);
   const typeLine = type ? ` · ${type}: ${TYPE_INFO[type].plays}` : '';
-  badge.title = `${name}${typeLine}\n${hands} hands · VPIP/PFR${note ? ' · you have a note' : ''}\nClick for details, drag to move.`;
+  const readLines = reads.slice(0, 3).map(r =>
+    `${r.level === 'notable' ? '●' : '○'} ${r.title}: ${readValue(r)}`).join('\n');
+  badge.title = `${name}${typeLine}\n${hands} hands · VPIP/PFR${note ? ' · you have a note' : ''}`
+    + (readLines ? `\n${readLines}` : '')
+    + '\nClick for details, drag to move.';
+}
+
+function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 // ── Click or drag ────────────────────────────────────────────────────────────
