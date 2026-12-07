@@ -2,6 +2,7 @@ import { g as getSettings } from "./chunks/storage.js";
 import { e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, f as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/constants.js";
 import { s as sanitizeApiKey, a as apiKeyProblem, d as directCallKeyProblem, g as getSessionId, b as buildRunRequest, r as resetSession, p as providerFromKey } from "./chunks/agentEngineClient.js";
 import { c as cardToString, b as boardToString } from "./chunks/cardUtils.js";
+import { s as saveHand, n as noteHand, g as getTable, e as emptyTable, c as allTournaments, p as putTable, h as inferTournament, k as putTournament, m as mergeTournament, f as getTournament, b as allTables, l as linkFromReferrer } from "./chunks/tournament.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s) => s.isHero);
   const activeOpponents = gameState.seats.filter((s) => !s.isHero && s.isActive);
@@ -429,6 +430,72 @@ function parseRecommendedKind(actionLine) {
   }
   return best?.kind ?? null;
 }
+let chain = Promise.resolve();
+function serial(task) {
+  const run2 = chain.then(task);
+  chain = run2.catch((e) => console.warn("[Copilot] Hand database:", e));
+  return run2;
+}
+let changedTimer = null;
+function announceChange() {
+  if (changedTimer) return;
+  changedTimer = setTimeout(() => {
+    changedTimer = null;
+    chrome.runtime.sendMessage({ type: "HANDS_CHANGED" }).catch(() => {
+    });
+  }, 2e3);
+}
+function keepHand(rec) {
+  return serial(async () => {
+    const { isNew, saved } = await saveHand(rec);
+    const table = noteHand(await getTable(rec.gameId) ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
+    if (!table.tournament) linkByBlinds(table, await allTournaments());
+    await putTable(table);
+    announceChange();
+  });
+}
+function linkByBlinds(table, tournaments) {
+  const slug = inferTournament(table, tournaments);
+  if (slug) {
+    table.tournament = slug;
+    table.linkedBy = "blinds";
+  }
+}
+function keepTournament(t) {
+  return serial(async () => {
+    await putTournament(mergeTournament(await getTournament(t.slug), t));
+    const tournaments = await allTournaments();
+    const recent = (await allTables()).filter((x) => !x.tournament && x.lastSeen > Date.now() - 864e5);
+    for (const table of recent) {
+      linkByBlinds(table, tournaments);
+      if (table.tournament) await putTable(table);
+    }
+    announceChange();
+  });
+}
+function noteTableSeen(gameId, referrer) {
+  return serial(async () => {
+    const now = Date.now();
+    const table = await getTable(gameId) ?? emptyTable(gameId, now);
+    table.lastSeen = Math.max(table.lastSeen, now);
+    if (!table.tournament) {
+      const { lobby, fromGame } = linkFromReferrer(referrer);
+      if (lobby) {
+        table.tournament = lobby;
+        table.linkedBy = "lobby";
+      } else if (fromGame && fromGame !== gameId) {
+        const prev = await getTable(fromGame);
+        if (prev?.tournament) {
+          table.tournament = prev.tournament;
+          table.linkedBy = "moved";
+        }
+      }
+    }
+    await putTable(table);
+    announceChange();
+    return table.tournament ?? null;
+  });
+}
 let sidePanelPort = null;
 const overlayPorts = /* @__PURE__ */ new Set();
 let lastGameState = null;
@@ -449,6 +516,10 @@ chrome.runtime.onConnect.addListener((port) => {
   }
 });
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg.type === "TABLE_SEEN") {
+    noteTableSeen(msg.gameId, msg.referrer).then((tournament) => sendResponse({ tournament })).catch(() => sendResponse({ tournament: null }));
+    return true;
+  }
   handleMessage(msg).catch(console.error);
   sendResponse({ ok: true });
   return true;
@@ -517,6 +588,12 @@ async function handleMessage(msg) {
     }
     case "LOG_PULL_RESULT":
       sendToSidePanel(msg);
+      break;
+    case "HAND_RECORD":
+      await keepHand(msg.record);
+      break;
+    case "TOURNAMENT_INFO":
+      await keepTournament(msg.tournament);
       break;
   }
 }

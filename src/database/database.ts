@@ -10,7 +10,12 @@ import { foldToBet } from '../ui/statGrid';
 import { esc, renderPlayerView, type Section } from '../ui/playerView';
 import { getTags, newTagId, normalizeTags, saveTags, type Tag, type TagStore } from '../shared/tags';
 import overlayCss from '../overlay/overlay.css?raw';
-import { renderHandsTab, renderTablesTab } from './handsView';
+import {
+  closeHandDrawer, handDataForBackup, refreshHandData, renderHandsTab, renderTablesTab, storedHandCount,
+} from './handsView';
+import { clearHandDb, importHands, putTables, putTournaments, allTables, allTournaments } from '../hands/handDb';
+import { mergeTournament } from '../hands/tournament';
+import type { HandRecord, TableRecord, TournamentRecord } from '../hands/types';
 
 // The player database, in its own tab: every player the extension has
 // counted, searchable, filterable by tag, type, sample, table size and when
@@ -562,7 +567,8 @@ function wireTagsTab(): void {
 
 interface Backup {
   app: 'pokernow-copilot';
-  version: 1;
+  /** 2 added the hand database: hands, tables, tournaments. */
+  version: 1 | 2;
   exportedAt: number;
   stats: Record<string, PlayerStats>;
   hero: PlayerStats | null;
@@ -570,16 +576,21 @@ interface Backup {
   tags: TagStore;
   nameMap: Record<string, string>;
   seenHandIds: string[];
+  hands: HandRecord[];
+  tables: TableRecord[];
+  tournaments: TournamentRecord[];
 }
 
 let pendingImport: Backup | null = null;
 
 async function exportBackup(): Promise<void> {
   const all = await chrome.storage.local.get([STORAGE_KEYS.SEEN_HAND_IDS]);
+  const handData = await handDataForBackup();
   const data: Backup = {
-    app: 'pokernow-copilot', version: 1, exportedAt: Date.now(),
+    app: 'pokernow-copilot', version: 2, exportedAt: Date.now(),
     stats, hero, notes, tags, nameMap,
     seenHandIds: (all[STORAGE_KEYS.SEEN_HAND_IDS] ?? []) as string[],
+    ...handData,
   };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -594,8 +605,12 @@ function parseBackup(text: string): Backup {
   if (o.app !== 'pokernow-copilot' || typeof o.stats !== 'object' || !o.stats) {
     throw new Error('This is not a PokerNow Copilot backup.');
   }
+  const list = <T>(v: unknown, ok: (x: T) => boolean): T[] => (Array.isArray(v) ? (v as T[]).filter(x => x && typeof x === 'object' && ok(x)) : []);
   return {
-    app: 'pokernow-copilot', version: 1, exportedAt: Number(o.exportedAt) || 0,
+    app: 'pokernow-copilot', version: o.version === 2 ? 2 : 1, exportedAt: Number(o.exportedAt) || 0,
+    hands: list<HandRecord>(o.hands, h => typeof h.key === 'string' && Array.isArray(h.players)),
+    tables: list<TableRecord>(o.tables, t => typeof t.gameId === 'string' && Array.isArray(t.levels)),
+    tournaments: list<TournamentRecord>(o.tournaments, t => typeof t.slug === 'string' && Array.isArray(t.levels)),
     stats: o.stats,
     hero: o.hero ?? null,
     notes: o.notes && typeof o.notes === 'object' ? o.notes : {},
@@ -603,6 +618,21 @@ function parseBackup(text: string): Backup {
     nameMap: o.nameMap && typeof o.nameMap === 'object' ? o.nameMap : {},
     seenHandIds: Array.isArray(o.seenHandIds) ? o.seenHandIds.filter((x): x is string => typeof x === 'string') : [],
   };
+}
+
+/**
+ * Hands, tables and tournaments from a backup are always added, never
+ * replaced: a hand already kept is merged with the file's copy.
+ */
+async function importHandData(b: Backup): Promise<string> {
+  if (!b.hands.length && !b.tables.length && !b.tournaments.length) return '';
+  const n = await importHands(b.hands);
+  const haveT = new Map((await allTournaments()).map(t => [t.slug, t]));
+  await putTournaments(b.tournaments.map(t => mergeTournament(t, haveT.get(t.slug) ?? t)));
+  const haveTables = new Set((await allTables()).map(t => t.gameId));
+  await putTables(b.tables.filter(t => !haveTables.has(t.gameId)));
+  await refreshHandData();
+  return ` ${plural(n, 'hand')} added to the hand database.`;
 }
 
 async function importAdd(b: Backup): Promise<string> {
@@ -622,7 +652,7 @@ async function importAdd(b: Backup): Promise<string> {
     [STORAGE_KEYS.SESSION_NAME_MAP]: { ...b.nameMap, ...nameMap },
     ...noteWrites,
   });
-  return `Added ${plural(added.length, 'player')} and ${plural(Object.keys(noteWrites).length, 'note')}.`;
+  return `Added ${plural(added.length, 'player')} and ${plural(Object.keys(noteWrites).length, 'note')}.${await importHandData(b)}`;
 }
 
 async function importRestore(b: Backup): Promise<string> {
@@ -639,7 +669,7 @@ async function importRestore(b: Backup): Promise<string> {
   });
   if (b.hero) await chrome.storage.local.set({ [STORAGE_KEYS.HERO_STATS]: b.hero });
   else await chrome.storage.local.remove(STORAGE_KEYS.HERO_STATS);
-  return `Restored ${plural(Object.keys(b.stats).length, 'player')} and ${plural(Object.keys(b.notes).length, 'note')}.`;
+  return `Restored ${plural(Object.keys(b.stats).length, 'player')} and ${plural(Object.keys(b.notes).length, 'note')}.${await importHandData(b)}`;
 }
 
 /** Open tables read the stats again, so they do not write their older copy back. */
@@ -652,7 +682,11 @@ async function reloadTables(): Promise<void> {
 async function renderStorageUse(): Promise<void> {
   const bytes = await chrome.storage.local.getBytesInUse(null);
   const quota = chrome.storage.local.QUOTA_BYTES || 10 * 1024 * 1024;
-  $('storage-use').textContent = `${(bytes / 1024 / 1024).toFixed(2)} MB of ${(quota / 1024 / 1024).toFixed(0)} MB used in this browser.`;
+  $('storage-use').textContent = `Numbers, notes and tags: ${(bytes / 1024 / 1024).toFixed(2)} MB of ${(quota / 1024 / 1024).toFixed(0)} MB.`;
+  await refreshHandData();
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  $('hands-use').textContent = `Hand database: ${plural(storedHandCount(), 'hand')}`
+    + (est?.usage ? `, about ${(est.usage / 1024 / 1024).toFixed(1)} MB` : '') + '.';
 }
 
 function wireDataTab(): void {
@@ -668,7 +702,8 @@ function wireDataTab(): void {
       pendingImport = parseBackup(await file.text());
       const newOnes = Object.keys(pendingImport.stats).filter(pid => !stats[pid]).length;
       status.textContent = `${plural(Object.keys(pendingImport.stats).length, 'player')} in the file (${newOnes} not here yet), `
-        + `${plural(Object.keys(pendingImport.notes).length, 'note')}, exported ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : 'at an unknown time'}.`;
+        + `${plural(Object.keys(pendingImport.notes).length, 'note')}, ${plural(pendingImport.hands.length, 'hand')}, `
+        + `exported ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : 'at an unknown time'}.`;
       $<HTMLButtonElement>('import-add').disabled = false;
       $<HTMLButtonElement>('import-restore').disabled = false;
     } catch (err) {
@@ -686,6 +721,14 @@ function wireDataTab(): void {
   $('import-restore').addEventListener('click', () => {
     if (!confirm('Replace every player\'s numbers, your notes and tags here with the file\'s? What is here now and not in the file is lost.')) return;
     void run(importRestore);
+  });
+  $('wipe-hands').addEventListener('click', () => {
+    if (!confirm('Delete every kept hand, with your decisions, and the tables and tournaments read? The players\' numbers stay. This cannot be undone.')) return;
+    void (async () => {
+      closeHandDrawer();
+      await clearHandDb();
+      await renderStorageUse();
+    })();
   });
   $('wipe').addEventListener('click', () => {
     if (!confirm('Delete every player\'s numbers, your own included? Notes and tags stay. This cannot be undone.')) return;
@@ -745,8 +788,33 @@ function renderHelp(): void {
       a player who opens 15% from a seat is taken to open the strongest 15%. It is a first guess, not their actual cards;
       the hands they show down will refine it.</p>
 
+    <h2>Hands and your decisions</h2>
+    <p>Every hand read at a table is kept in the Hands tab: who sat where with what stack, the action street by street, what was shown and who won.
+      When you are seated, the table is also captured at each of your turns, so the hand shows what you knew when you decided:
+      your equity (before the flop against one random hand, or against the raiser's likely range when the raiser has enough hands;
+      after it against everyone still in), the price of a call, your stack in big blinds and in M, and the read each opponent's badge showed.</p>
+    <p>A decision is judged by the pot odds, apart from how the hand ended. A call needs as much equity as its share of the final pot:
+      calling 400 into 1,200 needs 25%. <b>Loose call</b>: at least 5 points less equity than the price needed. <b>Tight fold</b>: at least 5 points more.
+      In between is <b>close</b>. "Given up by the odds" is what that costs on average: a call with 20% where 25% was needed loses 5% of the final pot each time.
+      Bets and raises only get a note (value, thin or bluff), because what they win depends on folds the odds cannot see.
+      Implied odds (what a hit draw wins later) are not counted, so a close fold of a draw can still be right.
+      A hand you lost with good decisions is the cards; a hand you won with a loose call was still a mistake. Filter for questionable decisions to find them.</p>
+
+    <h2>Blind pressure</h2>
+    <p>Open a tournament's lobby once and its structure is kept: starting stack, blind levels and how long each runs.
+      The tables you take a seat at from the lobby, or are moved to, are linked to it; a table whose blinds follow the schedule is linked too.
+      In the Tables tab you can link one by hand.</p>
+    <p><b>The structure</b>: how many big blinds a starting stack begins with, and how fast the big blind doubles.
+      Doubling every 8 minutes or faster is hyper, up to about 16 turbo, up to 35 regular. Also shown is when a starting stack
+      that has not grown is down to 20 and to 10 big blinds: the clock everyone plays against.
+      <b>Your spot</b>: your stack in big blinds and in M (your stack over one orbit of blinds and antes), with Harrington's zones:
+      green from M 20 (play every kind of hand), yellow 10–20 (speculative hands lose value), orange 6–10 (raise first in to win the blinds),
+      red 1–5 (push or fold), dead under 1. With the time to the next level and what your stack is worth after it.
+      Per level, the tournament card adds up your hands, result and what the odds say you gave up, with a running total as a share of the starting stack:
+      a call that costs 10 big blinds at 20/40 is a sixth of what you will have at 480/960.</p>
+
     <h2>Your data</h2>
-    <p>Everything stays in this browser: numbers, notes and tags. The only thing that leaves it is what you send to the AI
+    <p>Everything stays in this browser: numbers, notes, tags and kept hands. The only thing that leaves it is what you send to the AI
       (the hand, the numbers of the players at the table), and only when you ask for an analysis or switch on auto-analyze.
       Export a backup in the Data tab before you change computers.</p>
 
@@ -773,6 +841,7 @@ function showTab(tab: TabId): void {
     $(`tab-${id}`).hidden = id !== tab;
   }
   if (tab !== 'explorer' && drawerPid) closeDrawer();
+  if (tab !== 'hands') closeHandDrawer();
   if (location.hash !== `#${tab}`) history.replaceState(null, '', `#${tab}`);
   renderActive();
 }
@@ -829,6 +898,10 @@ async function init(): Promise<void> {
     if (tab && tab !== activeTab && document.getElementById(`tab-${tab}`)) showTab(tab);
   });
   watchStorage();
+  // Tables store hands through the service worker, which says so here.
+  chrome.runtime.onMessage.addListener((msg: ExtMessage) => {
+    if (msg.type === 'HANDS_CHANGED') void refreshHandData();
+  });
   const start = location.hash.slice(1) as TabId;
   showTab(document.getElementById(`tab-${start}`) ? start : 'explorer');
 }

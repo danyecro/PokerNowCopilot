@@ -272,6 +272,20 @@ function rangeFor(entry: Entry, stats: PlayerStats): RangeLine | null {
   return { kind, ...est };
 }
 
+/** The last preflop raise on the table now: who made it, from where, and the how-manyth raise it was. */
+export function lastRaise(): { pid: string; seat: number; raises: number; label?: string } | null {
+  const r = raises.raise;
+  if (!r) return null;
+  const entry = entries.get(`table-player-${r.seat}`);
+  if (!entry) return null;
+  return { pid: entry.pid, seat: r.seat, raises: r.raises, label: seatPositions.get(r.seat) };
+}
+
+/** A player's reads at this table, as the badges show them. */
+export function readsOf(stats: PlayerStats): StatRead[] {
+  return readsFor(stats);
+}
+
 // Badges repaint on every table change (someone sits down or leaves), so the
 // reads are kept until the player's hand count or the table size changes.
 const readsCache = new Map<string, { key: string; reads: StatRead[] }>();

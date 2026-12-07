@@ -1,5 +1,6 @@
 import { S as STORAGE_KEYS } from "./chunks/constants.js";
 import { T as THIN, e as ringsWithData, p as positionalHands, R as RING_LABEL, b as renderSeatTables, a as renderPostflopTables, c as renderShowdownTable, P as POSITION_LEGEND } from "./chunks/positionTable.js";
+import { a as allHands, b as allTables, c as allTournaments, g as getTable, p as putTable, d as clearHandDb, i as importHands, o as putTournaments, m as mergeTournament, j as putTables } from "./chunks/tournament.js";
 import "./chunks/cardUtils.js";
 function ratio(numerator, denominator) {
   if (denominator === 0) return 0;
@@ -242,7 +243,7 @@ const TENDENCY_MARGIN = 2;
 const SELF_MIN = 8;
 const SELF_MARGIN = 0.1;
 const n$2 = (v) => v ?? 0;
-const pct = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
+const pct$1 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
 function wilson(num, den) {
   if (den <= 0) return [0, 1];
   const p = num / den;
@@ -363,7 +364,7 @@ function selfReads(t) {
         scope: `from ${seat}`,
         num: n$2(c.vpip),
         den: n$2(c.hands),
-        detail: `${pct(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct(restVpip, restHands)}% elsewhere`,
+        detail: `${pct$1(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$1(restVpip, restHands)}% elsewhere`,
         title: `Looser from ${seat} than from later seats`,
         advice: `Their ${seat} hands are weaker than an ${seat} range should be: isolate and value-bet them there.`,
         edge: `Isolate their ${seat} entries`
@@ -378,7 +379,7 @@ function selfReads(t) {
         scope: `from ${seat}`,
         num: n$2(c.vpip),
         den: n$2(c.hands),
-        detail: `${pct(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct(restVpip, restHands)}% elsewhere`,
+        detail: `${pct$1(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$1(restVpip, restHands)}% elsewhere`,
         title: `Tighter from ${seat} than from earlier seats`,
         advice: `They do not use position: when they play from ${seat}, give them credit.`,
         edge: `Respect their ${seat} entries`
@@ -397,7 +398,7 @@ function selfReads(t) {
         scope: "in vs out of position",
         num: a,
         den: an,
-        detail: `${pct(a, an)}% in position vs ${pct(b, bn)}% out of position`,
+        detail: `${pct$1(a, an)}% in position vs ${pct$1(b, bn)}% out of position`,
         title: "Folds to bets far more in position",
         advice: "Lead into them when you are out of position; they let go when they act last.",
         edge: "Lead into them"
@@ -411,7 +412,7 @@ function selfReads(t) {
         scope: "out of vs in position",
         num: b,
         den: bn,
-        detail: `${pct(b, bn)}% out of position vs ${pct(a, an)}% in position`,
+        detail: `${pct$1(b, bn)}% out of position vs ${pct$1(a, an)}% in position`,
         title: "Folds to bets far more out of position",
         advice: "Bet when you have position on them.",
         edge: "Bet in position on them"
@@ -428,7 +429,7 @@ function comboReads(t) {
   const actions = t.post.aggr + t.post.calls;
   const aggr = actions > 0 ? t.post.aggr / actions : 0;
   const vpipSure = wilson(t.vpip, t.hands)[0];
-  const fvbText = `FvB ${pct(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
+  const fvbText = `FvB ${pct$1(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
   if (t.hands >= 15 && vpip >= 0.4 && raiseShare < 0.35 && t.post.facing >= MIN_TENDENCY && fvb >= 0.5) {
     out.push({
       id: "combo:loose-folder",
@@ -436,7 +437,7 @@ function comboReads(t) {
       level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[0] >= 0.4 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct(t.vpip, t.hands)}%, PFR ${pct(t.pfr, t.hands)}%, ${fvbText}`,
+      detail: `VPIP ${pct$1(t.vpip, t.hands)}%, PFR ${pct$1(t.pfr, t.hands)}%, ${fvbText}`,
       title: "Calls a lot before the flop, then folds to bets",
       advice: "C-bet and bet when they check; do not slowplay against them.",
       edge: "Bet when they check"
@@ -449,7 +450,7 @@ function comboReads(t) {
       level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[1] <= 0.4 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct(t.post.aggr, actions)}%`,
+      detail: `VPIP ${pct$1(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$1(t.post.aggr, actions)}%`,
       title: "Calls a lot and rarely folds to a bet",
       advice: "Value-bet thin over several streets; never bluff them.",
       edge: "Thin value, no bluffs"
@@ -462,24 +463,24 @@ function comboReads(t) {
       level: wilson(t.post.aggr, actions)[0] >= 0.65 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct(t.vpip, t.hands)}%, aggression ${pct(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
+      detail: `VPIP ${pct$1(t.vpip, t.hands)}%, aggression ${pct$1(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
       title: "Plays many hands and bets or raises most of them",
       advice: "Call down lighter and trap with strong hands; do not bluff into them.",
       edge: "Trap, call down light"
     });
   }
   for (const { seat, c } of t.seats) {
-    const hands = n$2(c.hands), played = n$2(c.vpip), raised = n$2(c.pfr);
-    if (seat === "BB" || hands < MIN_TENDENCY || played / hands < 0.6 || raised / Math.max(played, 1) >= 0.25) continue;
+    const hands2 = n$2(c.hands), played = n$2(c.vpip), raised = n$2(c.pfr);
+    if (seat === "BB" || hands2 < MIN_TENDENCY || played / hands2 < 0.6 || raised / Math.max(played, 1) >= 0.25) continue;
     out.push({
       id: `seat-loose:${seat}`,
       kind: "combo",
-      level: wilson(played, hands)[0] >= 0.5 ? "notable" : "tendency",
+      level: wilson(played, hands2)[0] >= 0.5 ? "notable" : "tendency",
       label: `VPIP ${seat}`,
       scope: `from ${seat}`,
       num: played,
-      den: hands,
-      detail: `VPIP ${pct(played, hands)}% (${played}/${hands}), PFR ${pct(raised, hands)}% from ${seat}`,
+      den: hands2,
+      detail: `VPIP ${pct$1(played, hands2)}% (${played}/${hands2}), PFR ${pct$1(raised, hands2)}% from ${seat}`,
       title: `Plays almost every hand from ${seat}, rarely with a raise`,
       advice: `Raise to isolate them when they limp or call from ${seat}; that range is wide and weak.`,
       edge: `Isolate their ${seat} limps`
@@ -494,7 +495,7 @@ function comboReads(t) {
       level: wilson(t.vs3betFold, t.vs3betOpp)[0] >= 0.55 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `RFI ${pct(t.rfi, t.rfiOpp)}%, F3B ${pct(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
+      detail: `RFI ${pct$1(t.rfi, t.rfiOpp)}%, F3B ${pct$1(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
       title: "Opens wide but gives up to 3-bets",
       advice: "3-bet their opens, light too.",
       edge: "3-bet their opens"
@@ -562,10 +563,10 @@ function readRing(stats2, tableRing) {
   const byRing = handsByRing(stats2);
   if (tableRing && n$2(byRing[tableRing]) >= PREFER_TABLE_RING) return tableRing;
   let best, most = 0;
-  for (const [ring, hands] of Object.entries(byRing)) {
-    if (hands > most) {
+  for (const [ring, hands2] of Object.entries(byRing)) {
+    if (hands2 > most) {
       best = ring;
-      most = hands;
+      most = hands2;
     }
   }
   return best;
@@ -586,7 +587,7 @@ function summarizeReads(reads) {
 }
 function readValue(r) {
   if (r.kind !== "stat" || r.num === void 0 || !r.den) return r.detail ?? "";
-  return `${pct(r.num, r.den)}% (${r.num}/${r.den})`;
+  return `${pct$1(r.num, r.den)}% (${r.num}/${r.den})`;
 }
 const GRID_STAT = {
   VPIP: "VPIP",
@@ -798,10 +799,10 @@ function topHands(share) {
   }
   return out;
 }
-function rangeText(hands) {
-  if (hands.length === 0) return "—";
-  if (hands.length === 169) return "any two";
-  const set = new Set(hands);
+function rangeText(hands2) {
+  if (hands2.length === 0) return "—";
+  if (hands2.length === 169) return "any two";
+  const set = new Set(hands2);
   const parts = [];
   parts.push(...runs(
     [...RANKS].map((r, i) => ({ i, label: r + r, on: set.has(r + r) })),
@@ -1409,18 +1410,666 @@ summary small { color: var(--muted); font-weight: 400; }
 }
 .cw.busy .cw-title::after { content: ' ●'; color: #60a5fa; }
 `;
-async function renderHandsTab(el, _ctx) {
-  el.innerHTML = `<p class="lead">Hands are not kept yet: the numbers are counted from them and the hand itself is let go.
-    Keeping every hand, with what you knew at each decision, comes with the next update.</p>`;
+function judgedEquity(d) {
+  return d.vsRange ? d.vsRange.equity : d.equity;
 }
-async function renderTablesTab(el, cursors2) {
-  const games = Object.entries(cursors2).reverse();
-  if (games.length === 0) {
-    el.innerHTML = '<p class="lead">No tables yet. Open a PokerNow table with the extension running.</p>';
-    return;
+const isQuestionable = (d) => d.verdict?.kind === "loose-call" || d.verdict?.kind === "tight-fold";
+function evLossOf(rec) {
+  return rec.decisions.filter(isQuestionable).reduce((s, d) => s + Math.max(0, d.verdict?.evLoss ?? 0), 0);
+}
+function heroResult(rec) {
+  if (!rec.heroId) return "out";
+  const folded = rec.actions.some((a) => a.p === rec.heroId && a.t === "fold");
+  const net = rec.heroNet;
+  if (net === void 0) return folded ? "folded" : "even";
+  if (net > 0) return "won";
+  if (folded && net <= 0) return net < 0 ? "lost" : "folded";
+  return net < 0 ? "lost" : "even";
+}
+function heroVpip(rec) {
+  return rec.actions.some((a) => a.p === rec.heroId && a.st === "preflop" && (a.t === "call" || a.t === "raise" || a.t === "bet" || a.t === "allin"));
+}
+function speedOf(doublingMin) {
+  if (doublingMin <= 8) return "hyper";
+  if (doublingMin <= 16) return "turbo";
+  if (doublingMin <= 35) return "regular";
+  return "slow";
+}
+const SPEED_TEXT = {
+  hyper: "Hyper: the blinds double every few minutes; there is no time to wait for hands.",
+  turbo: "Turbo: the blinds double in about a quarter of an hour; chips won early matter.",
+  regular: "Regular: room to play post-flop for a while.",
+  slow: "Slow: deep for a long time."
+};
+const DEFAULT_TABLE = 9;
+function orbitCost(sb, bb2, ante = 0, players = DEFAULT_TABLE) {
+  return sb + bb2 + ante * players;
+}
+function doublingMinutes(levels) {
+  const pts = [];
+  let t = 0;
+  for (const l of levels) {
+    if (l.bb <= 0) break;
+    pts.push([t, Math.log2(l.bb)]);
+    if (l.minutes == null || pts.length >= 10) break;
+    t += l.minutes;
   }
-  el.innerHTML = `<p class="lead">Tables whose hand log has been read, most recent first.</p>
-    <table class="grid"><thead><tr><th>Table</th><th>Read up to</th><th></th></tr></thead><tbody>` + games.map(([id, hand]) => `<tr><td><code>${esc(id)}</code></td><td class="td-num">hand #${hand}</td><td><a href="https://www.pokernow.com/games/${encodeURIComponent(id)}" target="_blank" rel="noopener">open</a></td></tr>`).join("") + "</tbody></table>";
+  if (pts.length < 2) return null;
+  const n2 = pts.length;
+  const mx = pts.reduce((s, p) => s + p[0], 0) / n2;
+  const my = pts.reduce((s, p) => s + p[1], 0) / n2;
+  let num = 0, den = 0;
+  for (const [x, y] of pts) {
+    num += (x - mx) * (y - my);
+    den += (x - mx) ** 2;
+  }
+  if (den === 0 || num <= 0) return null;
+  return den / num;
+}
+function structurePressure(startingStack, levels, players = DEFAULT_TABLE) {
+  if (!levels.length || startingStack <= 0 || levels[0].bb <= 0) return null;
+  const depth = [];
+  let t = 0;
+  levels.forEach((l, i) => {
+    depth.push({
+      level: i + 1,
+      startMin: t,
+      sb: l.sb,
+      bb: l.bb,
+      ante: l.ante,
+      minutes: l.minutes,
+      bbDepth: startingStack / l.bb,
+      m: startingStack / orbitCost(l.sb, l.bb, l.ante ?? 0, players)
+    });
+    t = t === null || l.minutes == null ? null : t + l.minutes;
+  });
+  const doubling = doublingMinutes(levels);
+  const first = (limit) => {
+    const d = depth.find((x) => x.bbDepth <= limit);
+    return d ? { level: d.level, startMin: d.startMin } : null;
+  };
+  return {
+    startingStack,
+    startBB: startingStack / levels[0].bb,
+    doublingMin: doubling,
+    speed: doubling == null ? null : speedOf(doubling),
+    at20bb: first(20),
+    at10bb: first(10),
+    levels: depth
+  };
+}
+function zoneOf(m) {
+  if (m >= 20) return "green";
+  if (m >= 10) return "yellow";
+  if (m >= 6) return "orange";
+  if (m >= 1) return "red";
+  return "dead";
+}
+const ZONE_TEXT = {
+  green: "deep enough to play every kind of hand",
+  yellow: "speculative hands lose value; raise rather than limp",
+  orange: "a push or fold player soon; first in, raise to win the blinds",
+  red: "push or fold: one double-up decides",
+  dead: "all in with any two that play, before the blinds take the rest"
+};
+function spotPressure(stack, sb, bb2, ante, players, timing) {
+  if (bb2 <= 0 || stack <= 0) return null;
+  const m = stack / orbitCost(sb, bb2, ante, Math.max(2, players));
+  const out = { bbDepth: stack / bb2, m, zone: zoneOf(m) };
+  if (timing && timing.level >= 1) {
+    out.level = timing.level;
+    const cur = timing.levels[timing.level - 1];
+    const next = timing.levels[timing.level];
+    if (next) {
+      out.bbDepthNext = stack / next.bb;
+      out.mNext = stack / orbitCost(next.sb, next.bb, next.ante ?? 0, Math.max(2, players));
+    }
+    if (cur?.minutes != null && timing.levelStart != null) {
+      out.nextInMin = Math.max(0, (timing.levelStart + cur.minutes * 6e4 - timing.at) / 6e4);
+    }
+  }
+  return out;
+}
+function levelOf(levels, sb, bb2) {
+  const exact = levels.findIndex((l) => l.bb === bb2 && l.sb === sb);
+  if (exact >= 0) return exact + 1;
+  const byBig = levels.findIndex((l) => l.bb === bb2);
+  return byBig >= 0 ? byBig + 1 : 0;
+}
+function levelStartAt(t, level, earliestSeen) {
+  const start = t?.startedAt;
+  if (t && start) {
+    let ms = start;
+    for (let i = 0; i < level - 1; i++) {
+      const min = t.levels[i]?.minutes;
+      if (min == null) return earliestSeen;
+      ms += min * 6e4;
+    }
+    return ms;
+  }
+  return earliestSeen;
+}
+function inferredLevels(table) {
+  const seen = table.levels;
+  if (seen.length < 2) return null;
+  return seen.map((l, i) => ({
+    sb: l.sb,
+    bb: l.bb,
+    minutes: i + 1 < seen.length ? Math.max(1, Math.round((seen[i + 1].first - l.first) / 6e4)) : null
+  }));
+}
+function minutesText(min) {
+  if (min == null || !Number.isFinite(min)) return "—";
+  if (min < 60) return `${Math.round(min)} min`;
+  const h = Math.floor(min / 60);
+  return `${h} h ${String(Math.round(min - h * 60)).padStart(2, "0")}`;
+}
+function heroStack(rec) {
+  return rec.players.find((p) => p.id === rec.heroId)?.stack;
+}
+function levelSummaries(heroHands, levels) {
+  const byKey = /* @__PURE__ */ new Map();
+  const sorted = [...heroHands].filter((h) => h.heroId).sort((a, b) => a.startedAt - b.startedAt);
+  for (const h of sorted) {
+    const level = levels ? levelOf(levels, h.sb, h.bb) : 0;
+    const key = level ? `L${level}` : `${h.sb}/${h.bb}`;
+    let s = byKey.get(key);
+    if (!s) {
+      s = { level, sb: h.sb, bb: h.bb, hands: 0, played: 0, net: 0, questionable: 0, evLoss: 0, first: h.startedAt, last: h.startedAt };
+      const st = heroStack(h);
+      if (st !== void 0) s.startStack = st;
+      byKey.set(key, s);
+    }
+    s.hands++;
+    if (heroVpip(h)) s.played++;
+    s.net += h.heroNet ?? 0;
+    s.questionable += h.decisions.filter(isQuestionable).length;
+    s.evLoss += evLossOf(h);
+    s.last = h.startedAt;
+  }
+  return [...byKey.values()].sort((a, b) => a.level && b.level ? a.level - b.level : a.first - b.first);
+}
+function handsTotals(list) {
+  const t = { hands: list.length, heroHands: 0, won: 0, lost: 0, net: 0, netBB: 0, decisions: 0, questionable: 0, evLoss: 0, evLossBB: 0 };
+  for (const h of list) {
+    if (!h.heroId) continue;
+    t.heroHands++;
+    const r = heroResult(h);
+    if (r === "won") t.won++;
+    if (r === "lost") t.lost++;
+    const net = h.heroNet ?? 0;
+    t.net += net;
+    if (h.bb > 0) t.netBB += net / h.bb;
+    t.decisions += h.decisions.length;
+    t.questionable += h.decisions.filter(isQuestionable).length;
+    const loss = evLossOf(h);
+    t.evLoss += loss;
+    if (h.bb > 0) t.evLossBB += loss / h.bb;
+  }
+  return t;
+}
+let hands = [];
+let tables = /* @__PURE__ */ new Map();
+let tournaments = /* @__PURE__ */ new Map();
+let loadedAt = 0;
+async function loadHandData() {
+  try {
+    const [h, t, tr] = await Promise.all([allHands(), allTables(), allTournaments()]);
+    hands = h.sort((a, b) => b.startedAt - a.startedAt);
+    tables = new Map(t.map((x) => [x.gameId, x]));
+    tournaments = new Map(tr.map((x) => [x.slug, x]));
+  } catch (e) {
+    console.warn("[Copilot] Hand database unavailable:", e);
+    hands = [];
+    tables = /* @__PURE__ */ new Map();
+    tournaments = /* @__PURE__ */ new Map();
+  }
+  loadedAt = Date.now();
+}
+async function handDataForBackup() {
+  await loadHandData();
+  return { hands, tables: [...tables.values()], tournaments: [...tournaments.values()] };
+}
+function storedHandCount() {
+  return hands.length;
+}
+function tournamentOf(gameId) {
+  const slug = tables.get(gameId)?.tournament;
+  return slug ? tournaments.get(slug) ?? null : null;
+}
+function levelsOf(gameId) {
+  const t = tournamentOf(gameId);
+  if (t) return t.levels;
+  const table = tables.get(gameId);
+  return table ? inferredLevels(table) : null;
+}
+function levelFirstSeen(t) {
+  const out = /* @__PURE__ */ new Map();
+  for (const h of hands) {
+    if (tables.get(h.gameId)?.tournament !== t.slug) continue;
+    const lvl = levelOf(t.levels, h.sb, h.bb);
+    if (!lvl) continue;
+    const prev = out.get(lvl);
+    if (prev === void 0 || h.startedAt < prev) out.set(lvl, h.startedAt);
+  }
+  return out;
+}
+const SUIT = { h: "♥", d: "♦", c: "♣", s: "♠" };
+function cardHtml(c) {
+  return `<span class="cd s-${c.suit}">${c.rank === "T" ? "10" : c.rank}${SUIT[c.suit]}</span>`;
+}
+function cardsHtml(cards) {
+  return cards?.length ? cards.map(cardHtml).join("") : '<span class="dim">—</span>';
+}
+const pct = (x) => `${Math.round(x * 100)}%`;
+function bb(chips, bigBlind, signed = false) {
+  if (!bigBlind) return chips.toLocaleString("en");
+  const v = chips / bigBlind;
+  const txt = Math.abs(v) >= 100 ? Math.round(v).toString() : Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1);
+  return `${signed && v > 0 ? "+" : ""}${txt} BB`;
+}
+function when(t) {
+  return new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+function clock(t) {
+  return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+function shortId(id) {
+  return id.length > 10 ? `${id.slice(0, 8)}…` : id;
+}
+function tableLabel(gameId) {
+  const t = tournamentOf(gameId);
+  return t ? `${esc(t.name ?? t.slug)} <span class="dim">${esc(shortId(gameId))}</span>` : `<code>${esc(shortId(gameId))}</code>`;
+}
+function blindsText(sb, bigBlind, ante) {
+  return `${sb.toLocaleString("en")}/${bigBlind.toLocaleString("en")}${ante ? ` (${ante.toLocaleString("en")})` : ""}`;
+}
+const RESULT_TEXT = { won: "won", lost: "lost", folded: "folded", even: "even", out: "—" };
+function resultCell(h) {
+  const r = heroResult(h);
+  if (r === "out") return '<span class="dim">not in</span>';
+  const net = h.heroNet;
+  const cls = r === "won" ? "pos" : r === "lost" ? "neg" : "dim";
+  return `<span class="${cls}">${net !== void 0 && net !== 0 ? bb(net, h.bb, true) : RESULT_TEXT[r]}</span>`;
+}
+const STREET_LETTER = { preflop: "P", flop: "F", turn: "T", river: "R", showdown: "R" };
+function decisionDots(h) {
+  if (!h.decisions.length) return h.heroId ? '<span class="dim small">no snapshot</span>' : "";
+  return h.decisions.map((d) => `<span class="dv dv-${d.verdict?.kind ?? "info"}" title="${esc(`${d.street}: ${d.verdict?.text ?? actionText(d)}`)}">${STREET_LETTER[d.street]}</span>`).join("");
+}
+function actionText(d) {
+  const verb = { fold: "Folded", check: "Checked", call: "Called", bet: "Bet", raise: "Raised to", allin: "All in", post: "Posted" };
+  return d.action ? `${verb[d.action] ?? d.action}${d.amount ? ` ${d.amount.toLocaleString("en")}` : ""}` : "No action seen";
+}
+const ACTION_VERB = {
+  fold: "folds",
+  check: "checks",
+  call: "calls",
+  bet: "bets",
+  raise: "raises to",
+  post: "posts",
+  allin: "goes all in"
+};
+const verdictLabel = {
+  "good": "fine by the odds",
+  "close": "close",
+  "loose-call": "loose call",
+  "tight-fold": "tight fold",
+  "info": "note"
+};
+const hv = {
+  player: "",
+  table: "",
+  tournament: "",
+  result: "",
+  pos: "",
+  heroOnly: false,
+  questionable: false,
+  limit: 200
+};
+let handsEl = null;
+let openKey = null;
+async function renderHandsTab(el, _ctx) {
+  if (handsEl !== el) {
+    handsEl = el;
+    el.innerHTML = `
+      <div class="toolbar filters">
+        <input type="search" id="h-player" placeholder="Player in the hand" autocomplete="off" />
+        <label>Table <select id="h-table"></select></label>
+        <label>Tournament <select id="h-tourn"></select></label>
+        <label>Your result
+          <select id="h-result">
+            <option value="">any</option><option value="won">won</option><option value="lost">lost</option>
+            <option value="folded">folded</option><option value="out">not in the hand</option>
+          </select>
+        </label>
+        <label>Your seat <select id="h-pos"></select></label>
+        <label class="check"><input type="checkbox" id="h-hero" /> hands you played</label>
+        <label class="check"><input type="checkbox" id="h-q" /> questionable decisions</label>
+      </div>
+      <div id="h-summary" class="hand-summary"></div>
+      <div class="table-wrap">
+        <table class="grid hands-grid">
+          <thead><tr>
+            <th class="th-name">When</th><th class="th-name">Table</th><th>#</th><th>Blinds</th><th>Seat</th>
+            <th class="th-name">Cards</th><th class="th-name">Board</th><th>Pot</th><th>You</th><th class="th-name">Decisions</th>
+          </tr></thead>
+          <tbody id="h-rows"></tbody>
+        </table>
+        <p class="empty" id="h-empty" hidden></p>
+        <button id="h-more" hidden>Show more</button>
+      </div>`;
+    wireHandsTab(el);
+  }
+  if (!loadedAt) await loadHandData();
+  fillHandFilters();
+  renderHandRows();
+}
+function wireHandsTab(el) {
+  const q = (id) => el.querySelector(`#${id}`);
+  q("h-player").addEventListener("input", (e) => {
+    hv.player = e.target.value.trim().toLowerCase();
+    hv.limit = 200;
+    renderHandRows();
+  });
+  const sel = (id, key) => q(id).addEventListener("change", (e) => {
+    hv[key] = e.target.value;
+    hv.limit = 200;
+    renderHandRows();
+  });
+  sel("h-table", "table");
+  sel("h-tourn", "tournament");
+  sel("h-result", "result");
+  sel("h-pos", "pos");
+  q("h-hero").addEventListener("change", (e) => {
+    hv.heroOnly = e.target.checked;
+    renderHandRows();
+  });
+  q("h-q").addEventListener("change", (e) => {
+    hv.questionable = e.target.checked;
+    renderHandRows();
+  });
+  q("h-more").addEventListener("click", () => {
+    hv.limit += 300;
+    renderHandRows();
+  });
+  q("h-rows").addEventListener("click", (e) => {
+    const key = e.target.closest("tr[data-key]")?.dataset.key;
+    if (key) openHand(key);
+  });
+}
+function fillHandFilters() {
+  if (!handsEl) return;
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${label}</option>`;
+  const counts = /* @__PURE__ */ new Map();
+  for (const h of hands) counts.set(h.gameId, (counts.get(h.gameId) ?? 0) + 1);
+  const games = [...counts.keys()].sort((a, b) => (tables.get(b)?.lastSeen ?? 0) - (tables.get(a)?.lastSeen ?? 0));
+  handsEl.querySelector("#h-table").innerHTML = opt("", "all", hv.table) + games.map((g) => opt(g, `${esc(tournamentOf(g)?.name ?? shortId(g))} · ${counts.get(g)}`, hv.table)).join("");
+  const ts = [...tournaments.values()].sort((a, b) => b.fetchedAt - a.fetchedAt);
+  handsEl.querySelector("#h-tourn").innerHTML = opt("", "any", hv.tournament) + opt("__cash", "none (cash)", hv.tournament) + ts.map((t) => opt(t.slug, esc(t.name ?? t.slug), hv.tournament)).join("");
+  const seats = /* @__PURE__ */ new Set();
+  for (const h of hands) {
+    const p = h.players.find((x) => x.id === h.heroId)?.pos;
+    if (p) seats.add(p);
+  }
+  const order = ["UTG", "UTG+1", "UTG+2", "MP", "MP+1", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
+  handsEl.querySelector("#h-pos").innerHTML = opt("", "any", hv.pos) + [...seats].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((p) => opt(p, p, hv.pos)).join("");
+}
+function filteredHands() {
+  return hands.filter((h) => {
+    if (hv.table && h.gameId !== hv.table) return false;
+    if (hv.tournament) {
+      const slug = tables.get(h.gameId)?.tournament;
+      if (hv.tournament === "__cash" ? Boolean(slug) : slug !== hv.tournament) return false;
+    }
+    if (hv.heroOnly && !h.heroId) return false;
+    if (hv.result && heroResult(h) !== hv.result) return false;
+    if (hv.pos && h.players.find((p) => p.id === h.heroId)?.pos !== hv.pos) return false;
+    if (hv.questionable && !h.decisions.some(isQuestionable)) return false;
+    if (hv.player && !h.players.some((p) => p.name.toLowerCase().includes(hv.player) || p.id.toLowerCase() === hv.player)) return false;
+    return true;
+  });
+}
+function renderHandRows() {
+  if (!handsEl) return;
+  const list = filteredHands();
+  const t = handsTotals(list);
+  const summary = handsEl.querySelector("#h-summary");
+  summary.innerHTML = hands.length === 0 ? "" : `<b>${list.length.toLocaleString("en")}</b> of ${hands.length.toLocaleString("en")} hands` + (t.heroHands ? ` · you played <b>${t.heroHands}</b>: <span class="${t.netBB >= 0 ? "pos" : "neg"}">${t.netBB >= 0 ? "+" : ""}${t.netBB.toFixed(1)} BB</span> · ${t.decisions} decisions kept, <span class="${t.questionable ? "warn" : "dim"}">${t.questionable} questionable</span>` + (t.evLossBB > 0.05 ? `, <span class="neg">${t.evLossBB.toFixed(1)} BB</span> given up by the odds` : "") : "");
+  const rows2 = list.slice(0, hv.limit).map((h) => {
+    const me = h.players.find((p) => p.id === h.heroId);
+    const lvl = levelsOf(h.gameId);
+    const level = lvl ? levelOf(lvl, h.sb, h.bb) : 0;
+    return `<tr data-key="${esc(h.key)}"${openKey === h.key ? ' class="sel"' : ""}><td class="nowrap">${when(h.startedAt)}${h.timeFromLog ? "" : '<span class="dim" title="Time the hand was read, not played">*</span>'}</td><td>${tableLabel(h.gameId)}</td><td class="td-num">${h.handNumber}</td><td class="td-num">${blindsText(h.sb, h.bb)}${level ? ` <small>L${level}</small>` : ""}</td><td class="td-num">${esc(me?.pos ?? "")}</td><td class="nowrap">${h.heroCards ? cardsHtml(h.heroCards) : '<span class="dim">—</span>'}</td><td class="nowrap">${cardsHtml(h.board)}</td><td class="td-num">${bb(h.pot, h.bb)}</td><td class="td-num">${resultCell(h)}</td><td class="nowrap">${decisionDots(h)}</td></tr>`;
+  }).join("");
+  handsEl.querySelector("#h-rows").innerHTML = rows2;
+  const empty = handsEl.querySelector("#h-empty");
+  empty.hidden = list.length > 0;
+  empty.textContent = hands.length === 0 ? "No hands kept yet. Every hand read at a PokerNow table from now on lands here, with what you knew at each of your decisions." : "No hand matches these filters.";
+  handsEl.querySelector("#h-more").hidden = list.length <= hv.limit;
+}
+function handDrawer() {
+  let d = document.getElementById("hand-drawer");
+  if (d) return d;
+  d = document.createElement("aside");
+  d.id = "hand-drawer";
+  d.className = "drawer hand-drawer";
+  d.hidden = true;
+  d.innerHTML = `<div class="drawer-head"><div><h2 id="hd-title"></h2><div id="hd-sub" class="muted small"></div></div>
+    <button class="icon" id="hd-close" title="Close">×</button></div><div class="drawer-body" id="hd-body"></div>`;
+  document.body.appendChild(d);
+  d.querySelector("#hd-close").addEventListener("click", closeHandDrawer);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && openKey) closeHandDrawer();
+  });
+  return d;
+}
+function closeHandDrawer() {
+  openKey = null;
+  const d = document.getElementById("hand-drawer");
+  if (d) d.hidden = true;
+  document.body.classList.remove("with-drawer");
+  handsEl?.querySelectorAll("tr.sel").forEach((tr) => tr.classList.remove("sel"));
+}
+function openHand(key) {
+  const h = hands.find((x) => x.key === key);
+  if (!h) return;
+  openKey = key;
+  handsEl?.querySelectorAll("tr[data-key]").forEach((tr) => tr.classList.toggle("sel", tr.dataset.key === key));
+  const d = handDrawer();
+  d.hidden = false;
+  document.body.classList.add("with-drawer");
+  d.querySelector("#hd-title").innerHTML = `Hand #${h.handNumber} · ${tableLabel(h.gameId)}`;
+  d.querySelector("#hd-sub").textContent = `${when(h.startedAt)}${h.endedAt ? `–${clock(h.endedAt)}` : ""} · blinds ${blindsText(h.sb, h.bb, h.ante)}`;
+  d.querySelector("#hd-body").innerHTML = renderHand(h);
+}
+function renderHand(h) {
+  const nameOf = (id) => id === h.heroId ? "You" : h.players.find((p) => p.id === id)?.name ?? id;
+  const parts = [];
+  const t = tournamentOf(h.gameId);
+  const levels = levelsOf(h.gameId);
+  const level = levels ? levelOf(levels, h.sb, h.bb) : 0;
+  const me = h.players.find((p) => p.id === h.heroId);
+  if (me && levels && level) {
+    const start = levelStartAt(t, level, t ? levelFirstSeen(t).get(level) : tables.get(h.gameId)?.levels.find((l) => l.sb === h.sb && l.bb === h.bb)?.first);
+    const sp = spotPressure(me.stack, h.sb, h.bb, h.ante ?? 0, h.players.length, { level, levels, levelStart: start, at: h.startedAt });
+    if (sp) {
+      parts.push(`<div class="d-block pressure z-${sp.zone}"><div class="d-label">Pressure${t ? ` · ${esc(t.name ?? t.slug)}` : ""}</div>Level ${level}${sp.nextInMin !== void 0 ? `, next in ${minutesText(sp.nextInMin)}` : ""}. You started the hand with <b>${sp.bbDepth.toFixed(0)} BB</b>, M <b>${sp.m.toFixed(1)}</b> (${sp.zone}: ${esc(ZONE_TEXT[sp.zone])})` + (sp.bbDepthNext !== void 0 ? `; after the next level the same stack is ${sp.bbDepthNext.toFixed(0)} BB, M ${sp.mNext?.toFixed(1)}.` : ".") + `</div>`);
+    }
+  }
+  if (h.heroId) {
+    const r = heroResult(h);
+    const q = h.decisions.filter(isQuestionable);
+    const loss = evLossOf(h);
+    const res = r === "won" || r === "lost" ? `You ${r} ${bb(Math.abs(h.heroNet ?? 0), h.bb)}` : r === "folded" ? "You folded" : "Even";
+    let verdict;
+    if (!h.decisions.length) verdict = "No decision snapshot for this hand (read after it was played, or you were not at the table).";
+    else if (!q.length) verdict = r === "lost" ? "Lost, but the decisions held up by the odds: the result, not the play." : "The decisions held up by the odds.";
+    else verdict = `${q.length} questionable decision${q.length > 1 ? "s" : ""}, ${bb(loss, h.bb)} given up by the odds` + (r === "won" ? ": it won this time, the decision was still off." : ".");
+    parts.push(`<div class="d-block"><div class="hand-cards">${cardsHtml(h.heroCards)}<span class="board">${cardsHtml(h.board)}</span></div><div class="hand-result ${r === "won" ? "pos" : r === "lost" ? "neg" : ""}">${res}</div><div class="muted">${verdict}</div></div>`);
+  } else {
+    parts.push(`<div class="d-block"><div class="hand-cards"><span class="board">${cardsHtml(h.board)}</span></div><div class="muted">You were not dealt in.</div></div>`);
+  }
+  if (h.decisions.length) {
+    parts.push(`<div class="d-block"><div class="d-label">Your decisions</div>${h.decisions.map((d) => renderDecision(d, h)).join("")}</div>`);
+  }
+  parts.push(`<div class="d-block"><div class="d-label">Players</div><table class="grid mini-grid"><tbody>` + h.players.map((p) => `<tr${p.id === h.heroId ? ' class="me"' : ""}><td class="td-num">${p.seat}</td><td>${esc(p.pos ?? "")}</td><td>${esc(p.id === h.heroId ? `You (${p.name})` : p.name)}</td><td class="td-num">${bb(p.stack, h.bb)}</td><td class="nowrap">${p.shown ? cardsHtml(p.shown) : ""}</td><td class="td-num">${p.net !== void 0 && p.net !== 0 ? `<span class="${p.net > 0 ? "pos" : "neg"}">${bb(p.net, h.bb, true)}</span>` : ""}</td></tr>`).join("") + `</tbody></table></div>`);
+  const streets = [["preflop", 0], ["flop", 3], ["turn", 4], ["river", 5]];
+  const lines = streets.map(([st, n2]) => {
+    const acts = h.actions.filter((a) => a.st === st);
+    if (!acts.length && (st === "preflop" || h.board.length < n2)) return "";
+    const board = st === "preflop" ? "" : ` ${cardsHtml(h.board.slice(0, n2))}`;
+    const text = acts.map((a) => {
+      const who = esc(nameOf(a.p));
+      const amt = a.a !== void 0 ? ` ${a.a.toLocaleString("en")}` : "";
+      const verb = ACTION_VERB[a.t] ?? a.t;
+      return `<span class="${a.p === h.heroId ? "me" : ""}">${who} ${verb}${a.t === "fold" || a.t === "check" ? "" : amt}${a.ai ? " (all in)" : ""}</span>`;
+    }).join(", ");
+    return `<div class="street"><b>${st[0].toUpperCase()}${st.slice(1)}</b>${board}<div>${text || '<span class="dim">—</span>'}</div></div>`;
+  }).join("");
+  parts.push(`<div class="d-block"><div class="d-label">Action</div>${lines}<div class="muted small">Pot ${bb(h.pot, h.bb)} (${h.pot.toLocaleString("en")})${h.winners.length ? ` · ${h.winners.map((w) => esc(nameOf(w))).join(", ")} won` : ""}</div></div>`);
+  parts.push(`<div class="d-block small muted">Key <code>${esc(h.key)}</code> · <a href="https://www.pokernow.com/games/${encodeURIComponent(h.gameId)}" target="_blank" rel="noopener">open the table</a></div>`);
+  return parts.join("");
+}
+function renderDecision(d, h) {
+  const eq = judgedEquity(d);
+  const needed = d.toCall > 0 ? d.toCall / (d.potTotal + d.toCall) : void 0;
+  const sp = spotPressure(d.stack, d.sb || h.sb, d.bb || h.bb, h.ante ?? 0, d.seated || h.players.length);
+  const kind = d.verdict?.kind ?? "info";
+  const bar = `<div class="eqbar" title="Equity ${pct(eq)}${needed !== void 0 ? `, a call needs ${pct(needed)}` : ""}"><i style="width:${Math.round(eq * 100)}%"></i>${needed !== void 0 ? `<b style="left:${Math.round(needed * 100)}%"></b>` : ""}</div>`;
+  const facts = [
+    `equity <b>${pct(eq)}</b>${d.vsRange ? ` vs range (${pct(d.equity)} vs a random hand)` : ""}`,
+    needed !== void 0 ? `call ${d.toCall.toLocaleString("en")} into ${d.potTotal.toLocaleString("en")}: needs <b>${pct(needed)}</b>` : `pot ${d.potTotal.toLocaleString("en")}, nothing to call`,
+    sp ? `stack ${sp.bbDepth.toFixed(0)} BB, M ${sp.m.toFixed(1)}` : "",
+    d.spr !== void 0 ? `SPR ${d.spr < 10 ? d.spr.toFixed(1) : Math.round(d.spr)}` : ""
+  ].filter(Boolean).join(" · ");
+  const range = d.vsRange ? `<div class="small">Facing ${esc(d.vsRange.name)}'s ${esc(d.vsRange.kind.toLowerCase())}: likely ≈${Math.round(d.vsRange.share * 100)}% <span class="rng">${esc(d.vsRange.text)}</span> <span class="dim">(from ${esc(d.vsRange.basis)}, ${d.vsRange.sample} chances)</span></div>` : "";
+  const reads = d.reads.length ? `<div class="small reads">${d.reads.map((r) => `<span><b>${esc(r.name)}</b> ${r.type ? `<span class="type t-${esc(r.type.toLowerCase())}">${esc(r.type)}</span> ` : ""}<span class="dim">${Math.round(r.vpip * 100)}/${Math.round(r.pfr * 100)} · ${r.n}h</span>${r.read ? ` · ${esc(r.read)}` : ""}</span>`).join("")}</div>` : "";
+  return `<div class="decision dk-${kind}">
+    <div class="dec-head"><span class="dec-street">${esc(d.street)}</span> ${cardsHtml(d.board)} <b>${esc(actionText(d))}</b>
+      <span class="dec-verdict">${esc(verdictLabel[kind])}${d.verdict?.evLoss && isQuestionable(d) ? ` · −${bb(d.verdict.evLoss, d.bb || h.bb)}` : ""}</span></div>
+    ${bar}<div class="small">${facts}</div>${range}${reads}
+    ${d.verdict ? `<div class="small verdict-text">${esc(d.verdict.text)}</div>` : ""}
+  </div>`;
+}
+let tablesEl = null;
+const openTournaments = /* @__PURE__ */ new Set();
+async function renderTablesTab(el, cursors2) {
+  if (tablesEl !== el) {
+    tablesEl = el;
+    el.addEventListener("click", (e) => {
+      const slug = e.target.closest("[data-tourn-toggle]")?.dataset.tournToggle;
+      if (!slug) return;
+      if (openTournaments.has(slug)) openTournaments.delete(slug);
+      else openTournaments.add(slug);
+      void renderTablesTab(el, lastCursors);
+    });
+    el.addEventListener("change", (e) => {
+      const sel = e.target.closest("select[data-link]");
+      if (sel) void linkTable(sel.dataset.link, sel.value);
+    });
+  }
+  lastCursors = cursors2;
+  if (!loadedAt) await loadHandData();
+  const ts = [...tournaments.values()].sort((a, b) => (b.startedAt ?? b.scheduledStart ?? b.fetchedAt) - (a.startedAt ?? a.scheduledStart ?? a.fetchedAt));
+  const tournHtml = ts.length ? ts.map(renderTournament).join("") : `<p class="muted">None yet. Open a tournament's lobby on PokerNow once (before or during it): its starting stack and blind levels are read from there, and the tables you play are linked to it.</p>`;
+  const ids = /* @__PURE__ */ new Set([...tables.keys(), ...Object.keys(cursors2)]);
+  const list = [...ids].map((id) => ({ id, t: tables.get(id), cursor: cursors2[id] })).sort((a, b) => (b.t?.lastSeen ?? 0) - (a.t?.lastSeen ?? 0));
+  const handCount = /* @__PURE__ */ new Map();
+  for (const h of hands) {
+    const c = handCount.get(h.gameId) ?? { all: 0, mine: 0 };
+    c.all++;
+    if (h.heroId) c.mine++;
+    handCount.set(h.gameId, c);
+  }
+  const tournOptions = (cur) => `<option value="">cash / none</option>` + ts.map((t) => `<option value="${esc(t.slug)}"${t.slug === cur ? " selected" : ""}>${esc(t.name ?? t.slug)}</option>`).join("");
+  const tableRows = list.map(({ id, t, cursor }) => {
+    const c = handCount.get(id) ?? { all: 0, mine: 0 };
+    const levels = t?.levels ?? [];
+    const lvlText = levels.length ? levels.map((l, i) => `${blindsText(l.sb, l.bb)}${i + 1 < levels.length ? ` <small>${minutesText((levels[i + 1].first - l.first) / 6e4)}</small>` : ""}`).join(" → ") : '<span class="dim">—</span>';
+    let pressure = "";
+    if (t && !t.tournament) {
+      const inf = inferredLevels(t);
+      const sp = inf && t.startStack ? structurePressure(t.startStack, inf) : null;
+      if (sp?.speed) pressure = `<div class="small">${speedLine(sp)}</div>`;
+      else if (inf) pressure = '<div class="small dim">The blinds go up: a tournament without its lobby. Open the lobby to get the full structure.</div>';
+    }
+    const via = t?.linkedBy ? ` <small class="dim" title="How the table was linked">${{ lobby: "from its lobby", moved: "moved from another table", blinds: "by its blinds", manual: "by you" }[t.linkedBy]}</small>` : "";
+    return `<tr><td><code>${esc(shortId(id))}</code> <a href="https://www.pokernow.com/games/${encodeURIComponent(id)}" target="_blank" rel="noopener">open</a></td><td>${ts.length ? `<select data-link="${esc(id)}">${tournOptions(t?.tournament)}</select>${via}` : '<span class="dim">cash</span>'}</td><td>${lvlText}${pressure}</td><td class="td-num">${c.all ? `${c.all}${c.mine ? ` <small>(${c.mine} yours)</small>` : ""}` : '<span class="dim">0</span>'}</td><td class="td-num">${cursor ? `#${cursor}` : "—"}</td><td class="td-num">${t ? when(t.lastSeen) : "—"}</td></tr>`;
+  }).join("");
+  el.innerHTML = `<h2 class="sec">Tournaments</h2>${tournHtml}
+    <h2 class="sec">Tables</h2>
+    ${list.length ? `<div class="table-wrap"><table class="grid tables-grid"><thead><tr>
+      <th class="th-name">Table</th><th class="th-name">Tournament</th><th class="th-name">Blinds seen (time at each)</th>
+      <th>Hands kept</th><th>Log read to</th><th>Last seen</th></tr></thead><tbody>${tableRows}</tbody></table></div>` : '<p class="lead">No tables yet. Open a PokerNow table with the extension running.</p>'}`;
+}
+let lastCursors = {};
+async function linkTable(gameId, slug) {
+  const t = await getTable(gameId) ?? { gameId, firstSeen: Date.now(), lastSeen: Date.now(), hands: 0, levels: [] };
+  if (slug) {
+    t.tournament = slug;
+    t.linkedBy = "manual";
+  } else {
+    delete t.tournament;
+    delete t.linkedBy;
+  }
+  await putTable(t);
+  await loadHandData();
+  if (tablesEl) await renderTablesTab(tablesEl, lastCursors);
+}
+function speedLine(sp) {
+  const parts = [`Starts <b>${Math.round(sp.startBB)} BB</b> deep`];
+  if (sp.doublingMin) parts.push(`the big blind doubles every <b>${minutesText(sp.doublingMin)}</b>${sp.speed ? ` (<b>${sp.speed}</b>)` : ""}`);
+  if (sp.at20bb) parts.push(`a starting stack is 20 BB at level ${sp.at20bb.level}${sp.at20bb.startMin != null ? ` (${minutesText(sp.at20bb.startMin)} in)` : ""}`);
+  if (sp.at10bb) parts.push(`10 BB at level ${sp.at10bb.level}${sp.at10bb.startMin != null ? ` (${minutesText(sp.at10bb.startMin)})` : ""}`);
+  return parts.join(" · ");
+}
+function renderTournament(t) {
+  const sp = structurePressure(t.startingStack, t.levels, t.maxPerTable ?? 9);
+  const mine = hands.filter((h) => h.heroId && tables.get(h.gameId)?.tournament === t.slug);
+  const sums = levelSummaries(mine, t.levels);
+  const byLevel = new Map(sums.map((s) => [s.level, s]));
+  const startAt = t.startedAt ?? t.scheduledStart;
+  const meta = [
+    t.club ? esc(t.club) : "",
+    t.buyIn ? `buy-in ${t.buyIn.toLocaleString("en")}` : "",
+    `starting stack ${t.startingStack.toLocaleString("en")}`,
+    `${t.levels.length} levels`,
+    t.rebuys ? `${t.rebuys} rebuys` : "",
+    t.lateRegLevel ? `late registration to level ${t.lateRegLevel}` : "",
+    t.decisionSeconds ? `${t.decisionSeconds} s to act` : "",
+    startAt ? `${t.startedAt ? "started" : "starts"} ${when(startAt)}` : "",
+    t.status ? esc(t.status) : ""
+  ].filter(Boolean).join(" · ");
+  const open = openTournaments.has(t.slug);
+  let running = 0;
+  const rows2 = sp?.levels.map((l) => {
+    const s = byLevel.get(l.level);
+    if (s) running += s.evLoss;
+    const played = s ? `<td class="td-num">${s.hands}</td><td class="td-num">${s.played}</td><td class="td-num"><span class="${s.net >= 0 ? "pos" : "neg"}">${bb(s.net, l.bb, true)}</span></td><td class="td-num">${s.startStack !== void 0 ? bb(s.startStack, l.bb) : "—"}</td><td class="td-num">${s.questionable ? `<span class="warn">${s.questionable}</span>` : "0"}</td><td class="td-num">${s.evLoss > 0.5 ? `<span class="neg">−${bb(s.evLoss, l.bb)}</span>` : "—"}</td><td class="td-num">${running > 0.5 ? `${Math.round(running / t.startingStack * 1e3) / 10}%` : "—"}</td>` : '<td colspan="7"></td>';
+    return `<tr${s ? ' class="played"' : ""}><td class="td-num">${l.level}</td><td class="td-num">${blindsText(l.sb, l.bb, l.ante)}</td><td class="td-num">${minutesText(l.minutes)}</td><td class="td-num">${l.startMin != null ? minutesText(l.startMin) : "—"}</td><td class="td-num depth-${l.bbDepth >= 50 ? "deep" : l.bbDepth >= 20 ? "mid" : l.bbDepth >= 10 ? "short" : "push"}">${Math.round(l.bbDepth)} BB</td><td class="td-num">${l.m.toFixed(1)}</td>${played}</tr>`;
+  }).join("") ?? "";
+  return `<div class="card tourn">
+    <div class="tourn-head"><h2>${esc(t.name ?? t.slug)}</h2>
+      <button data-tourn-toggle="${esc(t.slug)}">${open ? "Hide" : "Show"} structure${mine.length ? " and your play" : ""}</button></div>
+    <p class="muted small">${meta}</p>
+    ${sp ? `<p>${speedLine(sp)}</p>${sp.speed ? `<p class="muted small">${esc(SPEED_TEXT[sp.speed])}</p>` : ""}` : ""}
+    ${mine.length ? `<p class="small">You: ${mine.length} hands kept at ${new Set(mine.map((h) => h.gameId)).size} table(s)${running > 0.5 ? `, ${Math.round(running).toLocaleString("en")} chips given up by the odds (${Math.round(running / t.startingStack * 1e3) / 10}% of a starting stack)` : ""}.</p>` : ""}
+    ${open && sp ? `<div class="table-wrap"><table class="grid struct-grid"><thead><tr>
+      <th>Level</th><th>Blinds (ante)</th><th>Length</th><th>Starts</th><th title="A starting stack in big blinds">Start stack</th><th title="A starting stack over one orbit of blinds and antes">M</th>
+      <th title="Hands you were dealt">Hands</th><th title="Hands you played">Played</th><th>Result</th><th title="Your stack at the level's first hand">Your stack</th>
+      <th title="Clear calls or folds against the odds">Off</th><th title="Chips given up by the odds, in the level's big blinds">Given up</th>
+      <th title="Running total of chips given up, as a share of the starting stack">Total</th></tr></thead><tbody>${rows2}</tbody></table></div>
+      <p class="muted small">Chips given up early look small in big blinds at the time; the running total shows them as a share of the stack you started with, which is what the later levels have to be played with.</p>` : ""}
+  </div>`;
+}
+async function refreshHandData() {
+  await loadHandData();
+  if (handsEl && !handsEl.hidden) {
+    fillHandFilters();
+    renderHandRows();
+  }
+  if (tablesEl && !tablesEl.hidden) await renderTablesTab(tablesEl, lastCursors);
 }
 const HERO_KEY = "__hero__";
 const NOTE_SAVE_DELAY_MS = 600;
@@ -1940,16 +2589,18 @@ function wireTagsTab() {
 let pendingImport = null;
 async function exportBackup() {
   const all = await chrome.storage.local.get([STORAGE_KEYS.SEEN_HAND_IDS]);
+  const handData = await handDataForBackup();
   const data = {
     app: "pokernow-copilot",
-    version: 1,
+    version: 2,
     exportedAt: Date.now(),
     stats,
     hero,
     notes,
     tags,
     nameMap,
-    seenHandIds: all[STORAGE_KEYS.SEEN_HAND_IDS] ?? []
+    seenHandIds: all[STORAGE_KEYS.SEEN_HAND_IDS] ?? [],
+    ...handData
   };
   const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
   const a = document.createElement("a");
@@ -1963,10 +2614,14 @@ function parseBackup(text) {
   if (o.app !== "pokernow-copilot" || typeof o.stats !== "object" || !o.stats) {
     throw new Error("This is not a PokerNow Copilot backup.");
   }
+  const list = (v, ok) => Array.isArray(v) ? v.filter((x) => x && typeof x === "object" && ok(x)) : [];
   return {
     app: "pokernow-copilot",
-    version: 1,
+    version: o.version === 2 ? 2 : 1,
     exportedAt: Number(o.exportedAt) || 0,
+    hands: list(o.hands, (h) => typeof h.key === "string" && Array.isArray(h.players)),
+    tables: list(o.tables, (t) => typeof t.gameId === "string" && Array.isArray(t.levels)),
+    tournaments: list(o.tournaments, (t) => typeof t.slug === "string" && Array.isArray(t.levels)),
     stats: o.stats,
     hero: o.hero ?? null,
     notes: o.notes && typeof o.notes === "object" ? o.notes : {},
@@ -1974,6 +2629,16 @@ function parseBackup(text) {
     nameMap: o.nameMap && typeof o.nameMap === "object" ? o.nameMap : {},
     seenHandIds: Array.isArray(o.seenHandIds) ? o.seenHandIds.filter((x) => typeof x === "string") : []
   };
+}
+async function importHandData(b) {
+  if (!b.hands.length && !b.tables.length && !b.tournaments.length) return "";
+  const n2 = await importHands(b.hands);
+  const haveT = new Map((await allTournaments()).map((t) => [t.slug, t]));
+  await putTournaments(b.tournaments.map((t) => mergeTournament(t, haveT.get(t.slug) ?? t)));
+  const haveTables = new Set((await allTables()).map((t) => t.gameId));
+  await putTables(b.tables.filter((t) => !haveTables.has(t.gameId)));
+  await refreshHandData();
+  return ` ${plural(n2, "hand")} added to the hand database.`;
 }
 async function importAdd(b) {
   const added = Object.keys(b.stats).filter((pid) => !stats[pid]);
@@ -1992,7 +2657,7 @@ async function importAdd(b) {
     [STORAGE_KEYS.SESSION_NAME_MAP]: { ...b.nameMap, ...nameMap },
     ...noteWrites
   });
-  return `Added ${plural(added.length, "player")} and ${plural(Object.keys(noteWrites).length, "note")}.`;
+  return `Added ${plural(added.length, "player")} and ${plural(Object.keys(noteWrites).length, "note")}.${await importHandData(b)}`;
 }
 async function importRestore(b) {
   const oldNoteKeys = Object.keys(notes).map((pid) => STORAGE_KEYS.PLAYER_NOTE_PREFIX + pid);
@@ -2008,7 +2673,7 @@ async function importRestore(b) {
   });
   if (b.hero) await chrome.storage.local.set({ [STORAGE_KEYS.HERO_STATS]: b.hero });
   else await chrome.storage.local.remove(STORAGE_KEYS.HERO_STATS);
-  return `Restored ${plural(Object.keys(b.stats).length, "player")} and ${plural(Object.keys(b.notes).length, "note")}.`;
+  return `Restored ${plural(Object.keys(b.stats).length, "player")} and ${plural(Object.keys(b.notes).length, "note")}.${await importHandData(b)}`;
 }
 async function reloadTables() {
   const tabs = await chrome.tabs.query({ url: "https://*.pokernow.com/*" });
@@ -2018,7 +2683,10 @@ async function reloadTables() {
 async function renderStorageUse() {
   const bytes = await chrome.storage.local.getBytesInUse(null);
   const quota = chrome.storage.local.QUOTA_BYTES || 10 * 1024 * 1024;
-  $("storage-use").textContent = `${(bytes / 1024 / 1024).toFixed(2)} MB of ${(quota / 1024 / 1024).toFixed(0)} MB used in this browser.`;
+  $("storage-use").textContent = `Numbers, notes and tags: ${(bytes / 1024 / 1024).toFixed(2)} MB of ${(quota / 1024 / 1024).toFixed(0)} MB.`;
+  await refreshHandData();
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  $("hands-use").textContent = `Hand database: ${plural(storedHandCount(), "hand")}` + (est?.usage ? `, about ${(est.usage / 1024 / 1024).toFixed(1)} MB` : "") + ".";
 }
 function wireDataTab() {
   $("export").addEventListener("click", () => void exportBackup());
@@ -2032,7 +2700,7 @@ function wireDataTab() {
     try {
       pendingImport = parseBackup(await file.text());
       const newOnes = Object.keys(pendingImport.stats).filter((pid) => !stats[pid]).length;
-      status.textContent = `${plural(Object.keys(pendingImport.stats).length, "player")} in the file (${newOnes} not here yet), ${plural(Object.keys(pendingImport.notes).length, "note")}, exported ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : "at an unknown time"}.`;
+      status.textContent = `${plural(Object.keys(pendingImport.stats).length, "player")} in the file (${newOnes} not here yet), ${plural(Object.keys(pendingImport.notes).length, "note")}, ${plural(pendingImport.hands.length, "hand")}, exported ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : "at an unknown time"}.`;
       $("import-add").disabled = false;
       $("import-restore").disabled = false;
     } catch (err) {
@@ -2050,6 +2718,14 @@ function wireDataTab() {
   $("import-restore").addEventListener("click", () => {
     if (!confirm("Replace every player's numbers, your notes and tags here with the file's? What is here now and not in the file is lost.")) return;
     void run(importRestore);
+  });
+  $("wipe-hands").addEventListener("click", () => {
+    if (!confirm("Delete every kept hand, with your decisions, and the tables and tournaments read? The players' numbers stay. This cannot be undone.")) return;
+    void (async () => {
+      closeHandDrawer();
+      await clearHandDb();
+      await renderStorageUse();
+    })();
   });
   $("wipe").addEventListener("click", () => {
     if (!confirm("Delete every player's numbers, your own included? Notes and tags stay. This cannot be undone.")) return;
@@ -2101,8 +2777,33 @@ function renderHelp() {
       a player who opens 15% from a seat is taken to open the strongest 15%. It is a first guess, not their actual cards;
       the hands they show down will refine it.</p>
 
+    <h2>Hands and your decisions</h2>
+    <p>Every hand read at a table is kept in the Hands tab: who sat where with what stack, the action street by street, what was shown and who won.
+      When you are seated, the table is also captured at each of your turns, so the hand shows what you knew when you decided:
+      your equity (before the flop against one random hand, or against the raiser's likely range when the raiser has enough hands;
+      after it against everyone still in), the price of a call, your stack in big blinds and in M, and the read each opponent's badge showed.</p>
+    <p>A decision is judged by the pot odds, apart from how the hand ended. A call needs as much equity as its share of the final pot:
+      calling 400 into 1,200 needs 25%. <b>Loose call</b>: at least 5 points less equity than the price needed. <b>Tight fold</b>: at least 5 points more.
+      In between is <b>close</b>. "Given up by the odds" is what that costs on average: a call with 20% where 25% was needed loses 5% of the final pot each time.
+      Bets and raises only get a note (value, thin or bluff), because what they win depends on folds the odds cannot see.
+      Implied odds (what a hit draw wins later) are not counted, so a close fold of a draw can still be right.
+      A hand you lost with good decisions is the cards; a hand you won with a loose call was still a mistake. Filter for questionable decisions to find them.</p>
+
+    <h2>Blind pressure</h2>
+    <p>Open a tournament's lobby once and its structure is kept: starting stack, blind levels and how long each runs.
+      The tables you take a seat at from the lobby, or are moved to, are linked to it; a table whose blinds follow the schedule is linked too.
+      In the Tables tab you can link one by hand.</p>
+    <p><b>The structure</b>: how many big blinds a starting stack begins with, and how fast the big blind doubles.
+      Doubling every 8 minutes or faster is hyper, up to about 16 turbo, up to 35 regular. Also shown is when a starting stack
+      that has not grown is down to 20 and to 10 big blinds: the clock everyone plays against.
+      <b>Your spot</b>: your stack in big blinds and in M (your stack over one orbit of blinds and antes), with Harrington's zones:
+      green from M 20 (play every kind of hand), yellow 10–20 (speculative hands lose value), orange 6–10 (raise first in to win the blinds),
+      red 1–5 (push or fold), dead under 1. With the time to the next level and what your stack is worth after it.
+      Per level, the tournament card adds up your hands, result and what the odds say you gave up, with a running total as a share of the starting stack:
+      a call that costs 10 big blinds at 20/40 is a sixth of what you will have at 480/960.</p>
+
     <h2>Your data</h2>
-    <p>Everything stays in this browser: numbers, notes and tags. The only thing that leaves it is what you send to the AI
+    <p>Everything stays in this browser: numbers, notes, tags and kept hands. The only thing that leaves it is what you send to the AI
       (the hand, the numbers of the players at the table), and only when you ask for an analysis or switch on auto-analyze.
       Export a backup in the Data tab before you change computers.</p>
 
@@ -2124,6 +2825,7 @@ function showTab(tab) {
     $(`tab-${id}`).hidden = id !== tab;
   }
   if (tab !== "explorer" && drawerPid) closeDrawer();
+  if (tab !== "hands") closeHandDrawer();
   if (location.hash !== `#${tab}`) history.replaceState(null, "", `#${tab}`);
   renderActive();
 }
@@ -2181,6 +2883,9 @@ async function init() {
     if (tab && tab !== activeTab && document.getElementById(`tab-${tab}`)) showTab(tab);
   });
   watchStorage();
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.type === "HANDS_CHANGED") void refreshHandData();
+  });
   const start = location.hash.slice(1);
   showTab(document.getElementById(`tab-${start}`) ? start : "explorer");
 }

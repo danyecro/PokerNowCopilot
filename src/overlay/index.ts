@@ -4,9 +4,15 @@ import { overlayRoot, setOverlayVisible } from './root';
 import { loadLayout, watchLayoutReset } from './layoutStore';
 import { ensureNotes, watchNotes } from './notes';
 import {
-  HERO_PID, applyHudLook, initSeatHud, refreshBadges, repositionBadges, seatedPlayerIds,
-  setSelectedBadge, setTableSnapshot, updateSeatHud,
+  HERO_PID, applyHudLook, currentTableRing, initSeatHud, lastRaise, readsOf, refreshBadges, repositionBadges,
+  seatedPlayerIds, setSelectedBadge, setTableSnapshot, updateSeatHud,
 } from './seatHud';
+import type { OpponentSeen, RangeSeen } from '../hands/types';
+import { readValue, summarizeReads } from '../stats/reads';
+import { playerType } from '../stats/playerType';
+import { raiseRange, topHands } from '../stats/ranges';
+import { positionBucket } from '../parser/positions';
+import { calcEquityVsRange } from '../equity/equityCalc';
 import { initPlayerPanel, refreshPlayerPanel, togglePlayer } from './playerPanel';
 import { initPinned, schedulePinned } from './pinned';
 import { cardsText, initHandChips, updateHandChips } from './handChips';
@@ -84,6 +90,46 @@ export function updateOverlayGame(gs: GameState): HandInfo | null {
   setTableSnapshot(gs);
   refreshHeroTools();
   return updateHandChips(gs);
+}
+
+/**
+ * What the overlay knew at hero's turn, for the hand database: each opponent
+ * still in with the read their badge showed, and before the flop, facing a
+ * raise, the raiser's likely range and hero's equity against it.
+ */
+export function decisionContext(gs: GameState, info: HandInfo): { vsRange?: RangeSeen; reads: OpponentSeen[] } {
+  const reads: OpponentSeen[] = [];
+  for (const seat of gs.seats) {
+    if (seat.isHero || seat.hasFolded) continue;
+    const s = opponents[seat.playerId];
+    if (!s) continue;
+    const o: OpponentSeen = { id: s.playerId, name: s.displayName, n: s.handsSeen, vpip: s.vpip, pfr: s.pfr };
+    const type = playerType(s);
+    if (type) o.type = type;
+    const top = summarizeReads(readsOf(s)).top;
+    if (top) {
+      o.read = `${top.title}: ${readValue(top)}`;
+      o.readAdvice = top.edge;
+    }
+    reads.push(o);
+  }
+
+  const r = lastRaise();
+  if (!info.preflop || info.toCall <= 0 || !r || r.pid === HERO_PID) return { reads };
+  const s = opponents[r.pid];
+  if (!s) return { reads };
+  const est = raiseRange(s, r.raises, currentTableRing(), r.label ? positionBucket(r.label) : undefined);
+  const hands = est ? topHands(est.share) : [];
+  if (!est || !hands.length) return { reads };
+  return {
+    reads,
+    vsRange: {
+      id: s.playerId, name: s.displayName,
+      kind: r.raises <= 1 ? 'Open' : r.raises === 2 ? '3-bet' : '4-bet',
+      share: est.share, sample: est.sample, basis: est.basis, text: est.text,
+      equity: calcEquityVsRange(info.heroCards, gs.board, hands),
+    },
+  };
 }
 
 /** Ping and a toast for a strong hand. */

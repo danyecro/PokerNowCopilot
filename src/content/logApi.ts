@@ -126,7 +126,9 @@ export async function fetchHand(gameId: string, handNumber: number): Promise<str
     }
     if (!res.ok) throw new Error(`log_v3 #${handNumber} → HTTP ${res.status}`);
 
-    const lines = toLines(await res.json());
+    const entries = toEntries(await res.json());
+    const lines = entries.map(e => e.msg);
+    noteHandTime(cacheKey, handNumber, entries);
     if (isCompleteHand(lines, handNumber)) {
       if (completeHands.size >= COMPLETE_CACHE_LIMIT) {
         const oldest = completeHands.keys().next().value;
@@ -151,7 +153,7 @@ interface LogApiEntry { msg: string; createdAt: string }
  * monotonic counter string, so sorting on it is safer than trusting the array
  * order. A wrapped shape is tolerated all the same.
  */
-function toLines(body: unknown): string[] {
+function toEntries(body: unknown): LogApiEntry[] {
   let entries: unknown[] = [];
   if (Array.isArray(body)) {
     entries = body;
@@ -163,8 +165,47 @@ function toLines(body: unknown): string[] {
   }
   return (entries as LogApiEntry[])
     .filter(e => e && typeof e.msg === 'string' && e.msg.length > 0)
-    .sort((a, b) => Number(a.createdAt) - Number(b.createdAt))
-    .map(e => e.msg);
+    .sort((a, b) => Number(a.createdAt) - Number(b.createdAt));
+}
+
+// ── When a hand was played ───────────────────────────────────────────────────
+//
+// `createdAt` is the server's clock: milliseconds times 100, the last two
+// digits counting entries written in the same millisecond ("179661774418302"
+// is 1796617744183 ms, entry 2). The hand database keeps real times from it,
+// which the blind levels need (how long each one ran) and the parser cannot
+// give (it only sees the text).
+
+/** `createdAt` → epoch milliseconds, or undefined when it does not look like a time. */
+export function createdAtMs(v: unknown): number | undefined {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  const ms = n >= 1e14 ? Math.floor(n / 100) : n >= 1e11 ? n : n * 1000;
+  return ms > 1.4e12 && ms < Date.now() + 86_400_000 ? ms : undefined;
+}
+
+export interface HandTime { start: number; end?: number }
+
+const handTimes = new Map<string, HandTime>();
+const HAND_TIMES_LIMIT = 600;
+
+function noteHandTime(key: string, handNumber: number, entries: LogApiEntry[]): void {
+  if (!entries.length) return;
+  const startLine = entries.find(e => e.msg.startsWith(`-- starting hand #${handNumber} `)) ?? entries[0];
+  const endLine = entries.find(e => e.msg === `-- ending hand #${handNumber} --`);
+  const start = createdAtMs(startLine.createdAt);
+  if (start === undefined) return;
+  const end = endLine ? createdAtMs(endLine.createdAt) : undefined;
+  if (handTimes.size >= HAND_TIMES_LIMIT && !handTimes.has(key)) {
+    const oldest = handTimes.keys().next().value;
+    if (oldest !== undefined) handTimes.delete(oldest);
+  }
+  handTimes.set(key, end !== undefined ? { start, end } : { start });
+}
+
+/** Start (and end, once finished) of a hand fetched from the log API on this page. */
+export function handTime(gameId: string, handNumber: number): HandTime | undefined {
+  return handTimes.get(`${gameId}:${handNumber}`);
 }
 
 // ── Finding the newest hand ──────────────────────────────────────────────────

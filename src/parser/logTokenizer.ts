@@ -13,6 +13,8 @@ export const LOG_PATTERNS = {
   POSTS_BB: /^(.+?) posts a big blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
   POSTS_MISSED_BB: /^(.+?) posts a missed big blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
   POSTS_MISSED_SB: /^(.+?) posts a missing small blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
+  // Tournament antes: dead money, not a bet.
+  POSTS_ANTE: /^(.+?) posts an ante of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
   RAISES_TO: /^(.+?) raises to (\d+)$/,
   BETS: /^(.+?) bets (\d+)$/,
   CALLS: /^(.+?) calls (\d+)$/,
@@ -50,6 +52,7 @@ export type TokenizedLine =
   | { type: 'stacks'; entries: Array<{ seat: number; name: string; stack: number }> }
   | { type: 'hero_cards'; raw: string }
   | { type: 'post'; player: string; amount: number; blind: 'sb' | 'bb' | 'missed_bb' | 'missed_sb'; isAllIn: boolean }
+  | { type: 'ante'; player: string; amount: number; isAllIn: boolean }
   | { type: 'action'; player: string; actionType: ActionType; amount?: number; isAllIn: boolean }
   | { type: 'street'; street: 'flop' | 'turn' | 'river'; cardsRaw: string }
   | { type: 'shows'; player: string; cardsRaw: string }
@@ -120,6 +123,9 @@ export function tokenizeLine(rawLine: string): TokenizedLine {
 
   m = line.match(p.POSTS_MISSED_SB);
   if (m) return { type: 'post', player: m[1], amount: +m[2], blind: 'missed_sb', isAllIn: postsAllIn };
+
+  m = line.match(p.POSTS_ANTE);
+  if (m) return { type: 'ante', player: m[1], amount: +m[2], isAllIn: postsAllIn };
 
   // All-in must be checked before raises/calls/bets (more specific pattern)
   m = line.match(p.ALL_IN);

@@ -72,3 +72,56 @@ export function calcEquity(
 
   return (wins + ties) / simulations;
 }
+
+/**
+ * Every two-card combination of a hand class ("AKs", "TT", "QJo") that does
+ * not use a card in `dead`.
+ */
+export function classCombos(cls: string, dead: ReadonlySet<string>): [Card, Card][] {
+  const r1 = cls[0] as Rank;
+  const r2 = cls[1] as Rank;
+  const out: [Card, Card][] = [];
+  for (let i = 0; i < SUITS.length; i++) {
+    for (let j = 0; j < SUITS.length; j++) {
+      if (r1 === r2 ? j <= i : cls[2] === 's' ? j !== i : j === i) continue;
+      const a: Card = { rank: r1, suit: SUITS[i] };
+      const b: Card = { rank: r2, suit: SUITS[j] };
+      if (!dead.has(a.rank + a.suit) && !dead.has(b.rank + b.suit)) out.push([a, b]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Hero's equity (0–1) heads-up against a range of hand classes, every
+ * combination equally likely. Falls back to a random hand when the range is
+ * empty or fully blocked.
+ */
+export function calcEquityVsRange(
+  heroCards: [Card, Card],
+  board: Card[],
+  range: readonly string[],
+  simulations = 900,
+): number {
+  const dead = new Set([...heroCards, ...board].map(c => c.rank + c.suit));
+  const combos = range.flatMap(h => classCombos(h, dead));
+  if (combos.length === 0) return calcEquity(heroCards, board, 1, simulations);
+
+  const base = buildDeck([...heroCards, ...board]);
+  const boardNeeded = 5 - board.length;
+  let wins = 0, ties = 0;
+
+  for (let i = 0; i < simulations; i++) {
+    const opp = combos[Math.floor(Math.random() * combos.length)];
+    const o1 = opp[0].rank + opp[0].suit;
+    const o2 = opp[1].rank + opp[1].suit;
+    const deck = base.filter(c => { const k = c.rank + c.suit; return k !== o1 && k !== o2; });
+    shuffleFirst(deck, boardNeeded);
+    const fullBoard = [...board, ...deck.slice(0, boardNeeded)];
+    const h = evaluateBest([...heroCards, ...fullBoard]);
+    const v = evaluateBest([...opp, ...fullBoard]);
+    if (h > v) wins++;
+    else if (h === v) ties += 0.5;
+  }
+  return (wins + ties) / simulations;
+}

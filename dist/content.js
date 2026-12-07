@@ -1042,6 +1042,9 @@
   function getAllStats() {
     return { ...statsCache };
   }
+  function heroIdentity() {
+    return { playerId: heroPlayerId, name: heroName };
+  }
   function getHeroStatsSnapshot() {
     return heroStats$1;
   }
@@ -1392,12 +1395,12 @@
     const fold2 = enabled.find((a) => a.kind === "fold") ?? null;
     return mode === "check-fold" ? check ?? fold2 : fold2 ?? check;
   }
-  let pending = null;
+  let pending$1 = null;
   let detachCancel = null;
   function cleanup() {
-    if (pending) {
-      clearTimeout(pending);
-      pending = null;
+    if (pending$1) {
+      clearTimeout(pending$1);
+      pending$1 = null;
     }
     detachCancel?.();
     detachCancel = null;
@@ -1423,8 +1426,8 @@
       window.removeEventListener("keydown", abort, { capture: true });
       window.removeEventListener("pointerdown", abort, { capture: true });
     };
-    pending = setTimeout(() => {
-      pending = null;
+    pending$1 = setTimeout(() => {
+      pending$1 = null;
       const btn = findButton(plan.kind);
       if (!btn || btn.disabled) {
         cleanup();
@@ -1471,6 +1474,8 @@
     POSTS_BB: /^(.+?) posts a big blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
     POSTS_MISSED_BB: /^(.+?) posts a missed big blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
     POSTS_MISSED_SB: /^(.+?) posts a missing small blind of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
+    // Tournament antes: dead money, not a bet.
+    POSTS_ANTE: /^(.+?) posts an ante of (\d+)(?: and (?:is|go(?:es)?) all in)?$/,
     RAISES_TO: /^(.+?) raises to (\d+)$/,
     BETS: /^(.+?) bets (\d+)$/,
     CALLS: /^(.+?) calls (\d+)$/,
@@ -1530,6 +1535,8 @@
     if (m) return { type: "post", player: m[1], amount: +m[2], blind: "missed_bb", isAllIn: postsAllIn };
     m = line.match(p.POSTS_MISSED_SB);
     if (m) return { type: "post", player: m[1], amount: +m[2], blind: "missed_sb", isAllIn: postsAllIn };
+    m = line.match(p.POSTS_ANTE);
+    if (m) return { type: "ante", player: m[1], amount: +m[2], isAllIn: postsAllIn };
     m = line.match(p.ALL_IN);
     if (m) {
       const actionType = line.includes("calls") ? "call" : line.includes("raises") ? "raise" : "bet";
@@ -1602,6 +1609,8 @@
     let actionOrder = 0;
     let foundStart = false;
     let collectedTotal = 0;
+    const collected = {};
+    let ante = 0;
     const identities = {};
     let streetBets = {};
     const committed = {};
@@ -1659,6 +1668,11 @@
             committed[token.player] = (committed[token.player] ?? 0) + token.amount;
           }
           break;
+        case "ante":
+          note(token.player);
+          committed[token.player] = (committed[token.player] ?? 0) + token.amount;
+          if (!token.isAllIn) ante = Math.max(ante, token.amount);
+          break;
         case "action":
           note(token.player);
           actions.push({
@@ -1691,6 +1705,7 @@
           note(token.player);
           if (!winner.includes(token.player)) winner.push(token.player);
           collectedTotal += token.amount;
+          collected[token.player] = (collected[token.player] ?? 0) + token.amount;
           break;
       }
     }
@@ -1701,7 +1716,7 @@
     const positions = assignHandPositions({ seats, dealer, smallBlindPoster, bigBlindPoster });
     if (bigBlindShort && !smallBlindShort && smallBlind > 0) bigBlind = Math.max(bigBlind, smallBlind * 2);
     if (smallBlindShort && !bigBlindShort && bigBlind > 0) smallBlind = Math.max(smallBlind, Math.round(bigBlind / 2));
-    return {
+    const hand = {
       handId,
       handNum,
       startedAt,
@@ -1718,8 +1733,12 @@
       actions,
       pot,
       winner,
-      showdownCards
+      showdownCards,
+      collected
     };
+    if (built > 0) hand.invested = { ...committed };
+    if (ante > 0) hand.ante = ante;
+    return hand;
   }
   const START_RE = /^-- starting hand #/;
   const END_RE = /^-- ending hand #/;
@@ -1737,9 +1756,9 @@
     return blocks;
   }
   function logEntriesToLines(entries2) {
-    return toLines$1(entries2);
+    return toLines(entries2);
   }
-  function toLines$1(entries2) {
+  function toLines(entries2) {
     return [...entries2].reverse().map((el) => el.querySelector("p.content")?.textContent?.trim() ?? "").filter((l) => l.length > 0);
   }
   let pulling = false;
@@ -2019,7 +2038,9 @@
         continue;
       }
       if (!res.ok) throw new Error(`log_v3 #${handNumber} → HTTP ${res.status}`);
-      const lines = toLines(await res.json());
+      const entries2 = toEntries(await res.json());
+      const lines = entries2.map((e) => e.msg);
+      noteHandTime(cacheKey, handNumber, entries2);
       if (isCompleteHand(lines, handNumber)) {
         if (completeHands.size >= COMPLETE_CACHE_LIMIT) {
           const oldest = completeHands.keys().next().value;
@@ -2034,7 +2055,7 @@
     const end = `-- ending hand #${handNumber} --`;
     return lines.some((line) => line === end);
   }
-  function toLines(body) {
+  function toEntries(body) {
     let entries2 = [];
     if (Array.isArray(body)) {
       entries2 = body;
@@ -2047,7 +2068,31 @@
         }
       }
     }
-    return entries2.filter((e) => e && typeof e.msg === "string" && e.msg.length > 0).sort((a, b) => Number(a.createdAt) - Number(b.createdAt)).map((e) => e.msg);
+    return entries2.filter((e) => e && typeof e.msg === "string" && e.msg.length > 0).sort((a, b) => Number(a.createdAt) - Number(b.createdAt));
+  }
+  function createdAtMs(v) {
+    const n2 = Number(v);
+    if (!Number.isFinite(n2) || n2 <= 0) return void 0;
+    const ms = n2 >= 1e14 ? Math.floor(n2 / 100) : n2 >= 1e11 ? n2 : n2 * 1e3;
+    return ms > 14e11 && ms < Date.now() + 864e5 ? ms : void 0;
+  }
+  const handTimes = /* @__PURE__ */ new Map();
+  const HAND_TIMES_LIMIT = 600;
+  function noteHandTime(key2, handNumber, entries2) {
+    if (!entries2.length) return;
+    const startLine = entries2.find((e) => e.msg.startsWith(`-- starting hand #${handNumber} `)) ?? entries2[0];
+    const endLine = entries2.find((e) => e.msg === `-- ending hand #${handNumber} --`);
+    const start = createdAtMs(startLine.createdAt);
+    if (start === void 0) return;
+    const end = endLine ? createdAtMs(endLine.createdAt) : void 0;
+    if (handTimes.size >= HAND_TIMES_LIMIT && !handTimes.has(key2)) {
+      const oldest = handTimes.keys().next().value;
+      if (oldest !== void 0) handTimes.delete(oldest);
+    }
+    handTimes.set(key2, end !== void 0 ? { start, end } : { start });
+  }
+  function handTime(gameId, handNumber) {
+    return handTimes.get(`${gameId}:${handNumber}`);
   }
   async function findLatestHandNumber(gameId, knownExisting = 0) {
     let lo = Math.max(0, knownExisting);
@@ -2732,21 +2777,21 @@ summary small { color: var(--muted); font-weight: 400; }
   const SELF_MIN = 8;
   const SELF_MARGIN = 0.1;
   const n$2 = (v) => v ?? 0;
-  const pct$1 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
-  function wilson(num, den) {
+  const pct$2 = (num2, den) => den > 0 ? Math.round(num2 / den * 100) : 0;
+  function wilson(num2, den) {
     if (den <= 0) return [0, 1];
-    const p = num / den;
+    const p = num2 / den;
     const z2 = Z * Z;
     const centre = p + z2 / (2 * den);
     const spread = Z * Math.sqrt(p * (1 - p) / den + z2 / (4 * den * den));
     const scale = 1 + z2 / den;
     return [Math.max(0, (centre - spread) / scale), Math.min(1, (centre + spread) / scale)];
   }
-  function judge(num, den, range) {
+  function judge(num2, den, range) {
     if (!range || den < MIN_TENDENCY) return null;
     const lo = range[0] / 100, hi = range[1] / 100;
-    const p = num / den;
-    const [wLo, wHi] = wilson(num, den);
+    const p = num2 / den;
+    const [wLo, wHi] = wilson(num2, den);
     if (wLo > hi) return { level: "notable", dir: "high" };
     if (wHi < lo) return { level: "notable", dir: "low" };
     const margin = TENDENCY_MARGIN / 100;
@@ -2809,9 +2854,9 @@ summary small { color: var(--muted); font-weight: 400; }
     }
     return t;
   }
-  function statRead(id, stat, scope, num, den, ring2, seat) {
+  function statRead(id, stat, scope, num2, den, ring2, seat) {
     const range = typicalRange(stat, ring2, seat);
-    const verdict = judge(num, den, range);
+    const verdict = judge(num2, den, range);
     if (!verdict || !range) return null;
     const meaning = STAT_MEANING[stat];
     const side = verdict.dir === "high" ? meaning.high : meaning.low;
@@ -2823,7 +2868,7 @@ summary small { color: var(--muted); font-weight: 400; }
       stat,
       label: seat ? `${meaning.label} ${seat}` : meaning.label,
       scope,
-      num,
+      num: num2,
       den,
       typical: range,
       title: side.title,
@@ -2853,7 +2898,7 @@ summary small { color: var(--muted); font-weight: 400; }
           scope: `from ${seat}`,
           num: n$2(c.vpip),
           den: n$2(c.hands),
-          detail: `${pct$1(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$1(restVpip, restHands)}% elsewhere`,
+          detail: `${pct$2(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
           title: `Looser from ${seat} than from later seats`,
           advice: `Their ${seat} hands are weaker than an ${seat} range should be: isolate and value-bet them there.`,
           edge: `Isolate their ${seat} entries`
@@ -2868,7 +2913,7 @@ summary small { color: var(--muted); font-weight: 400; }
           scope: `from ${seat}`,
           num: n$2(c.vpip),
           den: n$2(c.hands),
-          detail: `${pct$1(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$1(restVpip, restHands)}% elsewhere`,
+          detail: `${pct$2(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
           title: `Tighter from ${seat} than from earlier seats`,
           advice: `They do not use position: when they play from ${seat}, give them credit.`,
           edge: `Respect their ${seat} entries`
@@ -2887,7 +2932,7 @@ summary small { color: var(--muted); font-weight: 400; }
           scope: "in vs out of position",
           num: a,
           den: an,
-          detail: `${pct$1(a, an)}% in position vs ${pct$1(b, bn)}% out of position`,
+          detail: `${pct$2(a, an)}% in position vs ${pct$2(b, bn)}% out of position`,
           title: "Folds to bets far more in position",
           advice: "Lead into them when you are out of position; they let go when they act last.",
           edge: "Lead into them"
@@ -2901,7 +2946,7 @@ summary small { color: var(--muted); font-weight: 400; }
           scope: "out of vs in position",
           num: b,
           den: bn,
-          detail: `${pct$1(b, bn)}% out of position vs ${pct$1(a, an)}% in position`,
+          detail: `${pct$2(b, bn)}% out of position vs ${pct$2(a, an)}% in position`,
           title: "Folds to bets far more out of position",
           advice: "Bet when you have position on them.",
           edge: "Bet in position on them"
@@ -2918,7 +2963,7 @@ summary small { color: var(--muted); font-weight: 400; }
     const actions = t.post.aggr + t.post.calls;
     const aggr = actions > 0 ? t.post.aggr / actions : 0;
     const vpipSure = wilson(t.vpip, t.hands)[0];
-    const fvbText = `FvB ${pct$1(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
+    const fvbText = `FvB ${pct$2(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
     if (t.hands >= 15 && vpip >= 0.4 && raiseShare < 0.35 && t.post.facing >= MIN_TENDENCY && fvb >= 0.5) {
       out2.push({
         id: "combo:loose-folder",
@@ -2926,7 +2971,7 @@ summary small { color: var(--muted); font-weight: 400; }
         level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[0] >= 0.4 ? "notable" : "tendency",
         label: "Style",
         scope: "all seats",
-        detail: `VPIP ${pct$1(t.vpip, t.hands)}%, PFR ${pct$1(t.pfr, t.hands)}%, ${fvbText}`,
+        detail: `VPIP ${pct$2(t.vpip, t.hands)}%, PFR ${pct$2(t.pfr, t.hands)}%, ${fvbText}`,
         title: "Calls a lot before the flop, then folds to bets",
         advice: "C-bet and bet when they check; do not slowplay against them.",
         edge: "Bet when they check"
@@ -2939,7 +2984,7 @@ summary small { color: var(--muted); font-weight: 400; }
         level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[1] <= 0.4 ? "notable" : "tendency",
         label: "Style",
         scope: "all seats",
-        detail: `VPIP ${pct$1(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$1(t.post.aggr, actions)}%`,
+        detail: `VPIP ${pct$2(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$2(t.post.aggr, actions)}%`,
         title: "Calls a lot and rarely folds to a bet",
         advice: "Value-bet thin over several streets; never bluff them.",
         edge: "Thin value, no bluffs"
@@ -2952,7 +2997,7 @@ summary small { color: var(--muted); font-weight: 400; }
         level: wilson(t.post.aggr, actions)[0] >= 0.65 ? "notable" : "tendency",
         label: "Style",
         scope: "all seats",
-        detail: `VPIP ${pct$1(t.vpip, t.hands)}%, aggression ${pct$1(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
+        detail: `VPIP ${pct$2(t.vpip, t.hands)}%, aggression ${pct$2(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
         title: "Plays many hands and bets or raises most of them",
         advice: "Call down lighter and trap with strong hands; do not bluff into them.",
         edge: "Trap, call down light"
@@ -2969,7 +3014,7 @@ summary small { color: var(--muted); font-weight: 400; }
         scope: `from ${seat}`,
         num: played,
         den: hands,
-        detail: `VPIP ${pct$1(played, hands)}% (${played}/${hands}), PFR ${pct$1(raised, hands)}% from ${seat}`,
+        detail: `VPIP ${pct$2(played, hands)}% (${played}/${hands}), PFR ${pct$2(raised, hands)}% from ${seat}`,
         title: `Plays almost every hand from ${seat}, rarely with a raise`,
         advice: `Raise to isolate them when they limp or call from ${seat}; that range is wide and weak.`,
         edge: `Isolate their ${seat} limps`
@@ -2984,7 +3029,7 @@ summary small { color: var(--muted); font-weight: 400; }
         level: wilson(t.vs3betFold, t.vs3betOpp)[0] >= 0.55 ? "notable" : "tendency",
         label: "Style",
         scope: "all seats",
-        detail: `RFI ${pct$1(t.rfi, t.rfiOpp)}%, F3B ${pct$1(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
+        detail: `RFI ${pct$2(t.rfi, t.rfiOpp)}%, F3B ${pct$2(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
         title: "Opens wide but gives up to 3-bets",
         advice: "3-bet their opens, light too.",
         edge: "3-bet their opens"
@@ -3086,7 +3131,7 @@ summary small { color: var(--muted); font-weight: 400; }
   }
   function readValue(r) {
     if (r.kind !== "stat" || r.num === void 0 || !r.den) return r.detail ?? "";
-    return `${pct$1(r.num, r.den)}% (${r.num}/${r.den})`;
+    return `${pct$2(r.num, r.den)}% (${r.num}/${r.den})`;
   }
   const GRID_STAT = {
     VPIP: "VPIP",
@@ -3100,12 +3145,12 @@ summary small { color: var(--muted); font-weight: 400; }
     WTSD: "WTSD",
     "W$SD": "W$SD"
   };
-  function markCell(label, num, den, ring2) {
+  function markCell(label, num2, den, ring2) {
     let stat = GRID_STAT[label];
-    let a = num, b = den;
+    let a = num2, b = den;
     if (label === "AF") {
       stat = "AGG";
-      b = num + den;
+      b = num2 + den;
     }
     if (!stat) return null;
     const range = typicalRange(stat, ring2);
@@ -3375,10 +3420,10 @@ summary small { color: var(--muted); font-weight: 400; }
   function esc$4(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
-  function rate(num, den) {
+  function rate(num2, den) {
     if (den <= 0) return '<td class="none">–</td>';
-    const pct2 = Math.round(num / den * 100);
-    return `<td class="rate${den < THIN ? " thin" : ""}"><b>${pct2}%</b> <small>${num}/${den}</small></td>`;
+    const pct2 = Math.round(num2 / den * 100);
+    return `<td class="rate${den < THIN ? " thin" : ""}"><b>${pct2}%</b> <small>${num2}/${den}</small></td>`;
   }
   const count = (v) => `<td class="num">${n$1(v)}</td>`;
   function table$1(title, head, body, foot = "") {
@@ -3548,12 +3593,12 @@ summary small { color: var(--muted); font-weight: 400; }
   const POSITION_LEGEND = `EP = UTG and UTG+1, MP = the seats in between (MP, HJ), then CO, BTN, SB, BB. Dimmed = fewer than ${THIN} samples. Counted from the table log, so hands seen before the position rework are in the totals above but not in these tables.`;
   const n = (v) => v ?? 0;
   function foldToBet(stats) {
-    let num = 0, den = 0;
+    let num2 = 0, den = 0;
     for (const cell of Object.values(stats.postflop ?? {})) {
-      num += n(cell.foldToBet);
+      num2 += n(cell.foldToBet);
       den += n(cell.facingBet);
     }
-    return { num, den };
+    return { num: num2, den };
   }
   function overallCells(stats) {
     const c = stats.counters;
@@ -3884,7 +3929,7 @@ ${range.kind} range ≈ ${Math.round(range.share * 100)}% of hands, from how oft
 ${hands} hands · ${nums?.tip ?? "VPIP/PFR"}${note ? " · you have a note" : ""}` + (readLines ? `
 ${readLines}` : "") + spotLine + rangeLine + "\nClick for details, drag to move.";
   }
-  const pctOf = (num, den) => den > 0 ? String(Math.round(num / den * 100)) : "–";
+  const pctOf = (num2, den) => den > 0 ? String(Math.round(num2 / den * 100)) : "–";
   function streetNumbers(stats, s) {
     const c = stats.counters;
     if (s === "flop") {
@@ -3917,6 +3962,16 @@ ${readLines}` : "") + spotLine + rangeLine + "\nClick for details, drag to move.
     if (!est) return null;
     const kind = r.raises <= 1 ? "Open" : r.raises === 2 ? "3-bet" : "4-bet";
     return { kind, ...est };
+  }
+  function lastRaise() {
+    const r = raises.raise;
+    if (!r) return null;
+    const entry = entries$1.get(`table-player-${r.seat}`);
+    if (!entry) return null;
+    return { pid: entry.pid, seat: r.seat, raises: r.raises, label: seatPositions.get(r.seat) };
+  }
+  function readsOf(stats) {
+    return readsFor(stats);
   }
   const readsCache = /* @__PURE__ */ new Map();
   function readsFor(stats) {
@@ -4005,6 +4060,193 @@ ${readLines}` : "") + spotLine + rangeLine + "\nClick for details, drag to move.
       const y = rect.bottom - BELOW_SEAT + off.dy * rect.height;
       e.badge.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }
+  }
+  const RANK_VAL = {
+    "2": 2,
+    "3": 3,
+    "4": 4,
+    "5": 5,
+    "6": 6,
+    "7": 7,
+    "8": 8,
+    "9": 9,
+    "T": 10,
+    "J": 11,
+    "Q": 12,
+    "K": 13,
+    "A": 14
+  };
+  const SUIT_IDX = { h: 0, d: 1, c: 2, s: 3 };
+  const B$1 = 15;
+  const CAT$1 = B$1 ** 5;
+  const W4 = B$1 ** 4, W3 = B$1 ** 3, W2 = B$1 ** 2;
+  const counts = new Int8Array(15);
+  const suitCount = [0, 0, 0, 0];
+  const suitMask = [0, 0, 0, 0];
+  function straightHigh(mask) {
+    const m = mask & 1 << 14 ? mask | 1 << 1 : mask;
+    for (let high = 14; high >= 5; high--) {
+      if ((m >> high - 4 & 31) === 31) return high;
+    }
+    return 0;
+  }
+  function evaluateBest(cards) {
+    counts.fill(0);
+    suitCount[0] = suitCount[1] = suitCount[2] = suitCount[3] = 0;
+    suitMask[0] = suitMask[1] = suitMask[2] = suitMask[3] = 0;
+    let mask = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const r = RANK_VAL[cards[i].rank], s = SUIT_IDX[cards[i].suit];
+      counts[r]++;
+      suitCount[s]++;
+      suitMask[s] |= 1 << r;
+      mask |= 1 << r;
+    }
+    let flushSuit2 = -1;
+    for (let s = 0; s < 4; s++) if (suitCount[s] >= 5) flushSuit2 = s;
+    if (flushSuit2 >= 0) {
+      const sf = straightHigh(suitMask[flushSuit2]);
+      if (sf) return 8 * CAT$1 + sf * W4;
+    }
+    let quad = 0, trip1 = 0, trip2 = 0, pair1 = 0, pair2 = 0, pair3 = 0;
+    for (let r = 14; r >= 2; r--) {
+      const c2 = counts[r];
+      if (c2 === 4) quad = r;
+      else if (c2 === 3) {
+        if (!trip1) trip1 = r;
+        else if (!trip2) trip2 = r;
+      } else if (c2 === 2) {
+        if (!pair1) pair1 = r;
+        else if (!pair2) pair2 = r;
+        else if (!pair3) pair3 = r;
+      }
+    }
+    const top = (n2, ex1 = 0, ex2 = 0) => {
+      const out2 = [];
+      for (let r = 14; r >= 2 && out2.length < n2; r--) {
+        if (counts[r] > 0 && r !== ex1 && r !== ex2) out2.push(r);
+      }
+      return out2;
+    };
+    if (quad) {
+      return 7 * CAT$1 + quad * W4 + (top(1, quad)[0] ?? 0) * W3;
+    }
+    if (trip1 && (trip2 || pair1)) {
+      return 6 * CAT$1 + trip1 * W4 + Math.max(trip2, pair1) * W3;
+    }
+    if (flushSuit2 >= 0) {
+      let s = 5 * CAT$1, w = W4, taken = 0;
+      const m = suitMask[flushSuit2];
+      for (let r = 14; r >= 2 && taken < 5; r--) {
+        if (m & 1 << r) {
+          s += r * w;
+          w /= B$1;
+          taken++;
+        }
+      }
+      return s;
+    }
+    const st = straightHigh(mask);
+    if (st) return 4 * CAT$1 + st * W4;
+    if (trip1) {
+      const [k1 = 0, k2 = 0] = top(2, trip1);
+      return 3 * CAT$1 + trip1 * W4 + k1 * W3 + k2 * W2;
+    }
+    if (pair1 && pair2) {
+      const k = Math.max(pair3, top(1, pair1, pair2)[0] ?? 0);
+      return 2 * CAT$1 + pair1 * W4 + pair2 * W3 + k * W2;
+    }
+    if (pair1) {
+      const [k1 = 0, k2 = 0, k3 = 0] = top(3, pair1);
+      return CAT$1 + pair1 * W4 + k1 * W3 + k2 * W2 + k3 * B$1;
+    }
+    const [a = 0, b = 0, c = 0, d = 0, e = 0] = top(5);
+    return a * W4 + b * W3 + c * W2 + d * B$1 + e;
+  }
+  const SUITS$1 = ["h", "d", "c", "s"];
+  const RANKS$1 = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"];
+  function buildDeck(exclude) {
+    const ex = new Set(exclude.map((c) => c.rank + c.suit));
+    const deck = [];
+    for (const suit of SUITS$1)
+      for (const rank of RANKS$1)
+        if (!ex.has(rank + suit)) deck.push({ rank, suit });
+    return deck;
+  }
+  function shuffleFirst(deck, n2) {
+    const len = deck.length;
+    for (let i = 0; i < n2; i++) {
+      const j = i + Math.floor(Math.random() * (len - i));
+      const tmp = deck[i];
+      deck[i] = deck[j];
+      deck[j] = tmp;
+    }
+  }
+  function calcEquity(heroCards, board, numOpponents = 1, simulations = 900) {
+    const known = [...heroCards, ...board];
+    const deck = buildDeck(known);
+    const boardNeeded = 5 - board.length;
+    const cardsPerSim = numOpponents * 2 + boardNeeded;
+    let wins = 0, ties = 0;
+    for (let i = 0; i < simulations; i++) {
+      shuffleFirst(deck, cardsPerSim);
+      let pos = 0;
+      const oppHands = [];
+      for (let j = 0; j < numOpponents; j++) {
+        oppHands.push([deck[pos++], deck[pos++]]);
+      }
+      const fullBoard = [...board, ...deck.slice(pos, pos + boardNeeded)];
+      const heroScore = evaluateBest([...heroCards, ...fullBoard]);
+      let maxOpp = 0, tieCount = 0;
+      for (const opp of oppHands) {
+        const s = evaluateBest([...opp, ...fullBoard]);
+        if (s > maxOpp) {
+          maxOpp = s;
+          tieCount = 1;
+        } else if (s === maxOpp) tieCount++;
+      }
+      if (heroScore > maxOpp) wins++;
+      else if (heroScore === maxOpp) ties += 1 / (tieCount + 1);
+    }
+    return (wins + ties) / simulations;
+  }
+  function classCombos(cls, dead) {
+    const r1 = cls[0];
+    const r2 = cls[1];
+    const out2 = [];
+    for (let i = 0; i < SUITS$1.length; i++) {
+      for (let j = 0; j < SUITS$1.length; j++) {
+        if (r1 === r2 ? j <= i : cls[2] === "s" ? j !== i : j === i) continue;
+        const a = { rank: r1, suit: SUITS$1[i] };
+        const b = { rank: r2, suit: SUITS$1[j] };
+        if (!dead.has(a.rank + a.suit) && !dead.has(b.rank + b.suit)) out2.push([a, b]);
+      }
+    }
+    return out2;
+  }
+  function calcEquityVsRange(heroCards, board, range, simulations = 900) {
+    const dead = new Set([...heroCards, ...board].map((c) => c.rank + c.suit));
+    const combos2 = range.flatMap((h) => classCombos(h, dead));
+    if (combos2.length === 0) return calcEquity(heroCards, board, 1, simulations);
+    const base = buildDeck([...heroCards, ...board]);
+    const boardNeeded = 5 - board.length;
+    let wins = 0, ties = 0;
+    for (let i = 0; i < simulations; i++) {
+      const opp = combos2[Math.floor(Math.random() * combos2.length)];
+      const o1 = opp[0].rank + opp[0].suit;
+      const o2 = opp[1].rank + opp[1].suit;
+      const deck = base.filter((c) => {
+        const k = c.rank + c.suit;
+        return k !== o1 && k !== o2;
+      });
+      shuffleFirst(deck, boardNeeded);
+      const fullBoard = [...board, ...deck.slice(0, boardNeeded)];
+      const h = evaluateBest([...heroCards, ...fullBoard]);
+      const v = evaluateBest([...opp, ...fullBoard]);
+      if (h > v) wins++;
+      else if (h === v) ties += 0.5;
+    }
+    return (wins + ties) / simulations;
   }
   const READS_SHOWN = 5;
   function esc$1(s) {
@@ -4497,155 +4739,6 @@ ${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class=
       el.addEventListener("pointercancel", end);
     });
   }
-  const RANK_VAL = {
-    "2": 2,
-    "3": 3,
-    "4": 4,
-    "5": 5,
-    "6": 6,
-    "7": 7,
-    "8": 8,
-    "9": 9,
-    "T": 10,
-    "J": 11,
-    "Q": 12,
-    "K": 13,
-    "A": 14
-  };
-  const SUIT_IDX = { h: 0, d: 1, c: 2, s: 3 };
-  const B$1 = 15;
-  const CAT$1 = B$1 ** 5;
-  const W4 = B$1 ** 4, W3 = B$1 ** 3, W2 = B$1 ** 2;
-  const counts = new Int8Array(15);
-  const suitCount = [0, 0, 0, 0];
-  const suitMask = [0, 0, 0, 0];
-  function straightHigh(mask) {
-    const m = mask & 1 << 14 ? mask | 1 << 1 : mask;
-    for (let high = 14; high >= 5; high--) {
-      if ((m >> high - 4 & 31) === 31) return high;
-    }
-    return 0;
-  }
-  function evaluateBest(cards) {
-    counts.fill(0);
-    suitCount[0] = suitCount[1] = suitCount[2] = suitCount[3] = 0;
-    suitMask[0] = suitMask[1] = suitMask[2] = suitMask[3] = 0;
-    let mask = 0;
-    for (let i = 0; i < cards.length; i++) {
-      const r = RANK_VAL[cards[i].rank], s = SUIT_IDX[cards[i].suit];
-      counts[r]++;
-      suitCount[s]++;
-      suitMask[s] |= 1 << r;
-      mask |= 1 << r;
-    }
-    let flushSuit2 = -1;
-    for (let s = 0; s < 4; s++) if (suitCount[s] >= 5) flushSuit2 = s;
-    if (flushSuit2 >= 0) {
-      const sf = straightHigh(suitMask[flushSuit2]);
-      if (sf) return 8 * CAT$1 + sf * W4;
-    }
-    let quad = 0, trip1 = 0, trip2 = 0, pair1 = 0, pair2 = 0, pair3 = 0;
-    for (let r = 14; r >= 2; r--) {
-      const c2 = counts[r];
-      if (c2 === 4) quad = r;
-      else if (c2 === 3) {
-        if (!trip1) trip1 = r;
-        else if (!trip2) trip2 = r;
-      } else if (c2 === 2) {
-        if (!pair1) pair1 = r;
-        else if (!pair2) pair2 = r;
-        else if (!pair3) pair3 = r;
-      }
-    }
-    const top = (n2, ex1 = 0, ex2 = 0) => {
-      const out2 = [];
-      for (let r = 14; r >= 2 && out2.length < n2; r--) {
-        if (counts[r] > 0 && r !== ex1 && r !== ex2) out2.push(r);
-      }
-      return out2;
-    };
-    if (quad) {
-      return 7 * CAT$1 + quad * W4 + (top(1, quad)[0] ?? 0) * W3;
-    }
-    if (trip1 && (trip2 || pair1)) {
-      return 6 * CAT$1 + trip1 * W4 + Math.max(trip2, pair1) * W3;
-    }
-    if (flushSuit2 >= 0) {
-      let s = 5 * CAT$1, w = W4, taken = 0;
-      const m = suitMask[flushSuit2];
-      for (let r = 14; r >= 2 && taken < 5; r--) {
-        if (m & 1 << r) {
-          s += r * w;
-          w /= B$1;
-          taken++;
-        }
-      }
-      return s;
-    }
-    const st = straightHigh(mask);
-    if (st) return 4 * CAT$1 + st * W4;
-    if (trip1) {
-      const [k1 = 0, k2 = 0] = top(2, trip1);
-      return 3 * CAT$1 + trip1 * W4 + k1 * W3 + k2 * W2;
-    }
-    if (pair1 && pair2) {
-      const k = Math.max(pair3, top(1, pair1, pair2)[0] ?? 0);
-      return 2 * CAT$1 + pair1 * W4 + pair2 * W3 + k * W2;
-    }
-    if (pair1) {
-      const [k1 = 0, k2 = 0, k3 = 0] = top(3, pair1);
-      return CAT$1 + pair1 * W4 + k1 * W3 + k2 * W2 + k3 * B$1;
-    }
-    const [a = 0, b = 0, c = 0, d = 0, e = 0] = top(5);
-    return a * W4 + b * W3 + c * W2 + d * B$1 + e;
-  }
-  const SUITS$1 = ["h", "d", "c", "s"];
-  const RANKS$1 = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"];
-  function buildDeck(exclude) {
-    const ex = new Set(exclude.map((c) => c.rank + c.suit));
-    const deck = [];
-    for (const suit of SUITS$1)
-      for (const rank of RANKS$1)
-        if (!ex.has(rank + suit)) deck.push({ rank, suit });
-    return deck;
-  }
-  function shuffleFirst(deck, n2) {
-    const len = deck.length;
-    for (let i = 0; i < n2; i++) {
-      const j = i + Math.floor(Math.random() * (len - i));
-      const tmp = deck[i];
-      deck[i] = deck[j];
-      deck[j] = tmp;
-    }
-  }
-  function calcEquity(heroCards, board, numOpponents = 1, simulations = 900) {
-    const known = [...heroCards, ...board];
-    const deck = buildDeck(known);
-    const boardNeeded = 5 - board.length;
-    const cardsPerSim = numOpponents * 2 + boardNeeded;
-    let wins = 0, ties = 0;
-    for (let i = 0; i < simulations; i++) {
-      shuffleFirst(deck, cardsPerSim);
-      let pos = 0;
-      const oppHands = [];
-      for (let j = 0; j < numOpponents; j++) {
-        oppHands.push([deck[pos++], deck[pos++]]);
-      }
-      const fullBoard = [...board, ...deck.slice(pos, pos + boardNeeded)];
-      const heroScore = evaluateBest([...heroCards, ...fullBoard]);
-      let maxOpp = 0, tieCount = 0;
-      for (const opp of oppHands) {
-        const s = evaluateBest([...opp, ...fullBoard]);
-        if (s > maxOpp) {
-          maxOpp = s;
-          tieCount = 1;
-        } else if (s === maxOpp) tieCount++;
-      }
-      if (heroScore > maxOpp) wins++;
-      else if (heroScore === maxOpp) ties += 1 / (tieCount + 1);
-    }
-    return (wins + ties) / simulations;
-  }
   const SUITS = ["h", "d", "c", "s"];
   const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"];
   const RANK_NAME = {
@@ -4833,7 +4926,7 @@ ${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class=
   let eqKey = "";
   let eqValue = 0;
   function memoEquity(hero2, board, opponents2) {
-    const key2 = `${cardsKey(hero2)}|${cardsKey(board)}|${opponents2}`;
+    const key2 = `${cardsKey$1(hero2)}|${cardsKey$1(board)}|${opponents2}`;
     if (key2 !== eqKey) {
       eqKey = key2;
       eqValue = calcEquity(hero2, board, opponents2);
@@ -4843,20 +4936,20 @@ ${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class=
   let nutsKey = "";
   let nutsValue = null;
   function memoNuts(board, hero2) {
-    const key2 = `${cardsKey(board)}|${hero2 ? cardsKey(hero2) : ""}`;
+    const key2 = `${cardsKey$1(board)}|${hero2 ? cardsKey$1(hero2) : ""}`;
     if (key2 !== nutsKey) {
       nutsKey = key2;
       nutsValue = currentNuts(board, hero2);
     }
     return nutsValue;
   }
-  function cardsKey(cards) {
+  function cardsKey$1(cards) {
     return cards.map((c) => c.rank + c.suit).join("");
   }
   function cardsText(cards) {
     return cards.map((c) => c.rank + SUIT_SYMBOL[c.suit]).join(" ");
   }
-  const pct = (v) => Math.round(v * 100);
+  const pct$1 = (v) => Math.round(v * 100);
   function updateHandChips(gs) {
     const info = computeHandInfo(gs, memoEquity);
     renderEquity(info);
@@ -4870,19 +4963,19 @@ ${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class=
       equityChip.setShown(false);
       return;
     }
-    const eq = pct(info.equity);
+    const eq = pct$1(info.equity);
     let tone = eq > 55 ? "good" : eq < 40 ? "bad" : "even";
     if (info.needed !== void 0) {
       tone = info.equity >= info.needed + 0.05 ? "good" : info.equity < info.needed ? "bad" : "even";
     }
     const against = info.preflop ? "HU" : `vs ${info.opponents}`;
     const parts = [`<b class="eq-v ${tone}">${eq}%</b><small>${against}</small>`];
-    if (info.needed !== void 0) parts.push(`<span class="eq-need">call needs ${pct(info.needed)}%</span>`);
+    if (info.needed !== void 0) parts.push(`<span class="eq-need">call needs ${pct$1(info.needed)}%</span>`);
     if (info.spr !== void 0) parts.push(`<span class="eq-spr">SPR ${info.spr < 10 ? info.spr.toFixed(1) : Math.round(info.spr)}</span>`);
     equityChip.setContent(parts.join("<i>·</i>"));
     equityChip.el.title = [
       info.preflop ? "Equity: how often your hand wins at showdown against one random hand." : `Equity: how often your hand wins at showdown against ${info.opponents} random hand(s) still in.`,
-      info.needed !== void 0 ? `A call of ${info.toCall} into ${info.potTotal} has to win ${pct(info.needed)}% of the time to break even.` : "",
+      info.needed !== void 0 ? `A call of ${info.toCall} into ${info.potTotal} has to win ${pct$1(info.needed)}% of the time to break even.` : "",
       info.spr !== void 0 ? "SPR: the smaller stack still in, over the pot. Under 3, a pair is often worth all of it." : "",
       "Drag to move."
     ].filter(Boolean).join("\n");
@@ -5193,9 +5286,333 @@ Drag to move.`;
     refreshHeroTools();
     return updateHandChips(gs);
   }
+  function decisionContext(gs, info) {
+    const reads = [];
+    for (const seat of gs.seats) {
+      if (seat.isHero || seat.hasFolded) continue;
+      const s2 = opponents[seat.playerId];
+      if (!s2) continue;
+      const o = { id: s2.playerId, name: s2.displayName, n: s2.handsSeen, vpip: s2.vpip, pfr: s2.pfr };
+      const type = playerType(s2);
+      if (type) o.type = type;
+      const top = summarizeReads(readsOf(s2)).top;
+      if (top) {
+        o.read = `${top.title}: ${readValue(top)}`;
+        o.readAdvice = top.edge;
+      }
+      reads.push(o);
+    }
+    const r = lastRaise();
+    if (!info.preflop || info.toCall <= 0 || !r || r.pid === HERO_PID) return { reads };
+    const s = opponents[r.pid];
+    if (!s) return { reads };
+    const est = raiseRange(s, r.raises, currentTableRing(), r.label ? positionBucket(r.label) : void 0);
+    const hands = est ? topHands(est.share) : [];
+    if (!est || !hands.length) return { reads };
+    return {
+      reads,
+      vsRange: {
+        id: s.playerId,
+        name: s.displayName,
+        kind: r.raises <= 1 ? "Open" : r.raises === 2 ? "3-bet" : "4-bet",
+        share: est.share,
+        sample: est.sample,
+        basis: est.basis,
+        text: est.text,
+        equity: calcEquityVsRange(info.heroCards, gs.board, hands)
+      }
+    };
+  }
   function alertGoodHand(info, reason, afkStopped) {
     playPing(prefs().alertVolume);
     showToast(`<b>🔔 ${cardsText(info.heroCards)}</b> ${reason}${afkStopped ? ' · <span class="t-afk">AFK off</span>' : ""}`);
+  }
+  const RECORD_VERSION = 1;
+  const cardsKey = (cards) => cards.map((c) => c.rank + c.suit).join("");
+  const STREETS = ["preflop", "flop", "turn", "river"];
+  function heroRef(hand, heroId, heroName2) {
+    const refs = Object.keys(hand.seats);
+    return refs.find((r) => heroId && hand.identities[r]?.playerId === heroId) ?? refs.find((r) => heroName2 && hand.identities[r]?.displayName === heroName2);
+  }
+  function buildHandRecord(hand, ctx) {
+    const idOf = (ref) => hand.identities[ref]?.playerId || hand.identities[ref]?.displayName || ref;
+    const nameOf = (ref) => hand.identities[ref]?.displayName || ref;
+    const net = (ref) => hand.invested && hand.collected ? (hand.collected[ref] ?? 0) - (hand.invested[ref] ?? 0) : void 0;
+    const players = Object.keys(hand.seats).sort((a, b) => hand.seats[a] - hand.seats[b]).map((ref) => {
+      const p = { id: idOf(ref), name: nameOf(ref), seat: hand.seats[ref], stack: hand.stacks[ref] ?? 0 };
+      if (hand.positions[ref]) p.pos = hand.positions[ref];
+      if (hand.showdownCards[ref]?.length) p.shown = hand.showdownCards[ref];
+      const n2 = net(ref);
+      if (n2 !== void 0) p.net = n2;
+      return p;
+    });
+    const actions = hand.actions.map((a) => {
+      const r = { p: idOf(a.player), st: a.street, t: a.type };
+      if (a.amount !== void 0) r.a = a.amount;
+      if (a.isAllIn) r.ai = true;
+      return r;
+    });
+    const hero2 = heroRef(hand, ctx.heroId, ctx.heroName);
+    const heroActions = hero2 ? hand.actions.filter((a) => a.player === hero2 && a.type !== "post") : [];
+    const decisions = hero2 ? matchDecisions(dedupeSnapshots(ctx.decisions), heroActions).map((d) => {
+      const verdict = judgeDecision(d);
+      return verdict ? { ...d, verdict } : d;
+    }) : [];
+    const rec = {
+      v: RECORD_VERSION,
+      key: `${ctx.gameId}:${hand.handNum}`,
+      gameId: ctx.gameId,
+      handNumber: hand.handNum,
+      handId: hand.handId,
+      startedAt: ctx.time?.start ?? ctx.now,
+      timeFromLog: Boolean(ctx.time),
+      sb: hand.smallBlind,
+      bb: hand.bigBlind,
+      players,
+      board: hand.board,
+      actions,
+      pot: hand.pot,
+      winners: [...new Set(hand.winner.map(idOf))],
+      decisions,
+      savedAt: ctx.now
+    };
+    if (ctx.time?.end) rec.endedAt = ctx.time.end;
+    if (hand.ante) rec.ante = hand.ante;
+    if (hand.dealer) rec.dealer = idOf(hand.dealer);
+    if (hero2) {
+      rec.heroId = idOf(hero2);
+      rec.by = rec.heroId;
+      const n2 = net(hero2);
+      if (n2 !== void 0) rec.heroNet = n2;
+    }
+    if (hand.heroCards) rec.heroCards = hand.heroCards;
+    return rec;
+  }
+  function dedupeSnapshots(snaps) {
+    const sorted = [...snaps].sort((a, b) => a.at - b.at);
+    return sorted.filter((s, i) => {
+      const next = sorted[i + 1];
+      return !(next && next.street === s.street && next.toCall === s.toCall && next.potTotal === s.potTotal && next.at - s.at < 5e3);
+    });
+  }
+  function fits(s, a) {
+    if (a.type === "check" || a.type === "bet") return s.toCall === 0;
+    if (a.type === "call") return s.toCall > 0;
+    return true;
+  }
+  function matchDecisions(snaps, heroActions) {
+    const out2 = [];
+    for (const st of STREETS) {
+      const acts = heroActions.filter((a) => a.street === st);
+      let i = 0;
+      for (const s of snaps.filter((x) => x.street === st)) {
+        while (i < acts.length && !fits(s, acts[i])) i++;
+        if (i >= acts.length) break;
+        const a = acts[i++];
+        const d = { ...s, action: a.type };
+        if (a.amount !== void 0) d.amount = a.amount;
+        out2.push(d);
+      }
+    }
+    return out2;
+  }
+  const VERDICT_MARGIN = 0.05;
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  function judgedEquity(d) {
+    return d.vsRange ? d.vsRange.equity : d.equity;
+  }
+  function basisText(d) {
+    if (d.vsRange) return `against ${d.vsRange.name}'s likely ${d.vsRange.kind.toLowerCase()} range (${d.vsRange.text})`;
+    if (d.street === "preflop") return "against a random hand";
+    return `against ${d.opponents} random hand${d.opponents === 1 ? "" : "s"}`;
+  }
+  function judgeDecision(d) {
+    if (!d.action) return void 0;
+    const eq = judgedEquity(d);
+    const basis = basisText(d);
+    if (d.toCall > 0) {
+      const needed = d.toCall / (d.potTotal + d.toCall);
+      const evCall = eq * (d.potTotal + d.toCall) - d.toCall;
+      if (d.action === "call") {
+        if (eq < needed - VERDICT_MARGIN) {
+          return { kind: "loose-call", text: `Called with ${pct(eq)} ${basis}; the price needed ${pct(needed)}.`, evLoss: -evCall };
+        }
+        if (eq < needed) return { kind: "close", text: `Called with ${pct(eq)}, just under the ${pct(needed)} the price needed.`, evLoss: -evCall };
+        return { kind: "good", text: `Called with ${pct(eq)} ${basis}; the price needed ${pct(needed)}.` };
+      }
+      if (d.action === "fold") {
+        if (eq > needed + VERDICT_MARGIN) {
+          return { kind: "tight-fold", text: `Folded ${pct(eq)} ${basis}; a call needed only ${pct(needed)}.`, evLoss: evCall };
+        }
+        if (eq > needed) return { kind: "close", text: `Folded ${pct(eq)}, a little over the ${pct(needed)} a call needed.`, evLoss: evCall };
+        return { kind: "good", text: `Folded ${pct(eq)} ${basis}; a call needed ${pct(needed)}.` };
+      }
+      return {
+        kind: "info",
+        text: eq >= needed ? `Raised with ${pct(eq)} ${basis}; a call alone needed ${pct(needed)}.` : `Raised with ${pct(eq)} ${basis}, less than the ${pct(needed)} a call needed: a bluff that needs folds.`
+      };
+    }
+    if (d.action === "fold") {
+      return { kind: "tight-fold", text: `Folded when checking was free, giving up ${pct(eq)} of the pot.`, evLoss: eq * d.potTotal };
+    }
+    if (d.action === "check") {
+      return { kind: "info", text: eq >= 0.7 ? `Checked ${pct(eq)} ${basis}: strong enough to bet for value, unless trapping.` : `Checked with ${pct(eq)} ${basis}.` };
+    }
+    const what = eq >= 0.6 ? "for value" : eq >= 0.4 ? "thin" : "as a bluff";
+    return { kind: "info", text: `Bet ${what} with ${pct(eq)} ${basis}.` };
+  }
+  const MAX_PENDING = 150;
+  const MAX_AGE_MS = 60 * 6e4;
+  const SKEW_MS = 15e3;
+  let pending = [];
+  function noteDecision(s) {
+    const cutoff = s.at - MAX_AGE_MS;
+    pending = pending.filter((p) => p.at >= cutoff);
+    pending.push(s);
+    if (pending.length > MAX_PENDING) pending = pending.slice(-MAX_PENDING);
+  }
+  function takeDecisions(cards, start, end) {
+    if (!cards && start === void 0) return [];
+    const from = start !== void 0 ? start - SKEW_MS : -Infinity;
+    const to = end !== void 0 ? end + SKEW_MS : Infinity;
+    const mine = (p) => (!cards || p.cards === cards) && p.at >= from && p.at <= to;
+    const taken = pending.filter(mine);
+    pending = pending.filter((p) => !mine(p));
+    return taken.sort((a, b) => a.at - b.at);
+  }
+  function lobbySlug(path) {
+    const club = /^\/clubs\/mtt\/lobby\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+    if (club) return club[1];
+    const plain = /^\/mtt\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+    if (plain && !["new-tournament", "my-tournaments", "my-participations"].includes(plain[1])) return plain[1];
+    return null;
+  }
+  const num = (v) => {
+    const n2 = typeof v === "string" && v.trim() !== "" ? Number(v) : typeof v === "number" ? v : NaN;
+    return Number.isFinite(n2) ? n2 : void 0;
+  };
+  const time = (v) => {
+    if (v == null || v === "") return void 0;
+    const n2 = num(v);
+    if (n2 !== void 0) return n2 > 1e12 ? n2 : n2 > 1e9 ? n2 * 1e3 : void 0;
+    const t = Date.parse(String(v));
+    return Number.isFinite(t) ? t : void 0;
+  };
+  function parseBlindSchedule(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out2 = [];
+    for (const e of raw) {
+      let sb, bb, minutes, ante;
+      if (Array.isArray(e)) {
+        [sb, bb, minutes, ante] = [num(e[0]), num(e[1]), num(e[2]), num(e[3])];
+      } else if (e && typeof e === "object") {
+        const o = e;
+        sb = num(o.small_blind ?? o.smallBlind ?? o.sb);
+        bb = num(o.big_blind ?? o.bigBlind ?? o.bb);
+        minutes = num(o.duration ?? o.minutes ?? o.time);
+        ante = num(o.ante);
+      }
+      if (!sb || !bb) continue;
+      out2.push({ sb, bb, minutes: minutes && minutes > 0 ? minutes : null, ...ante ? { ante } : {} });
+    }
+    return out2;
+  }
+  function parseTournament(slug, cfg, summary, now) {
+    const levels = parseBlindSchedule(cfg.blind_schedule);
+    const startingStack = num(cfg.default_stack_value) ?? 0;
+    if (!levels.length || startingStack <= 0) return null;
+    const buyIn = summary?.buyIn;
+    const t = { slug, startingStack, levels, fetchedAt: now };
+    const set = (k, v) => {
+      if (v !== void 0) t[k] = v;
+    };
+    set("id", typeof summary?.tournamentId === "string" ? summary.tournamentId : void 0);
+    set("name", typeof summary?.tournamentName === "string" ? summary.tournamentName : void 0);
+    set("club", typeof summary?.clubSlug === "string" ? summary.clubSlug : void 0);
+    set("startedAt", time(summary?.startedAt));
+    set("scheduledStart", time(cfg.scheduled_start));
+    set("buyIn", num(buyIn?.value));
+    set("rebuys", num(cfg.max_rebuy_count));
+    set("lateRegLevel", cfg.allow_late_reg ? num(cfg.max_blind_level_allow_late_reg) : void 0);
+    set("decisionSeconds", num(cfg.decision_time_seconds));
+    set("maxPerTable", num(cfg.max_players_per_table));
+    const status2 = summary?.tournamentStatus ?? cfg.status;
+    set("status", typeof status2 === "string" ? status2 : void 0);
+    return t;
+  }
+  const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => void 0);
+  function captureDecision(gs, info) {
+    const hero2 = gs.seats.find((s) => s.isHero);
+    if (!hero2 || !gs.heroCards) return;
+    try {
+      const street2 = gs.street === "showdown" ? "river" : gs.street;
+      noteDecision({
+        at: Date.now(),
+        cards: cardsKey(gs.heroCards),
+        street: street2,
+        board: gs.board,
+        equity: info.equity,
+        opponents: info.opponents,
+        toCall: info.toCall,
+        potTotal: info.potTotal,
+        ...info.needed !== void 0 ? { needed: info.needed } : {},
+        ...info.spr !== void 0 ? { spr: info.spr } : {},
+        stack: (hero2.stack || 0) + (hero2.currentBet || 0),
+        sb: gs.smallBlind,
+        bb: gs.bigBlind,
+        seated: gs.seats.length,
+        ...decisionContext(gs, info)
+      });
+    } catch (e) {
+      console.warn("[Copilot] Could not keep the decision:", e);
+    }
+  }
+  function recordHand(hand) {
+    const gameId = getGameId();
+    if (!gameId) return;
+    const time2 = handTime(gameId, hand.handNum);
+    const { playerId, name } = heroIdentity();
+    const cards = hand.heroCards ? cardsKey(hand.heroCards) : void 0;
+    const record = buildHandRecord(hand, {
+      gameId,
+      heroId: playerId,
+      heroName: name,
+      time: time2,
+      decisions: takeDecisions(cards, time2?.start, time2?.end),
+      now: Date.now()
+    });
+    void send({ type: "HAND_RECORD", record });
+  }
+  async function announceTable() {
+    const gameId = getGameId();
+    if (!gameId) return;
+    const res = await send({ type: "TABLE_SEEN", gameId, referrer: document.referrer });
+    if (res?.tournament) await captureTournament(res.tournament);
+  }
+  async function captureTournament(slug) {
+    const get = async (path) => {
+      const res = await fetch(`/api/mtt/${encodeURIComponent(slug)}/${path}`, {
+        credentials: "include",
+        headers: { accept: "application/json" }
+      });
+      if (!res.ok) return null;
+      const body = await res.json();
+      return body && typeof body === "object" ? body : null;
+    };
+    try {
+      const cfg = await get("current-configs");
+      if (!cfg) return;
+      const summary = await get("summary-info").catch(() => null);
+      const tournament = parseTournament(slug, cfg, summary, Date.now());
+      if (!tournament) {
+        console.warn("[Copilot] Tournament structure not understood:", Object.keys(cfg));
+        return;
+      }
+      await send({ type: "TOURNAMENT_INFO", tournament });
+      console.log(`[Copilot] Tournament ${tournament.name ?? slug}: ${tournament.levels.length} levels, starting stack ${tournament.startingStack}`);
+    } catch (e) {
+      console.warn("[Copilot] Could not read the tournament structure:", e);
+    }
   }
   const POKERNOW_COLORS = {
     red: "#e41a1c",
@@ -5323,10 +5740,16 @@ Drag to move.`;
     if (playerId) setHeroPlayerId(playerId);
   }
   async function init() {
+    const lobby = lobbySlug(location.pathname);
+    if (lobby) {
+      await captureTournament(lobby);
+      return;
+    }
     await waitForGameRoot();
     if (!healthCheck()) return;
     await loadFromStorage();
     detectHero();
+    void announceTable();
     await startOverlay({ onExploit: requestExploit, onAnalyze: () => requestAnalysis(true) });
     updateOverlayStats(getAllStats(), getHeroStatsSnapshot());
     setTimeout(autoPull, INITIAL_PULL_DELAY_MS);
@@ -5509,6 +5932,7 @@ Drag to move.`;
       const result = ingestHand(hand);
       opponentStats = result.opponentStats;
       heroStats2 = result.heroStats;
+      recordHand(hand);
       if (result.ingested) {
         ingested++;
         const seen = hand.players.map((ref) => hand.identities[ref]?.displayName ?? ref).map((name) => Object.values(opponentStats).find((s) => s.displayName === name)).filter((s) => Boolean(s)).map((s) => `${s.displayName}(${s.playerId})=n${s.handsSeen}`);
@@ -5543,7 +5967,8 @@ Drag to move.`;
     updateNameMap(nameToIdMap2);
     clearActionHighlight();
     chrome.runtime.sendMessage({ type: "GAME_STATE_UPDATE", gameState });
-    await onGameUpdate(gameState);
+    const info = await onGameUpdate(gameState);
+    if (info) captureDecision(gameState, info);
     const settings = await getSettings();
     if (settings.afkMode !== "off") {
       scheduleAfkAction(
@@ -5563,20 +5988,21 @@ Drag to move.`;
   let alertedFor = "";
   async function onGameUpdate(gameState) {
     const info = updateOverlayGame(gameState);
-    if (!info) return;
+    if (!info) return null;
     const key2 = info.heroCards.map((c) => c.rank + c.suit).join("");
-    if (key2 === alertedFor) return;
+    if (key2 === alertedFor) return info;
     const { alertEquity, alertPairs } = prefs();
     const reason = goodHandReason(info, { equity: alertEquity, pairs: alertPairs });
-    if (!reason) return;
+    if (!reason) return info;
     const settings = await getSettings();
-    if (!settings.goodHandAlert || key2 === alertedFor) return;
+    if (!settings.goodHandAlert || key2 === alertedFor) return info;
     alertedFor = key2;
     cancelAfkAction();
     const afkWasOn = settings.afkMode !== "off";
     if (afkWasOn) await setSettings({ ...settings, afkMode: "off" });
     alertGoodHand(info, reason, afkWasOn);
     console.log(`[Copilot] Strong hand (${reason})${afkWasOn ? " — AFK switched off" : ""}`);
+    return info;
   }
   function watchAfkSetting() {
     chrome.storage.onChanged.addListener((changes, area) => {

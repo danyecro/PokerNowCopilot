@@ -267,6 +267,11 @@ export function getPlayerStats(playerId: string): PlayerStats | null {
   return statsCache[playerId] ?? null;
 }
 
+/** Who hero is, as far as the table and the log have told: id and name, each null until known. */
+export function heroIdentity(): { playerId: string | null; name: string | null } {
+  return { playerId: heroPlayerId, name: heroName };
+}
+
 export function getHeroStatsSnapshot(): PlayerStats | null {
   return heroStats;
 }

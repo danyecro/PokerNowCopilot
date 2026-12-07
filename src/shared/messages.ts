@@ -1,6 +1,7 @@
 import type { Hand, GameState, PlayerStats, Settings } from './types';
 
 import type { ActionOption } from './types';
+import type { HandRecord, TournamentRecord } from '../hands/types';
 
 export type MessageType =
   | 'HAND_COMPLETE'
@@ -19,7 +20,12 @@ export type MessageType =
   | 'LOG_PULL_REQUEST'
   | 'LOG_PULL_PROGRESS'
   | 'LOG_PULL_RESULT'
-  | 'EXPLOIT_REQUEST';
+  | 'EXPLOIT_REQUEST'
+  | 'STATS_RELOAD'
+  | 'HAND_RECORD'
+  | 'TOURNAMENT_INFO'
+  | 'TABLE_SEEN'
+  | 'HANDS_CHANGED';
 
 export interface HandCompleteMessage {
   type: 'HAND_COMPLETE';
@@ -106,6 +112,34 @@ export interface StatsReloadMessage {
   type: 'STATS_RELOAD';
 }
 
+/** A finished hand for the hand database, built by the content script, stored by the service worker. */
+export interface HandRecordMessage {
+  type: 'HAND_RECORD';
+  record: HandRecord;
+}
+
+/** A tournament's structure, read from its lobby. */
+export interface TournamentInfoMessage {
+  type: 'TOURNAMENT_INFO';
+  tournament: TournamentRecord;
+}
+
+/**
+ * A table page opened, and the page it was opened from: a tournament lobby or
+ * the table a player was moved from links it to its tournament. Answered with
+ * the table's tournament, if it has one.
+ */
+export interface TableSeenMessage {
+  type: 'TABLE_SEEN';
+  gameId: string;
+  referrer: string;
+}
+
+/** The hand database changed; an open database page reads it again. */
+export interface HandsChangedMessage {
+  type: 'HANDS_CHANGED';
+}
+
 export type ExtMessage =
   | HandCompleteMessage
   | GameStateUpdateMessage
@@ -124,4 +158,8 @@ export type ExtMessage =
   | LogPullResultMessage
   | ExploitRequestMessage
   | AiRecommendationMessage
-  | StatsReloadMessage;
+  | StatsReloadMessage
+  | HandRecordMessage
+  | TournamentInfoMessage
+  | TableSeenMessage
+  | HandsChangedMessage;

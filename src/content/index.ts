@@ -14,7 +14,9 @@ import {
   loadFromStorage, reloadFromStorage, setHeroName, setHeroPlayerId,
 } from '../stats/statsEngine';
 import { aiListening, aiRequest, alertGoodHand, prefs, startOverlay, updateOverlayGame, updateOverlayStats } from '../overlay';
-import { goodHandReason } from '../equity/handInfo';
+import { goodHandReason, type HandInfo } from '../equity/handInfo';
+import { announceTable, captureDecision, captureTournament, recordHand } from './handRecorder';
+import { lobbySlug } from '../hands/tournament';
 import { STORAGE_KEYS } from '../shared/constants';
 import type { GameState, Settings } from '../shared/types';
 import { startPopoverWatcher } from './popoverWatcher';
@@ -42,6 +44,14 @@ function detectHero(): void {
 }
 
 async function init(): Promise<void> {
+  // A tournament lobby: its structure goes to the hand database, nothing else
+  // happens on that page.
+  const lobby = lobbySlug(location.pathname);
+  if (lobby) {
+    await captureTournament(lobby);
+    return;
+  }
+
   await waitForGameRoot();
   // Only "not a game page" stops us. A selector that finds nothing right now
   // (no pot between hands, no log button as a spectator) must not — the log pull
@@ -51,6 +61,7 @@ async function init(): Promise<void> {
   // Load persisted stats (chrome.storage.local accessible in content scripts)
   await loadFromStorage();
   detectHero();
+  void announceTable();
 
   // Seat badges and the player panel, drawn at once with the stats already stored.
   await startOverlay({ onExploit: requestExploit, onAnalyze: () => requestAnalysis(true) });
@@ -353,6 +364,9 @@ async function pullLog(opts: { minHands?: number }): Promise<LogPullResult> {
     const result = ingestHand(hand);
     opponentStats = result.opponentStats;
     heroStats = result.heroStats;
+    // Every hand read goes to the hand database, counted before or not: the
+    // database keeps one copy per hand and merges a second read into it.
+    recordHand(hand);
     if (result.ingested) {
       ingested++;
       // Only the players of THIS hand — dumping the whole cache produced a
@@ -428,7 +442,9 @@ async function onHeroTurn(): Promise<void> {
   chrome.runtime.sendMessage({ type: 'GAME_STATE_UPDATE', gameState } as ExtMessage);
 
   // A strong hand switches AFK off before AFK could fold it.
-  await onGameUpdate(gameState);
+  const info = await onGameUpdate(gameState);
+  // What the table shows now is what the decision was made with.
+  if (info) captureDecision(gameState, info);
 
   const settings = await getSettings();
 
@@ -460,22 +476,23 @@ let alertedFor = '';
  * the hand is strong and the alert is on. Resolves once AFK is off, so a
  * caller about to auto-act can rely on the setting.
  */
-async function onGameUpdate(gameState: GameState): Promise<void> {
+async function onGameUpdate(gameState: GameState): Promise<HandInfo | null> {
   const info = updateOverlayGame(gameState);
-  if (!info) return;
+  if (!info) return null;
   const key = info.heroCards.map(c => c.rank + c.suit).join('');
-  if (key === alertedFor) return;
+  if (key === alertedFor) return info;
   const { alertEquity, alertPairs } = prefs();
   const reason = goodHandReason(info, { equity: alertEquity, pairs: alertPairs });
-  if (!reason) return;
+  if (!reason) return info;
   const settings = await getSettings();
-  if (!settings.goodHandAlert || key === alertedFor) return;
+  if (!settings.goodHandAlert || key === alertedFor) return info;
   alertedFor = key;
   cancelAfkAction();
   const afkWasOn = settings.afkMode !== 'off';
   if (afkWasOn) await setSettings({ ...settings, afkMode: 'off' });
   alertGoodHand(info, reason, afkWasOn);
   console.log(`[Copilot] Strong hand (${reason})${afkWasOn ? ' — AFK switched off' : ''}`);
+  return info;
 }
 
 /**

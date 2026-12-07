@@ -28,6 +28,9 @@ export function parseHand(lines: string[]): Hand | null {
   let actionOrder = 0;
   let foundStart = false;
   let collectedTotal = 0;
+  /** What each player took from the pot. */
+  const collected: Record<string, number> = {};
+  let ante = 0;
   const identities: Record<string, PlayerIdentity> = {};
 
   // The pot, built the way the table builds it. PokerNow writes "calls 50" and
@@ -101,6 +104,12 @@ export function parseHand(lines: string[]): Hand | null {
         }
         break;
 
+      case 'ante':
+        note(token.player);
+        committed[token.player] = (committed[token.player] ?? 0) + token.amount;
+        if (!token.isAllIn) ante = Math.max(ante, token.amount);
+        break;
+
       case 'action':
         note(token.player);
         actions.push({
@@ -138,6 +147,7 @@ export function parseHand(lines: string[]): Hand | null {
         note(token.player);
         if (!winner.includes(token.player)) winner.push(token.player);
         collectedTotal += token.amount;
+        collected[token.player] = (collected[token.player] ?? 0) + token.amount;
         break;
 
       case 'hand_end':
@@ -161,7 +171,7 @@ export function parseHand(lines: string[]): Hand | null {
   if (bigBlindShort && !smallBlindShort && smallBlind > 0) bigBlind = Math.max(bigBlind, smallBlind * 2);
   if (smallBlindShort && !bigBlindShort && bigBlind > 0) smallBlind = Math.max(smallBlind, Math.round(bigBlind / 2));
 
-  return {
+  const hand: Hand = {
     handId,
     handNum,
     startedAt,
@@ -179,7 +189,12 @@ export function parseHand(lines: string[]): Hand | null {
     pot,
     winner,
     showdownCards,
+    collected,
   };
+  // Who put in what is only known when the betting could be followed.
+  if (built > 0) hand.invested = { ...committed };
+  if (ante > 0) hand.ante = ante;
+  return hand;
 }
 
 const START_RE = /^-- starting hand #/;

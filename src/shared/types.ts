@@ -73,6 +73,12 @@ export interface Hand {
   pot: number;
   winner: string[];
   showdownCards: Record<string, Card[]>;
+  /** Ante per player, in tournaments that have one. */
+  ante?: number;
+  /** Raw log reference → chips put in over the whole hand (blinds, antes, bets; uncalled taken back). */
+  invested?: Record<string, number>;
+  /** Raw log reference → chips taken from the pot. */
+  collected?: Record<string, number>;
 }
 
 export interface SeatState {

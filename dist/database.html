@@ -100,13 +100,15 @@
     <section id="tab-data" class="tab-panel" hidden>
       <div class="card">
         <h2>Backup</h2>
-        <p>Everything in one file: players' numbers, your own numbers, notes, tags and the names each id was seen under.</p>
+        <p>Everything in one file: players' numbers, your own numbers, notes, tags, the names each id was seen under,
+          and the hand database (hands with your decisions, tables, tournaments).</p>
         <button id="export">Export to a file</button>
       </div>
       <div class="card">
         <h2>Import</h2>
         <p><b>Add missing players</b> only takes players this database does not have yet, so nothing is counted twice.
-          <b>Restore</b> replaces the numbers, notes and tags here with the file's.</p>
+          <b>Restore</b> replaces the numbers, notes and tags here with the file's. Hands in the file are added either way;
+          a hand already kept is merged, not doubled.</p>
         <input type="file" id="import-file" accept="application/json,.json" />
         <div class="row">
           <button id="import-add" disabled>Add missing players</button>
@@ -123,6 +125,8 @@
         <p id="storage-use" class="muted"></p>
         <button id="wipe" class="danger">Delete all players' numbers</button>
         <p class="muted small">Notes and tags stay. Open tables count from the next hand on.</p>
+        <p id="hands-use" class="muted"></p>
+        <button id="wipe-hands" class="danger">Delete all kept hands</button>
       </div>
     </section>
 
