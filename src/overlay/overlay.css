@@ -216,3 +216,55 @@ summary small { color: var(--muted); font-weight: 400; }
 .pos-table td.win { color: #4ade80; }
 .pos-table td.loss { color: #f87171; }
 .pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }
+
+/* ── Pinned chips: equity, nuts, AFK / alert ─────────────────────────────── */
+
+.pin-layer { position: absolute; inset: 0; pointer-events: none; }
+.pin-chip {
+  position: absolute; top: 0; left: 0;
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 11px;
+  background: rgba(17, 24, 39, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 16px; line-height: 24px; white-space: nowrap;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  cursor: grab; user-select: none; touch-action: none;
+  pointer-events: auto;
+}
+.pin-chip.dragging { cursor: grabbing; opacity: 0.85; }
+.pin-chip i { font-style: normal; color: var(--dim); }
+.pin-chip small { color: var(--muted); font-size: 13px; }
+
+.eq-v { font-size: 19px; font-variant-numeric: tabular-nums; }
+.eq-v.good { color: #4ade80; }
+.eq-v.even { color: #fbbf24; }
+.eq-v.bad  { color: #f87171; }
+.eq-need, .eq-spr { color: #cbd5e1; font-size: 14px; font-variant-numeric: tabular-nums; }
+
+.nuts-k { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }
+.nuts-chip b { font-weight: 600; }
+.nuts-chip.held { border-color: #4ade80; box-shadow: 0 0 0 1px #4ade80, 0 1px 6px rgba(0, 0, 0, 0.55); }
+.nuts-you { color: #4ade80; }
+.nuts-hero { color: var(--muted); }
+
+.hero-tools { gap: 4px; padding: 2px 4px 2px 2px; cursor: default; }
+.ht-grip { color: var(--dim); padding: 0 4px; cursor: grab; font-size: 16px; }
+.hero-tools button {
+  padding: 2px 10px; border-radius: 8px; font-size: 14px; font-weight: 700;
+  border: 1px solid #374151; background: #1f2937; color: #9ca3af;
+}
+.hero-tools button:hover { border-color: var(--line); color: var(--text); }
+.ht-afk.on { background: #7c2d12; border-color: #ea580c; color: #fed7aa; }
+.ht-bell { font-size: 15px; padding: 2px 7px; filter: grayscale(1); opacity: 0.7; }
+.ht-bell.on { filter: none; opacity: 1; border-color: #ca8a04; background: rgba(202, 138, 4, 0.18); }
+
+.toast {
+  position: absolute; top: 14%; left: 50%; transform: translateX(-50%);
+  padding: 8px 16px; border-radius: 10px;
+  background: rgba(20, 30, 20, 0.96); border: 1px solid #4ade80; color: var(--text);
+  font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.toast b { color: #4ade80; margin-right: 6px; }
+.toast .t-afk { color: #fdba74; }

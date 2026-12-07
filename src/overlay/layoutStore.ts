@@ -6,7 +6,9 @@ import { STORAGE_KEYS } from '../shared/constants';
 // at, so they stay in the same place on a smaller or larger window; their size
 // is kept in pixels. Seat badges are stored per seat slot (PokerNow's
 // `table-player-N`) as an offset from their default spot, in seat widths and
-// heights, so they follow the table when it scales.
+// heights, so they follow the table when it scales. Chips pinned to a spot on
+// the table (equity under your cards, the nuts by the board, the AFK buttons)
+// are stored per chip as an offset in table widths, for the same reason.
 
 export interface WidgetLayout {
   /** Left edge as a fraction of the viewport width. */
@@ -23,11 +25,12 @@ export interface SeatOffset { dx: number; dy: number }
 interface Layout {
   widgets: Record<string, WidgetLayout>;
   seats: Record<string, SeatOffset>;
+  anchors: Record<string, SeatOffset>;
 }
 
 const SAVE_DELAY_MS = 400;
 
-let layout: Layout = { widgets: {}, seats: {} };
+let layout: Layout = { widgets: {}, seats: {}, anchors: {} };
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 function isFiniteNumber(v: unknown): v is number {
@@ -36,7 +39,7 @@ function isFiniteNumber(v: unknown): v is number {
 
 export async function loadLayout(): Promise<void> {
   const stored = (await chrome.storage.local.get(STORAGE_KEYS.LAYOUT))[STORAGE_KEYS.LAYOUT] as Partial<Layout> | undefined;
-  layout = { widgets: {}, seats: {} };
+  layout = { widgets: {}, seats: {}, anchors: {} };
   for (const [id, w] of Object.entries(stored?.widgets ?? {})) {
     if (w && isFiniteNumber(w.x) && isFiniteNumber(w.y) && isFiniteNumber(w.w) && isFiniteNumber(w.h)) {
       layout.widgets[id] = { x: w.x, y: w.y, w: w.w, h: w.h, collapsed: Boolean(w.collapsed) };
@@ -44,6 +47,9 @@ export async function loadLayout(): Promise<void> {
   }
   for (const [slot, o] of Object.entries(stored?.seats ?? {})) {
     if (o && isFiniteNumber(o.dx) && isFiniteNumber(o.dy)) layout.seats[slot] = { dx: o.dx, dy: o.dy };
+  }
+  for (const [id, o] of Object.entries(stored?.anchors ?? {})) {
+    if (o && isFiniteNumber(o.dx) && isFiniteNumber(o.dy)) layout.anchors[id] = { dx: o.dx, dy: o.dy };
   }
 }
 
@@ -71,5 +77,14 @@ export function getSeatOffset(slot: string): SeatOffset {
 
 export function setSeatOffset(slot: string, offset: SeatOffset): void {
   layout.seats[slot] = { dx: offset.dx, dy: offset.dy };
+  scheduleSave();
+}
+
+export function getAnchorOffset(id: string): SeatOffset {
+  return layout.anchors[id] ?? { dx: 0, dy: 0 };
+}
+
+export function setAnchorOffset(id: string, offset: SeatOffset): void {
+  layout.anchors[id] = { dx: offset.dx, dy: offset.dy };
   scheduleSave();
 }

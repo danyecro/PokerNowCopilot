@@ -220,3 +220,45 @@ export function stopTurnWatcher(): void {
   if (turnTimer) { clearTimeout(turnTimer); turnTimer = null; }
   heroWasToAct = false;
 }
+
+// ── Table watcher ─────────────────────────────────────────────────────────────
+// Fires when anything on the table changes — cards dealt, a bet, a fold — at
+// most every TABLE_THROTTLE_MS, so the hand chips (equity, what a call needs)
+// stay current between street changes and hero's turns. A hand folded round
+// before the flop never changes the street, so the street watcher alone would
+// miss hero's next cards.
+
+const TABLE_THROTTLE_MS = 350;
+
+let tableObserver: MutationObserver | null = null;
+let tableTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function startTableWatcher(onChange: () => void): void {
+  if (tableObserver) return;
+  const tableEl = document.querySelector('.table') ?? document.querySelector(SEL.SEATS);
+  if (!tableEl) {
+    console.warn('[Copilot] .table not found, table watcher not started');
+    return;
+  }
+  tableObserver = new MutationObserver(() => {
+    // Throttle, not debounce: a busy table must not postpone the update forever.
+    if (tableTimer) return;
+    tableTimer = setTimeout(() => {
+      tableTimer = null;
+      onChange();
+    }, TABLE_THROTTLE_MS);
+  });
+  tableObserver.observe(tableEl, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['class'],
+  });
+}
+
+export function stopTableWatcher(): void {
+  tableObserver?.disconnect();
+  tableObserver = null;
+  if (tableTimer) { clearTimeout(tableTimer); tableTimer = null; }
+}

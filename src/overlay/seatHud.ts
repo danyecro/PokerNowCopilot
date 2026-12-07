@@ -3,7 +3,7 @@ import { SEL } from '../content/selectors';
 import { readSeatIdentity } from '../content/gameStateReader';
 import { MIN_HANDS_FOR_STATS } from '../shared/constants';
 import { playerType, TYPE_INFO } from '../stats/playerType';
-import { computeReads, readRing, readValue, summarizeReads } from '../stats/reads';
+import { computeReads, readRing, readValue, summarizeReads, type StatRead } from '../stats/reads';
 import { ringSize } from '../parser/positions';
 import { getSeatOffset, setSeatOffset } from './layoutStore';
 import { hasNote } from './notes';
@@ -133,8 +133,7 @@ function paint(entry: Entry, stats: PlayerStats | null | undefined, isHero: bool
   const hands = stats?.handsSeen ?? 0;
   const type = stats ? playerType(stats) : null;
   const note = !isHero && hasNote(pid);
-  const ring = stats ? readRing(stats, tableRing) : undefined;
-  const reads = stats && ring && hands >= MIN_HANDS_FOR_STATS ? computeReads(stats, ring) : [];
+  const reads = stats && hands >= MIN_HANDS_FOR_STATS ? readsFor(stats) : [];
   const sum = summarizeReads(reads);
 
   let html: string;
@@ -169,6 +168,21 @@ function paint(entry: Entry, stats: PlayerStats | null | undefined, isHero: bool
   badge.title = `${name}${typeLine}\n${hands} hands · VPIP/PFR${note ? ' · you have a note' : ''}`
     + (readLines ? `\n${readLines}` : '')
     + '\nClick for details, drag to move.';
+}
+
+// Badges repaint on every table change (someone sits down or leaves), so the
+// reads are kept until the player's hand count or the table size changes.
+const readsCache = new Map<string, { key: string; reads: StatRead[] }>();
+
+function readsFor(stats: PlayerStats): StatRead[] {
+  const ring = readRing(stats, tableRing);
+  if (!ring) return [];
+  const key = `${stats.handsSeen}:${ring}`;
+  const hit = readsCache.get(stats.playerId);
+  if (hit?.key === key) return hit.reads;
+  const reads = computeReads(stats, ring);
+  readsCache.set(stats.playerId, { key, reads });
+  return reads;
 }
 
 function esc(s: string): string {

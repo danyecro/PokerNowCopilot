@@ -66,13 +66,17 @@ export function scheduleAfkAction(
 
   showBadge(plan.label);
 
-  const abort = (): void => {
+  const abort = (e: Event): void => {
+    // The AFK button handles its own click (it switches AFK off, or back on).
+    // Counting that press as "you are back" too switched AFK off first, and the
+    // click that followed switched it straight back on.
+    if (e.composedPath().some(n => n instanceof HTMLElement && n.hasAttribute('data-copilot-afk'))) return;
     cleanup();
     console.log('[Copilot] AFK cancelled — you are back. Auto-action disabled.');
     onUserReturned();
   };
-  window.addEventListener('keydown', abort, { once: true, capture: true });
-  window.addEventListener('pointerdown', abort, { once: true, capture: true });
+  window.addEventListener('keydown', abort, { capture: true });
+  window.addEventListener('pointerdown', abort, { capture: true });
   detachCancel = () => {
     window.removeEventListener('keydown', abort, { capture: true });
     window.removeEventListener('pointerdown', abort, { capture: true });

@@ -263,6 +263,8 @@ export interface Settings {
   showOverlays: boolean;
   showSidePanel: boolean;
   afkMode: AfkMode;
+  /** Ping and switch AFK off when a strong hand comes (pocket pair, 60% equity, the nuts). */
+  goodHandAlert: boolean;
   /** Hands a manual log pull reads — the side panel's Log dropdown. */
   logPullHands: number;
   /**

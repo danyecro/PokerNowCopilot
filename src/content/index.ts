@@ -1,6 +1,6 @@
 import { healthCheck, reportMissingSelectors, SEL } from './selectors';
-import { startWatching, startStreetWatcher, startTurnWatcher } from './domWatcher';
-import { clearActionHighlight, highlightAction, findActionButton } from './actionReader';
+import { startWatching, startStreetWatcher, startTableWatcher, startTurnWatcher } from './domWatcher';
+import { clearActionHighlight, highlightAction, findActionButton, isHeroTurn } from './actionReader';
 import { cancelAfkAction, scheduleAfkAction } from './afkFolder';
 import { getHandCursor, setHandCursor, setSettings } from '../shared/storage';
 import { pullLogEntries, pullLogPages } from './logPuller';
@@ -13,7 +13,10 @@ import {
   ingestHand, updateNameMap, getAllStats, getHeroStatsSnapshot,
   loadFromStorage, setHeroName, setHeroPlayerId,
 } from '../stats/statsEngine';
-import { startOverlay, updateOverlayStats } from '../overlay';
+import { alertGoodHand, startOverlay, updateOverlayGame, updateOverlayStats } from '../overlay';
+import { goodHandReason } from '../equity/handInfo';
+import { STORAGE_KEYS } from '../shared/constants';
+import type { GameState, Settings } from '../shared/types';
 import { startPopoverWatcher } from './popoverWatcher';
 import { getSettings } from '../shared/storage';
 import type { ExtMessage } from '../shared/messages';
@@ -103,7 +106,10 @@ async function init(): Promise<void> {
   startWatching(onHandEnd);
   startStreetWatcher(onStreetChange);
   startTurnWatcher(onHeroTurn, onTurnEnd);
+  startTableWatcher(() => { void onGameUpdate(snapshotGameState().gameState); });
   startPopoverWatcher(getAllStats);
+  watchAfkSetting();
+  void onGameUpdate(snapshotGameState().gameState);
 
   const heroEl = document.querySelector(SEL.HERO);
   console.log('[PokerNow Copilot] Active — hero:', heroEl ? readSeatIdentity(heroEl).displayName || '(unnamed)' : '(not seated)');
@@ -359,6 +365,7 @@ async function pullLog(opts: { minHands?: number }): Promise<LogPullResult> {
   // nothing is indistinguishable from a broken button, and the stats may still
   // have moved through the name→id migration that runs on every ingest.
   updateOverlayStats(opponentStats, heroStats);
+  void onGameUpdate(gameState);
 
   chrome.runtime.sendMessage({ type: 'STATS_UPDATE', stats: opponentStats } as ExtMessage);
   chrome.runtime.sendMessage({ type: 'GAME_STATE_UPDATE', gameState } as ExtMessage);
@@ -379,6 +386,7 @@ async function onStreetChange(): Promise<void> {
   // street-change debounce fires *inside* the grace period of a turn that has
   // only just begun. Cancelling here made AFK work preflop and nowhere else.
   chrome.runtime.sendMessage({ type: 'GAME_STATE_UPDATE', gameState } as ExtMessage);
+  void onGameUpdate(gameState);
 }
 
 /** Hero no longer has to act — drop anything that was queued for that decision. */
@@ -403,6 +411,9 @@ async function onHeroTurn(): Promise<void> {
   // Always refresh the panel so the hand bar is current even without auto-analyze.
   chrome.runtime.sendMessage({ type: 'GAME_STATE_UPDATE', gameState } as ExtMessage);
 
+  // A strong hand switches AFK off before AFK could fold it.
+  await onGameUpdate(gameState);
+
   const settings = await getSettings();
 
   // AFK takes precedence: if we are about to check/fold, an analysis would only
@@ -425,6 +436,50 @@ async function onHeroTurn(): Promise<void> {
     gameState,
     stats: getAllStats(),
   } as ExtMessage);
+}
+
+// ── Hand chips and the strong-hand alert ─────────────────────────────────────
+
+/** Hero's cards the alert last rang for: once per hand. */
+let alertedFor = '';
+
+/**
+ * Repaints the equity and nuts chips from a snapshot, and rings the alert when
+ * the hand is strong and the alert is on. Resolves once AFK is off, so a
+ * caller about to auto-act can rely on the setting.
+ */
+async function onGameUpdate(gameState: GameState): Promise<void> {
+  const info = updateOverlayGame(gameState);
+  if (!info) return;
+  const key = info.heroCards.map(c => c.rank + c.suit).join('');
+  if (key === alertedFor) return;
+  const reason = goodHandReason(info);
+  if (!reason) return;
+  const settings = await getSettings();
+  if (!settings.goodHandAlert || key === alertedFor) return;
+  alertedFor = key;
+  cancelAfkAction();
+  const afkWasOn = settings.afkMode !== 'off';
+  if (afkWasOn) await setSettings({ ...settings, afkMode: 'off' });
+  alertGoodHand(info, reason, afkWasOn);
+  console.log(`[Copilot] Strong hand (${reason})${afkWasOn ? ' — AFK switched off' : ''}`);
+}
+
+/**
+ * Follows the AFK setting, whoever changes it (the button by your seat, the
+ * side panel, the alert): switched off, a countdown in progress stops;
+ * switched on while it is your turn, it acts on this decision right away.
+ */
+function watchAfkSetting(): void {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const change = area === 'local' ? changes[STORAGE_KEYS.SETTINGS] : undefined;
+    if (!change) return;
+    const before = (change.oldValue as Partial<Settings> | undefined)?.afkMode ?? 'off';
+    const after = (change.newValue as Partial<Settings> | undefined)?.afkMode ?? 'off';
+    if (before === after) return;
+    if (after === 'off') cancelAfkAction();
+    else if (before === 'off' && isHeroTurn()) void onHeroTurn();
+  });
 }
 
 /** Called when input arrives during the AFK grace period — you are back. */

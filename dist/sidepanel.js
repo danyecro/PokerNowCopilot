@@ -128,54 +128,92 @@ const RANK_VAL = {
   "K": 13,
   "A": 14
 };
+const SUIT_IDX = { h: 0, d: 1, c: 2, s: 3 };
 const B = 15;
 const CAT = B ** 5;
-function evaluateBest(cards) {
-  const n2 = cards.length;
-  if (n2 <= 5) return eval5(cards);
-  let best = 0;
-  for (let a = 0; a < n2 - 4; a++)
-    for (let b = a + 1; b < n2 - 3; b++)
-      for (let c = b + 1; c < n2 - 2; c++)
-        for (let d = c + 1; d < n2 - 1; d++)
-          for (let e = d + 1; e < n2; e++) {
-            const s = eval5([cards[a], cards[b], cards[c], cards[d], cards[e]]);
-            if (s > best) best = s;
-          }
-  return best;
+const W4 = B ** 4, W3 = B ** 3, W2 = B ** 2;
+const counts = new Int8Array(15);
+const suitCount = [0, 0, 0, 0];
+const suitMask = [0, 0, 0, 0];
+function straightHigh(mask) {
+  const m = mask & 1 << 14 ? mask | 1 << 1 : mask;
+  for (let high = 14; high >= 5; high--) {
+    if ((m >> high - 4 & 31) === 31) return high;
+  }
+  return 0;
 }
-function eval5(hand) {
-  const ranks = hand.map((c) => RANK_VAL[c.rank]).sort((a, b) => b - a);
-  const suits = hand.map((c) => c.suit);
-  const isFlush = suits.every((s) => s === suits[0]);
-  let isStraight = false, strHigh = 0;
-  if (new Set(ranks).size === 5) {
-    if (ranks[0] - ranks[4] === 4) {
-      isStraight = true;
-      strHigh = ranks[0];
-    } else if (ranks[0] === 14 && ranks[1] === 5 && ranks[4] === 2) {
-      isStraight = true;
-      strHigh = 5;
+function evaluateBest(cards) {
+  counts.fill(0);
+  suitCount[0] = suitCount[1] = suitCount[2] = suitCount[3] = 0;
+  suitMask[0] = suitMask[1] = suitMask[2] = suitMask[3] = 0;
+  let mask = 0;
+  for (let i = 0; i < cards.length; i++) {
+    const r = RANK_VAL[cards[i].rank], s = SUIT_IDX[cards[i].suit];
+    counts[r]++;
+    suitCount[s]++;
+    suitMask[s] |= 1 << r;
+    mask |= 1 << r;
+  }
+  let flushSuit = -1;
+  for (let s = 0; s < 4; s++) if (suitCount[s] >= 5) flushSuit = s;
+  if (flushSuit >= 0) {
+    const sf = straightHigh(suitMask[flushSuit]);
+    if (sf) return 8 * CAT + sf * W4;
+  }
+  let quad = 0, trip1 = 0, trip2 = 0, pair1 = 0, pair2 = 0, pair3 = 0;
+  for (let r = 14; r >= 2; r--) {
+    const c2 = counts[r];
+    if (c2 === 4) quad = r;
+    else if (c2 === 3) {
+      if (!trip1) trip1 = r;
+      else if (!trip2) trip2 = r;
+    } else if (c2 === 2) {
+      if (!pair1) pair1 = r;
+      else if (!pair2) pair2 = r;
+      else if (!pair3) pair3 = r;
     }
   }
-  if (isFlush && isStraight) return sc(8, [strHigh]);
-  const cnt = {};
-  for (const r of ranks) cnt[r] = (cnt[r] || 0) + 1;
-  const gs = Object.entries(cnt).map(([r, c]) => ({ r: +r, c })).sort((a, b) => b.c - a.c || b.r - a.r);
-  const top = gs[0].c;
-  if (top === 4) return sc(7, [gs[0].r, gs[1].r]);
-  if (top === 3 && gs[1].c === 2) return sc(6, [gs[0].r, gs[1].r]);
-  if (isFlush) return sc(5, ranks);
-  if (isStraight) return sc(4, [strHigh]);
-  if (top === 3) return sc(3, [gs[0].r, gs[1].r, gs[2].r]);
-  if (top === 2 && gs[1].c === 2) return sc(2, [gs[0].r, gs[1].r, gs[2].r]);
-  if (top === 2) return sc(1, [gs[0].r, gs[1].r, gs[2].r, gs[3].r]);
-  return sc(0, ranks);
-}
-function sc(cat, vals) {
-  let s = cat * CAT;
-  for (let i = 0; i < 5; i++) s += (vals[i] || 0) * B ** (4 - i);
-  return s;
+  const top = (n2, ex1 = 0, ex2 = 0) => {
+    const out = [];
+    for (let r = 14; r >= 2 && out.length < n2; r--) {
+      if (counts[r] > 0 && r !== ex1 && r !== ex2) out.push(r);
+    }
+    return out;
+  };
+  if (quad) {
+    return 7 * CAT + quad * W4 + (top(1, quad)[0] ?? 0) * W3;
+  }
+  if (trip1 && (trip2 || pair1)) {
+    return 6 * CAT + trip1 * W4 + Math.max(trip2, pair1) * W3;
+  }
+  if (flushSuit >= 0) {
+    let s = 5 * CAT, w = W4, taken = 0;
+    const m = suitMask[flushSuit];
+    for (let r = 14; r >= 2 && taken < 5; r--) {
+      if (m & 1 << r) {
+        s += r * w;
+        w /= B;
+        taken++;
+      }
+    }
+    return s;
+  }
+  const st = straightHigh(mask);
+  if (st) return 4 * CAT + st * W4;
+  if (trip1) {
+    const [k1 = 0, k2 = 0] = top(2, trip1);
+    return 3 * CAT + trip1 * W4 + k1 * W3 + k2 * W2;
+  }
+  if (pair1 && pair2) {
+    const k = Math.max(pair3, top(1, pair1, pair2)[0] ?? 0);
+    return 2 * CAT + pair1 * W4 + pair2 * W3 + k * W2;
+  }
+  if (pair1) {
+    const [k1 = 0, k2 = 0, k3 = 0] = top(3, pair1);
+    return CAT + pair1 * W4 + k1 * W3 + k2 * W2 + k3 * B;
+  }
+  const [a = 0, b = 0, c = 0, d = 0, e = 0] = top(5);
+  return a * W4 + b * W3 + c * W2 + d * B + e;
 }
 const SUITS = ["h", "d", "c", "s"];
 const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"];

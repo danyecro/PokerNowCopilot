@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS: Settings = {
   // Never auto-acts unless you switch it on in the side panel, and it resets
   // to 'off' the moment you touch the table again.
   afkMode: 'off',
+  goodHandAlert: false,
   logPullHands: MANUAL_LOG_PULL_HANDS,
   agentEngineResource: '',
   agentEngineMode: 'exploit',

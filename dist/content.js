@@ -633,12 +633,12 @@
     const a = normalizeStats(into);
     const b = normalizeStats(from);
     const positional = { ...a.positional };
-    for (const [key, cell] of Object.entries(b.positional ?? {})) {
-      positional[key] = addPosition(positional[key] ?? emptyPositionCounters(), cell);
+    for (const [key2, cell] of Object.entries(b.positional ?? {})) {
+      positional[key2] = addPosition(positional[key2] ?? emptyPositionCounters(), cell);
     }
     const postflop = { ...a.postflop };
-    for (const [key, cell] of Object.entries(b.postflop ?? {})) {
-      postflop[key] = addCounters(postflop[key] ?? emptyPostflopCounters(), cell);
+    for (const [key2, cell] of Object.entries(b.postflop ?? {})) {
+      postflop[key2] = addCounters(postflop[key2] ?? emptyPostflopCounters(), cell);
     }
     return recomputeRatios({
       ...a,
@@ -696,8 +696,8 @@
         c.cbetOpp++;
         if (t.foldToCbet) c.cbetFold++;
       }
-      const key = `${f.ring}:${role}`;
-      const cell = { ...stats.postflop?.[key] ?? emptyPostflopCounters() };
+      const key2 = `${f.ring}:${role}`;
+      const cell = { ...stats.postflop?.[key2] ?? emptyPostflopCounters() };
       cell.bets += t.bets;
       cell.raises += t.raises;
       cell.calls += t.calls;
@@ -713,16 +713,16 @@
         cell.foldToCbetOpp++;
         if (t.foldToCbet) cell.foldToCbet++;
       }
-      stats.postflop[key] = cell;
+      stats.postflop[key2] = cell;
     }
     if (f.showdown) {
       c.showdowns = n$3(c.showdowns) + 1;
       if (f.wonPot) c.showdownWins = n$3(c.showdownWins) + 1;
     }
     if (f.bucket) {
-      const key = `${f.ring}:${f.bucket}`;
+      const key2 = `${f.ring}:${f.bucket}`;
       const cell = {
-        ...stats.positional?.[key] ?? emptyPositionCounters()
+        ...stats.positional?.[key2] ?? emptyPositionCounters()
       };
       cell.vsOpen = { ...cell.vsOpen };
       cell.hands++;
@@ -748,7 +748,7 @@
         else if (f.vs3bet.move === "call") cell.vs3betCall++;
         else if (f.vs3bet.move === "raise") cell.vs3bet4bet++;
       }
-      stats.positional[key] = cell;
+      stats.positional[key2] = cell;
     }
     const shown = hand.showdownCards[player];
     if (shown) {
@@ -789,6 +789,7 @@
     // Never auto-acts unless you switch it on in the side panel, and it resets
     // to 'off' the moment you touch the table again.
     afkMode: "off",
+    goodHandAlert: false,
     logPullHands: MANUAL_LOG_PULL_HANDS,
     agentEngineResource: "",
     agentEngineMode: "exploit"
@@ -830,8 +831,8 @@
     await chrome.storage.local.set({ [STORAGE_KEYS.HERO_STATS]: stats });
   }
   async function setPlayerNote(note) {
-    const key = STORAGE_KEYS.PLAYER_NOTE_PREFIX + note.playerId;
-    await chrome.storage.local.set({ [key]: note });
+    const key2 = STORAGE_KEYS.PLAYER_NOTE_PREFIX + note.playerId;
+    await chrome.storage.local.set({ [key2]: note });
   }
   async function getSeenHandIds() {
     const result = await chrome.storage.local.get(STORAGE_KEYS.SEEN_HAND_IDS);
@@ -1333,6 +1334,31 @@
       attributeFilter: ["class", "disabled"]
     });
   }
+  const TABLE_THROTTLE_MS = 350;
+  let tableObserver = null;
+  let tableTimer = null;
+  function startTableWatcher(onChange2) {
+    if (tableObserver) return;
+    const tableEl = document.querySelector(".table") ?? document.querySelector(SEL.SEATS);
+    if (!tableEl) {
+      console.warn("[Copilot] .table not found, table watcher not started");
+      return;
+    }
+    tableObserver = new MutationObserver(() => {
+      if (tableTimer) return;
+      tableTimer = setTimeout(() => {
+        tableTimer = null;
+        onChange2();
+      }, TABLE_THROTTLE_MS);
+    });
+    tableObserver.observe(tableEl, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["class"]
+    });
+  }
   const AFK_GRACE_MS = 1500;
   const BADGE_ID = "copilot-afk-badge";
   function planAfkAction(mode, actions) {
@@ -1361,13 +1387,14 @@
     const plan = planAfkAction(mode, actions);
     if (!plan) return;
     showBadge(plan.label);
-    const abort = () => {
+    const abort = (e) => {
+      if (e.composedPath().some((n2) => n2 instanceof HTMLElement && n2.hasAttribute("data-copilot-afk"))) return;
       cleanup();
       console.log("[Copilot] AFK cancelled — you are back. Auto-action disabled.");
       onUserReturned();
     };
-    window.addEventListener("keydown", abort, { once: true, capture: true });
-    window.addEventListener("pointerdown", abort, { once: true, capture: true });
+    window.addEventListener("keydown", abort, { capture: true });
+    window.addEventListener("pointerdown", abort, { capture: true });
     detachCancel = () => {
       window.removeEventListener("keydown", abort, { capture: true });
       window.removeEventListener("pointerdown", abort, { capture: true });
@@ -1988,8 +2015,8 @@
     if (Array.isArray(body2)) {
       entries2 = body2;
     } else if (body2 && typeof body2 === "object") {
-      for (const key of ["entries", "log", "msgs", "data"]) {
-        const val = body2[key];
+      for (const key2 of ["entries", "log", "msgs", "data"]) {
+        const val = body2[key2];
         if (Array.isArray(val)) {
           entries2 = val;
           break;
@@ -2071,7 +2098,7 @@
       latest
     };
   }
-  const css = "/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,\n   and the page's styles do not reach in (inherited ones are reset on :host). */\n\n:host {\n  all: initial;\n  --bg: rgba(15, 20, 30, 0.94);\n  --bg-soft: rgba(255, 255, 255, 0.05);\n  --line: rgba(107, 218, 255, 0.35);\n  --line-soft: rgba(255, 255, 255, 0.08);\n  --text: #e5e7eb;\n  --muted: #8b95a5;\n  --dim: #5b6575;\n  --accent: #93c5fd;\n  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n  color: var(--text);\n}\n\n[hidden] { display: none !important; }\n\nbutton {\n  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;\n}\n\n.muted { color: var(--muted); }\n.placeholder { color: var(--muted); margin: 6px 0; }\n\n/* ── Seat badges ─────────────────────────────────────────────────────────── */\n\n.seat-layer { position: absolute; inset: 0; pointer-events: none; }\n\n.seat-badge {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column; align-items: center;\n  padding: 1px 7px;\n  background: rgba(17, 24, 39, 0.9);\n  border: 1px solid var(--line);\n  border-radius: 9px;\n  font-size: 12px; line-height: 17px; white-space: nowrap;\n  color: var(--text);\n  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.seat-badge:hover { border-color: rgba(107, 218, 255, 0.8); }\n.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }\n.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }\n.seat-badge.hero { border-style: dashed; }\n.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }\n.sb-n { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }\n.sb-note { color: #fbbf24; font-size: 8px; }\n.sb-row { display: flex; align-items: center; gap: 4px; }\n/* Stand-out markers: filled when sure, hollow while only leaning. */\n.sb-mark { font-size: 10px; font-weight: 700; color: #fbbf24; }\n.sb-mark.lean { color: #a78b4f; }\n.sb-edge {\n  max-width: 150px; overflow: hidden; text-overflow: ellipsis;\n  font-size: 10px; line-height: 14px; color: #fcd34d;\n  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;\n}\n.sb-edge.tendency { color: #a8a29e; }\n\n/* Player types: targets warm, regulars cool, wild ones red. */\n.sb-type {\n  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;\n  padding: 0 4px; border-radius: 4px; background: var(--bg-soft);\n}\n.t-fish    { color: #f59e0b; }\n.t-station { color: #eab308; }\n.t-maniac  { color: #ef4444; }\n.t-lag     { color: #fb923c; }\n.t-tag     { color: #38bdf8; }\n.t-rock    { color: #94a3b8; }\n.t-nit     { color: #7c8aa0; }\n\n/* ── Windows ─────────────────────────────────────────────────────────────── */\n\n.cw {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column;\n  background: var(--bg);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);\n  overflow: hidden;\n  pointer-events: auto;\n}\n.cw-head {\n  display: flex; align-items: center; gap: 8px;\n  padding: 6px 8px 6px 10px;\n  background: rgba(255, 255, 255, 0.04);\n  border-bottom: 1px solid var(--line-soft);\n  cursor: move; user-select: none; touch-action: none;\n}\n.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }\n.cw-actions { display: flex; gap: 2px; }\n.cw-actions button {\n  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;\n}\n.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }\n.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }\n.cw-grip {\n  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;\n  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,\n    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);\n}\n.cw-pill {\n  position: absolute; top: 0; left: 0;\n  padding: 3px 10px;\n  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;\n  font-weight: 700; color: var(--accent);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);\n  pointer-events: auto; touch-action: none; user-select: none;\n}\n.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }\n\n/* ── Player panel ────────────────────────────────────────────────────────── */\n\n.pp-type { margin-bottom: 2px; }\n.pp-counter { color: var(--muted); margin-bottom: 6px; }\n.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }\n.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }\n.pp-actions button {\n  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;\n  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;\n}\n.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }\n.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }\n.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }\n.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }\n.pp-notes textarea {\n  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;\n  background: rgba(0, 0, 0, 0.3); color: var(--text);\n  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;\n  font: inherit;\n}\n.pp-notes textarea:focus { outline: none; border-color: var(--line); }\n\ndetails { border-top: 1px solid var(--line-soft); margin-top: 6px; }\nsummary {\n  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;\n}\nsummary small { color: var(--muted); font-weight: 400; }\n\n/* ── Stat grid ───────────────────────────────────────────────────────────── */\n\n.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }\n.sg-cell {\n  display: flex; flex-direction: column; align-items: flex-start;\n  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);\n  cursor: help;\n}\n.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }\n.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }\n.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }\n.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }\n.sg-cell.empty .sg-value { color: #3a4252; }\n/* Outside the normal range: gold above, blue below; a frame when sure. */\n.sg-cell.mk-high .sg-value { color: #fbbf24; }\n.sg-cell.mk-low .sg-value { color: #60a5fa; }\n.sg-cell.mk-high.mk-notable { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6); }\n.sg-cell.mk-low.mk-notable { box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.6); }\n.sg-cell.mk-tendency .sg-value { opacity: 0.8; }\n\n/* ── Stand-out numbers ───────────────────────────────────────────────────── */\n\n.rd-head {\n  margin: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--muted);\n  text-transform: uppercase; letter-spacing: 0.5px;\n}\n.rd-head small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); margin-left: 4px; }\n.rd { display: flex; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }\n.rd:last-child { border-bottom: none; }\n.rd-mark { flex: none; width: 12px; color: #fbbf24; font-size: 11px; line-height: 17px; }\n.rd-tendency .rd-mark { color: #a78b4f; }\n.rd-low .rd-mark { color: #60a5fa; }\n.rd-low.rd-tendency .rd-mark { color: #5577a0; }\n.rd-main { min-width: 0; }\n.rd-title { font-weight: 600; }\n.rd-tendency .rd-title { color: #cbd5e1; font-weight: 500; }\n.rd-val { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }\n.rd-adv { font-size: 12px; color: #fde68a; }\n.rd-tendency .rd-adv { color: #b8b09a; }\n\n/* ── Split tables (shared with the side panel's look) ────────────────────── */\n\n.ring-chip {\n  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;\n  padding: 1px 8px; font-size: 10px;\n}\n.ring-chip small { color: #6b7280; margin-left: 2px; }\n.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }\n.ring-chip[data-on] small { color: #93c5fd; }\n\n.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }\n.pos-table caption {\n  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;\n  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;\n}\n.pos-table th, .pos-table td {\n  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;\n}\n.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }\n.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }\n.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }\n.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }\n.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }\n.pos-table td.none { color: #374151; }\n.pos-table tr.grp th { color: #93c5fd; }\n.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }\n.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.cards .red { color: #f87171; }\n.pos-table td.win { color: #4ade80; }\n.pos-table td.loss { color: #f87171; }\n.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }\n";
+  const css = "/* Table overlay. Lives in a shadow root: nothing here reaches PokerNow's page,\n   and the page's styles do not reach in (inherited ones are reset on :host). */\n\n:host {\n  all: initial;\n  --bg: rgba(15, 20, 30, 0.94);\n  --bg-soft: rgba(255, 255, 255, 0.05);\n  --line: rgba(107, 218, 255, 0.35);\n  --line-soft: rgba(255, 255, 255, 0.08);\n  --text: #e5e7eb;\n  --muted: #8b95a5;\n  --dim: #5b6575;\n  --accent: #93c5fd;\n  font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n  color: var(--text);\n}\n\n[hidden] { display: none !important; }\n\nbutton {\n  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;\n}\n\n.muted { color: var(--muted); }\n.placeholder { color: var(--muted); margin: 6px 0; }\n\n/* ── Seat badges ─────────────────────────────────────────────────────────── */\n\n.seat-layer { position: absolute; inset: 0; pointer-events: none; }\n\n.seat-badge {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column; align-items: center;\n  padding: 1px 7px;\n  background: rgba(17, 24, 39, 0.9);\n  border: 1px solid var(--line);\n  border-radius: 9px;\n  font-size: 12px; line-height: 17px; white-space: nowrap;\n  color: var(--text);\n  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.seat-badge:hover { border-color: rgba(107, 218, 255, 0.8); }\n.seat-badge.dragging { cursor: grabbing; opacity: 0.85; }\n.seat-badge[data-selected] { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 1px 4px rgba(0, 0, 0, 0.5); }\n.seat-badge.hero { border-style: dashed; }\n.sb-vp { font-weight: 700; font-variant-numeric: tabular-nums; }\n.sb-n { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }\n.sb-note { color: #fbbf24; font-size: 8px; }\n.sb-row { display: flex; align-items: center; gap: 4px; }\n/* Stand-out markers: filled when sure, hollow while only leaning. */\n.sb-mark { font-size: 10px; font-weight: 700; color: #fbbf24; }\n.sb-mark.lean { color: #a78b4f; }\n.sb-edge {\n  max-width: 150px; overflow: hidden; text-overflow: ellipsis;\n  font-size: 10px; line-height: 14px; color: #fcd34d;\n  border-top: 1px solid var(--line-soft); margin-top: 1px; padding-top: 1px;\n}\n.sb-edge.tendency { color: #a8a29e; }\n\n/* Player types: targets warm, regulars cool, wild ones red. */\n.sb-type {\n  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;\n  padding: 0 4px; border-radius: 4px; background: var(--bg-soft);\n}\n.t-fish    { color: #f59e0b; }\n.t-station { color: #eab308; }\n.t-maniac  { color: #ef4444; }\n.t-lag     { color: #fb923c; }\n.t-tag     { color: #38bdf8; }\n.t-rock    { color: #94a3b8; }\n.t-nit     { color: #7c8aa0; }\n\n/* ── Windows ─────────────────────────────────────────────────────────────── */\n\n.cw {\n  position: absolute; top: 0; left: 0;\n  display: flex; flex-direction: column;\n  background: var(--bg);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);\n  overflow: hidden;\n  pointer-events: auto;\n}\n.cw-head {\n  display: flex; align-items: center; gap: 8px;\n  padding: 6px 8px 6px 10px;\n  background: rgba(255, 255, 255, 0.04);\n  border-bottom: 1px solid var(--line-soft);\n  cursor: move; user-select: none; touch-action: none;\n}\n.cw-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cw-title small { color: var(--muted); font-weight: 400; margin-left: 4px; }\n.cw-actions { display: flex; gap: 2px; }\n.cw-actions button {\n  width: 22px; height: 20px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 20px;\n}\n.cw-actions button:hover { background: var(--bg-soft); color: var(--text); }\n.cw-body { flex: 1; overflow: auto; padding: 8px 10px 10px; }\n.cw-grip {\n  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;\n  background: linear-gradient(135deg, transparent 50%, rgba(107, 218, 255, 0.5) 50%, transparent 60%,\n    transparent 70%, rgba(107, 218, 255, 0.5) 70%, transparent 80%);\n}\n.cw-pill {\n  position: absolute; top: 0; left: 0;\n  padding: 3px 10px;\n  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;\n  font-weight: 700; color: var(--accent);\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);\n  pointer-events: auto; touch-action: none; user-select: none;\n}\n.cw-pill:hover { border-color: rgba(107, 218, 255, 0.8); }\n\n/* ── Player panel ────────────────────────────────────────────────────────── */\n\n.pp-type { margin-bottom: 2px; }\n.pp-counter { color: var(--muted); margin-bottom: 6px; }\n.pp-sub { color: var(--dim); font-size: 10px; margin: 6px 0 4px; }\n.pp-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 10px; }\n.pp-actions button {\n  padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;\n  background: rgba(37, 99, 235, 0.25); border: 1px solid rgba(96, 165, 250, 0.5); color: #bfdbfe;\n}\n.pp-actions button:hover { background: rgba(37, 99, 235, 0.4); }\n.pp-rings { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 2px; }\n.pp-notes { margin-top: 10px; border-top: 1px solid var(--line-soft); padding-top: 8px; }\n.pp-notes label { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }\n.pp-notes textarea {\n  box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical;\n  background: rgba(0, 0, 0, 0.3); color: var(--text);\n  border: 1px solid var(--line-soft); border-radius: 6px; padding: 6px;\n  font: inherit;\n}\n.pp-notes textarea:focus { outline: none; border-color: var(--line); }\n\ndetails { border-top: 1px solid var(--line-soft); margin-top: 6px; }\nsummary {\n  cursor: pointer; padding: 6px 0 2px; font-weight: 700; color: var(--accent); user-select: none;\n}\nsummary small { color: var(--muted); font-weight: 400; }\n\n/* ── Stat grid ───────────────────────────────────────────────────────────── */\n\n.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }\n.sg-cell {\n  display: flex; flex-direction: column; align-items: flex-start;\n  padding: 4px 6px; border-radius: 6px; background: var(--bg-soft);\n  cursor: help;\n}\n.sg-label { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: var(--muted); }\n.sg-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.sg-value i { font-style: normal; font-size: 11px; color: var(--muted); margin-left: 1px; }\n.sg-n { font-size: 10px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }\n.sg-cell.thin .sg-value { color: var(--dim); font-weight: 400; }\n.sg-cell.empty .sg-value { color: #3a4252; }\n/* Outside the normal range: gold above, blue below; a frame when sure. */\n.sg-cell.mk-high .sg-value { color: #fbbf24; }\n.sg-cell.mk-low .sg-value { color: #60a5fa; }\n.sg-cell.mk-high.mk-notable { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6); }\n.sg-cell.mk-low.mk-notable { box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.6); }\n.sg-cell.mk-tendency .sg-value { opacity: 0.8; }\n\n/* ── Stand-out numbers ───────────────────────────────────────────────────── */\n\n.rd-head {\n  margin: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--muted);\n  text-transform: uppercase; letter-spacing: 0.5px;\n}\n.rd-head small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); margin-left: 4px; }\n.rd { display: flex; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }\n.rd:last-child { border-bottom: none; }\n.rd-mark { flex: none; width: 12px; color: #fbbf24; font-size: 11px; line-height: 17px; }\n.rd-tendency .rd-mark { color: #a78b4f; }\n.rd-low .rd-mark { color: #60a5fa; }\n.rd-low.rd-tendency .rd-mark { color: #5577a0; }\n.rd-main { min-width: 0; }\n.rd-title { font-weight: 600; }\n.rd-tendency .rd-title { color: #cbd5e1; font-weight: 500; }\n.rd-val { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }\n.rd-adv { font-size: 12px; color: #fde68a; }\n.rd-tendency .rd-adv { color: #b8b09a; }\n\n/* ── Split tables (shared with the side panel's look) ────────────────────── */\n\n.ring-chip {\n  background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;\n  padding: 1px 8px; font-size: 10px;\n}\n.ring-chip small { color: #6b7280; margin-left: 2px; }\n.ring-chip[data-on] { background: #1e3a5f; color: #93c5fd; border-color: #2563eb; }\n.ring-chip[data-on] small { color: #93c5fd; }\n\n.pos-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }\n.pos-table caption {\n  text-align: left; color: #6b7280; font-size: 10px; font-weight: 700;\n  text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 2px;\n}\n.pos-table th, .pos-table td {\n  padding: 2px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2937;\n}\n.pos-table thead th { color: #6b7280; font-size: 10px; font-weight: 600; }\n.pos-table tbody th, .pos-table tfoot th { text-align: left; color: #e5e7eb; font-weight: 600; }\n.pos-table tfoot th, .pos-table tfoot td { border-top: 1px solid #374151; border-bottom: none; }\n.pos-table td.num { color: #d1d5db; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate b { color: #e5e7eb; font-weight: 600; }\n.pos-table td.rate small { color: #6b7280; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.rate.thin b { color: #6b7280; font-weight: 400; }\n.pos-table td.none { color: #374151; }\n.pos-table tr.grp th { color: #93c5fd; }\n.pos-table tr.sub th { color: #9ca3af; font-weight: 400; padding-left: 12px; }\n.pos-table td.cards { font-family: ui-monospace, Consolas, monospace; }\n.pos-table td.cards .red { color: #f87171; }\n.pos-table td.win { color: #4ade80; }\n.pos-table td.loss { color: #f87171; }\n.pos-legend { margin-top: 8px; font-size: 10px; line-height: 1.5; color: #5b6575; }\n\n/* ── Pinned chips: equity, nuts, AFK / alert ─────────────────────────────── */\n\n.pin-layer { position: absolute; inset: 0; pointer-events: none; }\n.pin-chip {\n  position: absolute; top: 0; left: 0;\n  display: flex; align-items: center; gap: 5px;\n  padding: 3px 11px;\n  background: rgba(17, 24, 39, 0.92);\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  font-size: 16px; line-height: 24px; white-space: nowrap;\n  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);\n  cursor: grab; user-select: none; touch-action: none;\n  pointer-events: auto;\n}\n.pin-chip.dragging { cursor: grabbing; opacity: 0.85; }\n.pin-chip i { font-style: normal; color: var(--dim); }\n.pin-chip small { color: var(--muted); font-size: 13px; }\n\n.eq-v { font-size: 19px; font-variant-numeric: tabular-nums; }\n.eq-v.good { color: #4ade80; }\n.eq-v.even { color: #fbbf24; }\n.eq-v.bad  { color: #f87171; }\n.eq-need, .eq-spr { color: #cbd5e1; font-size: 14px; font-variant-numeric: tabular-nums; }\n\n.nuts-k { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }\n.nuts-chip b { font-weight: 600; }\n.nuts-chip.held { border-color: #4ade80; box-shadow: 0 0 0 1px #4ade80, 0 1px 6px rgba(0, 0, 0, 0.55); }\n.nuts-you { color: #4ade80; }\n.nuts-hero { color: var(--muted); }\n\n.hero-tools { gap: 4px; padding: 2px 4px 2px 2px; cursor: default; }\n.ht-grip { color: var(--dim); padding: 0 4px; cursor: grab; font-size: 16px; }\n.hero-tools button {\n  padding: 2px 10px; border-radius: 8px; font-size: 14px; font-weight: 700;\n  border: 1px solid #374151; background: #1f2937; color: #9ca3af;\n}\n.hero-tools button:hover { border-color: var(--line); color: var(--text); }\n.ht-afk.on { background: #7c2d12; border-color: #ea580c; color: #fed7aa; }\n.ht-bell { font-size: 15px; padding: 2px 7px; filter: grayscale(1); opacity: 0.7; }\n.ht-bell.on { filter: none; opacity: 1; border-color: #ca8a04; background: rgba(202, 138, 4, 0.18); }\n\n.toast {\n  position: absolute; top: 14%; left: 50%; transform: translateX(-50%);\n  padding: 8px 16px; border-radius: 10px;\n  background: rgba(20, 30, 20, 0.96); border: 1px solid #4ade80; color: var(--text);\n  font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);\n  pointer-events: none;\n}\n.toast b { color: #4ade80; margin-right: 6px; }\n.toast .t-afk { color: #fdba74; }\n";
   const HOST_ID = "copilot-root";
   let shadow = null;
   function overlayRoot() {
@@ -2096,14 +2123,14 @@
     return target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
   }
   const SAVE_DELAY_MS = 400;
-  let layout = { widgets: {}, seats: {} };
+  let layout = { widgets: {}, seats: {}, anchors: {} };
   let saveTimer = null;
   function isFiniteNumber(v) {
     return typeof v === "number" && Number.isFinite(v);
   }
   async function loadLayout() {
     const stored = (await chrome.storage.local.get(STORAGE_KEYS.LAYOUT))[STORAGE_KEYS.LAYOUT];
-    layout = { widgets: {}, seats: {} };
+    layout = { widgets: {}, seats: {}, anchors: {} };
     for (const [id, w] of Object.entries(stored?.widgets ?? {})) {
       if (w && isFiniteNumber(w.x) && isFiniteNumber(w.y) && isFiniteNumber(w.w) && isFiniteNumber(w.h)) {
         layout.widgets[id] = { x: w.x, y: w.y, w: w.w, h: w.h, collapsed: Boolean(w.collapsed) };
@@ -2111,6 +2138,9 @@
     }
     for (const [slot, o] of Object.entries(stored?.seats ?? {})) {
       if (o && isFiniteNumber(o.dx) && isFiniteNumber(o.dy)) layout.seats[slot] = { dx: o.dx, dy: o.dy };
+    }
+    for (const [id, o] of Object.entries(stored?.anchors ?? {})) {
+      if (o && isFiniteNumber(o.dx) && isFiniteNumber(o.dy)) layout.anchors[id] = { dx: o.dx, dy: o.dy };
     }
   }
   function scheduleSave() {
@@ -2135,6 +2165,13 @@
     layout.seats[slot] = { dx: offset.dx, dy: offset.dy };
     scheduleSave();
   }
+  function getAnchorOffset(id) {
+    return layout.anchors[id] ?? { dx: 0, dy: 0 };
+  }
+  function setAnchorOffset(id, offset) {
+    layout.anchors[id] = { dx: offset.dx, dy: offset.dy };
+    scheduleSave();
+  }
   const cache = /* @__PURE__ */ new Map();
   let onChange = () => {
   };
@@ -2144,9 +2181,9 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       let any = false;
-      for (const [key, change] of Object.entries(changes)) {
-        if (!key.startsWith(STORAGE_KEYS.PLAYER_NOTE_PREFIX)) continue;
-        cache.set(key.slice(STORAGE_KEYS.PLAYER_NOTE_PREFIX.length), change.newValue ?? null);
+      for (const [key2, change] of Object.entries(changes)) {
+        if (!key2.startsWith(STORAGE_KEYS.PLAYER_NOTE_PREFIX)) continue;
+        cache.set(key2.slice(STORAGE_KEYS.PLAYER_NOTE_PREFIX.length), change.newValue ?? null);
         any = true;
       }
       if (any) onChange();
@@ -2336,7 +2373,7 @@
   const SELF_MIN = 8;
   const SELF_MARGIN = 0.1;
   const n$2 = (v) => v ?? 0;
-  const pct = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
+  const pct$1 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
   function wilson(num, den) {
     if (den <= 0) return [0, 1];
     const p = num / den;
@@ -2457,7 +2494,7 @@
           scope: `from ${seat}`,
           num: n$2(c.vpip),
           den: n$2(c.hands),
-          detail: `${pct(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct(restVpip, restHands)}% elsewhere`,
+          detail: `${pct$1(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$1(restVpip, restHands)}% elsewhere`,
           title: `Looser from ${seat} than from later seats`,
           advice: `Their ${seat} hands are weaker than an ${seat} range should be: isolate and value-bet them there.`,
           edge: `Isolate their ${seat} entries`
@@ -2472,7 +2509,7 @@
           scope: `from ${seat}`,
           num: n$2(c.vpip),
           den: n$2(c.hands),
-          detail: `${pct(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct(restVpip, restHands)}% elsewhere`,
+          detail: `${pct$1(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$1(restVpip, restHands)}% elsewhere`,
           title: `Tighter from ${seat} than from earlier seats`,
           advice: `They do not use position: when they play from ${seat}, give them credit.`,
           edge: `Respect their ${seat} entries`
@@ -2491,7 +2528,7 @@
           scope: "in vs out of position",
           num: a,
           den: an,
-          detail: `${pct(a, an)}% in position vs ${pct(b, bn)}% out of position`,
+          detail: `${pct$1(a, an)}% in position vs ${pct$1(b, bn)}% out of position`,
           title: "Folds to bets far more in position",
           advice: "Lead into them when you are out of position; they let go when they act last.",
           edge: "Lead into them"
@@ -2505,7 +2542,7 @@
           scope: "out of vs in position",
           num: b,
           den: bn,
-          detail: `${pct(b, bn)}% out of position vs ${pct(a, an)}% in position`,
+          detail: `${pct$1(b, bn)}% out of position vs ${pct$1(a, an)}% in position`,
           title: "Folds to bets far more out of position",
           advice: "Bet when you have position on them.",
           edge: "Bet in position on them"
@@ -2522,7 +2559,7 @@
     const actions = t.post.aggr + t.post.calls;
     const aggr = actions > 0 ? t.post.aggr / actions : 0;
     const vpipSure = wilson(t.vpip, t.hands)[0];
-    const fvbText = `FvB ${pct(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
+    const fvbText = `FvB ${pct$1(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
     if (t.hands >= 15 && vpip >= 0.4 && raiseShare < 0.35 && t.post.facing >= MIN_TENDENCY && fvb >= 0.5) {
       out.push({
         id: "combo:loose-folder",
@@ -2530,7 +2567,7 @@
         level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[0] >= 0.4 ? "notable" : "tendency",
         label: "Style",
         scope: "all seats",
-        detail: `VPIP ${pct(t.vpip, t.hands)}%, PFR ${pct(t.pfr, t.hands)}%, ${fvbText}`,
+        detail: `VPIP ${pct$1(t.vpip, t.hands)}%, PFR ${pct$1(t.pfr, t.hands)}%, ${fvbText}`,
         title: "Calls a lot before the flop, then folds to bets",
         advice: "C-bet and bet when they check; do not slowplay against them.",
         edge: "Bet when they check"
@@ -2543,7 +2580,7 @@
         level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[1] <= 0.4 ? "notable" : "tendency",
         label: "Style",
         scope: "all seats",
-        detail: `VPIP ${pct(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct(t.post.aggr, actions)}%`,
+        detail: `VPIP ${pct$1(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$1(t.post.aggr, actions)}%`,
         title: "Calls a lot and rarely folds to a bet",
         advice: "Value-bet thin over several streets; never bluff them.",
         edge: "Thin value, no bluffs"
@@ -2556,7 +2593,7 @@
         level: wilson(t.post.aggr, actions)[0] >= 0.65 ? "notable" : "tendency",
         label: "Style",
         scope: "all seats",
-        detail: `VPIP ${pct(t.vpip, t.hands)}%, aggression ${pct(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
+        detail: `VPIP ${pct$1(t.vpip, t.hands)}%, aggression ${pct$1(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
         title: "Plays many hands and bets or raises most of them",
         advice: "Call down lighter and trap with strong hands; do not bluff into them.",
         edge: "Trap, call down light"
@@ -2573,7 +2610,7 @@
         scope: `from ${seat}`,
         num: played,
         den: hands,
-        detail: `VPIP ${pct(played, hands)}% (${played}/${hands}), PFR ${pct(raised, hands)}% from ${seat}`,
+        detail: `VPIP ${pct$1(played, hands)}% (${played}/${hands}), PFR ${pct$1(raised, hands)}% from ${seat}`,
         title: `Plays almost every hand from ${seat}, rarely with a raise`,
         advice: `Raise to isolate them when they limp or call from ${seat}; that range is wide and weak.`,
         edge: `Isolate their ${seat} limps`
@@ -2588,7 +2625,7 @@
         level: wilson(t.vs3betFold, t.vs3betOpp)[0] >= 0.55 ? "notable" : "tendency",
         label: "Style",
         scope: "all seats",
-        detail: `RFI ${pct(t.rfi, t.rfiOpp)}%, F3B ${pct(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
+        detail: `RFI ${pct$1(t.rfi, t.rfiOpp)}%, F3B ${pct$1(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
         title: "Opens wide but gives up to 3-bets",
         advice: "3-bet their opens, light too.",
         edge: "3-bet their opens"
@@ -2645,8 +2682,8 @@
   }
   function handsByRing(stats) {
     const out = {};
-    for (const [key, cell] of Object.entries(stats.positional ?? {})) {
-      const ring2 = key.split(":")[0];
+    for (const [key2, cell] of Object.entries(stats.positional ?? {})) {
+      const ring2 = key2.split(":")[0];
       out[ring2] = n$2(out[ring2]) + n$2(cell.hands);
     }
     return out;
@@ -2680,7 +2717,7 @@
   }
   function readValue(r) {
     if (r.kind !== "stat" || r.num === void 0 || !r.den) return r.detail ?? "";
-    return `${pct(r.num, r.den)}% (${r.num}/${r.den})`;
+    return `${pct$1(r.num, r.den)}% (${r.num}/${r.den})`;
   }
   const GRID_STAT = {
     VPIP: "VPIP",
@@ -2709,10 +2746,10 @@
     return { ...verdict, typical: range, title: side.title, advice: side.advice };
   }
   const HERO_PID = "__hero__";
-  const CLICK_SLOP$1 = 4;
+  const CLICK_SLOP$2 = 4;
   const BELOW_SEAT = 18;
-  const entries = /* @__PURE__ */ new Map();
-  let layer = null;
+  const entries$1 = /* @__PURE__ */ new Map();
+  let layer$1 = null;
   let opponents$1 = {};
   let heroStats = null;
   let selectedPid = null;
@@ -2721,9 +2758,9 @@
   let tableRing;
   function initSeatHud(root, pick) {
     onPick = pick;
-    layer = document.createElement("div");
-    layer.className = "seat-layer";
-    root.appendChild(layer);
+    layer$1 = document.createElement("div");
+    layer$1.className = "seat-layer";
+    root.appendChild(layer$1);
     window.addEventListener("resize", scheduleReposition, { passive: true });
     window.addEventListener("scroll", scheduleReposition, { passive: true, capture: true });
   }
@@ -2731,18 +2768,18 @@
     return tableRing;
   }
   function seatedPlayerIds() {
-    return [...entries.values()].map((e) => e.pid).filter((pid) => pid !== HERO_PID);
+    return [...entries$1.values()].map((e) => e.pid).filter((pid) => pid !== HERO_PID);
   }
   function updateSeatHud(stats, hero2) {
     opponents$1 = stats;
     heroStats = hero2;
     syncBadges();
-    observeTable();
+    observeTable$1();
     scheduleReposition();
   }
   function setSelectedBadge(pid) {
     selectedPid = pid;
-    for (const e of entries.values()) e.badge.toggleAttribute("data-selected", e.pid === pid);
+    for (const e of entries$1.values()) e.badge.toggleAttribute("data-selected", e.pid === pid);
   }
   function refreshBadges() {
     syncBadges();
@@ -2752,7 +2789,7 @@
     return Array.from(seatEl.classList).find((c) => /^table-player-\d+$/.test(c)) ?? null;
   }
   function syncBadges() {
-    if (!layer) return;
+    if (!layer$1) return;
     const seen = /* @__PURE__ */ new Set();
     const seats = document.querySelectorAll(SEL.ALL_PLAYERS);
     const occupied = Array.from(seats).filter((el) => readSeatIdentity(el).displayName).length;
@@ -2764,34 +2801,33 @@
       const pid = isHero ? HERO_PID : readSeatIdentity(seatEl).playerId;
       if (!pid) return;
       seen.add(slot);
-      let entry = entries.get(slot);
+      let entry = entries$1.get(slot);
       if (!entry) {
         const badge = document.createElement("div");
         badge.className = "seat-badge";
-        layer.appendChild(badge);
+        layer$1.appendChild(badge);
         entry = { slot, seatEl, pid, badge, html: "" };
-        entries.set(slot, entry);
+        entries$1.set(slot, entry);
         dragOrPick(entry);
       }
       entry.seatEl = seatEl;
       entry.pid = pid;
-      paint(entry, isHero ? heroStats : opponents$1[pid], isHero);
+      paint$1(entry, isHero ? heroStats : opponents$1[pid], isHero);
     });
-    for (const [slot, entry] of entries) {
+    for (const [slot, entry] of entries$1) {
       if (!seen.has(slot)) {
         entry.badge.remove();
-        entries.delete(slot);
+        entries$1.delete(slot);
       }
     }
   }
-  function paint(entry, stats, isHero) {
+  function paint$1(entry, stats, isHero) {
     const { badge, pid } = entry;
     const name = isHero ? "You" : stats?.displayName ?? readSeatIdentity(entry.seatEl).displayName;
     const hands = stats?.handsSeen ?? 0;
     const type = stats ? playerType(stats) : null;
     const note = !isHero && hasNote(pid);
-    const ring2 = stats ? readRing(stats, tableRing) : void 0;
-    const reads = stats && ring2 && hands >= MIN_HANDS_FOR_STATS ? computeReads(stats, ring2) : [];
+    const reads = stats && hands >= MIN_HANDS_FOR_STATS ? readsFor(stats) : [];
     const sum = summarizeReads(reads);
     let html;
     if (!stats || hands < MIN_HANDS_FOR_STATS) {
@@ -2819,6 +2855,17 @@
 ${hands} hands · VPIP/PFR${note ? " · you have a note" : ""}` + (readLines ? `
 ${readLines}` : "") + "\nClick for details, drag to move.";
   }
+  const readsCache = /* @__PURE__ */ new Map();
+  function readsFor(stats) {
+    const ring2 = readRing(stats, tableRing);
+    if (!ring2) return [];
+    const key2 = `${stats.handsSeen}:${ring2}`;
+    const hit = readsCache.get(stats.playerId);
+    if (hit?.key === key2) return hit.reads;
+    const reads = computeReads(stats, ring2);
+    readsCache.set(stats.playerId, { key: key2, reads });
+    return reads;
+  }
   function esc$3(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
@@ -2834,7 +2881,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       badge.setPointerCapture(e.pointerId);
       const move = (ev) => {
         const dx = ev.clientX - startX, dy = ev.clientY - startY;
-        if (!moved && Math.abs(dx) + Math.abs(dy) < CLICK_SLOP$1) return;
+        if (!moved && Math.abs(dx) + Math.abs(dy) < CLICK_SLOP$2) return;
         moved = true;
         badge.classList.add("dragging");
         badge.style.transform = `translate(${Math.round(origin.x + dx)}px, ${Math.round(origin.y + dy)}px)`;
@@ -2865,24 +2912,24 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
     const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform);
     return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };
   }
-  let scheduled = false;
+  let scheduled$1 = false;
   let tableObserved = null;
   function scheduleReposition() {
-    if (scheduled) return;
-    scheduled = true;
+    if (scheduled$1) return;
+    scheduled$1 = true;
     requestAnimationFrame(() => {
-      scheduled = false;
+      scheduled$1 = false;
       repositionAll();
     });
   }
-  function observeTable() {
+  function observeTable$1() {
     const table2 = document.querySelector(SEL.SEATS);
     if (!table2 || table2 === tableObserved || typeof ResizeObserver === "undefined") return;
     tableObserved = table2;
     new ResizeObserver(scheduleReposition).observe(table2);
   }
   function repositionAll() {
-    const layout2 = [...entries.values()].filter((e) => !e.badge.classList.contains("dragging")).map((e) => ({ e, rect: e.seatEl.getBoundingClientRect(), w: e.badge.offsetWidth || 70 }));
+    const layout2 = [...entries$1.values()].filter((e) => !e.badge.classList.contains("dragging")).map((e) => ({ e, rect: e.seatEl.getBoundingClientRect(), w: e.badge.offsetWidth || 70 }));
     for (const { e, rect, w } of layout2) {
       if (rect.width === 0 && rect.height === 0) {
         e.badge.hidden = true;
@@ -2913,19 +2960,19 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
     return `<td class="rate${den < THIN ? " thin" : ""}"><b>${pct2}%</b> <small>${num}/${den}</small></td>`;
   }
   const count = (v) => `<td class="num">${n$1(v)}</td>`;
-  function table(title, head, body2, foot = "") {
+  function table$1(title, head, body2, foot = "") {
     if (body2.length === 0) return "";
     const cols = head.map((h) => typeof h === "string" ? `<th>${h}</th>` : `<th title="${esc$2(h[1])}">${h[0]}</th>`).join("");
     return `<table class="pos-table"><caption>${esc$2(title)}</caption><thead><tr>${cols}</tr></thead><tbody>${body2.join("")}</tbody>` + (foot ? `<tfoot>${foot}</tfoot>` : "") + "</table>";
   }
   function ringsWithData(stats) {
     const hands = {};
-    for (const [key, cell] of Object.entries(stats.positional ?? {})) {
-      const ring2 = key.split(":")[0];
+    for (const [key2, cell] of Object.entries(stats.positional ?? {})) {
+      const ring2 = key2.split(":")[0];
       hands[ring2] = n$1(hands[ring2]) + n$1(cell.hands);
     }
-    for (const key of Object.keys(stats.postflop ?? {})) {
-      const ring2 = key.split(":")[0];
+    for (const key2 of Object.keys(stats.postflop ?? {})) {
+      const ring2 = key2.split(":")[0];
       if (hands[ring2] === void 0) hands[ring2] = 0;
     }
     return RING_ORDER.filter((r) => hands[r] !== void 0).map((ring2) => ({ ring: ring2, hands: n$1(hands[ring2]) }));
@@ -2954,7 +3001,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       return `<tr><th>${seat}</th>${count(c.hands)}${rate(n$1(c.vpip), n$1(c.hands))}${rate(n$1(c.pfr), n$1(c.hands))}${rate(n$1(c.rfi), n$1(c.rfiOpp))}${rate(n$1(c.limp), n$1(c.hands))}</tr>`;
     });
     const foot = dealt.length > 1 ? `<tr><th>All</th>${count(sum.hands)}${rate(sum.vpip, sum.hands)}${rate(sum.pfr, sum.hands)}${rate(sum.rfi, sum.rfiOpp)}${rate(sum.limp, sum.hands)}</tr>` : "";
-    return table("Preflop by seat", [
+    return table$1("Preflop by seat", [
       "Seat",
       ["Hands", "Hands dealt in from this seat"],
       ["VPIP", "Put money in voluntarily (a call or a raise, not a blind posted)"],
@@ -2984,7 +3031,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       body2.push(`<tr class="grp"><th>vs ${opener} open</th>${openCells(sum)}</tr>`);
       for (const d of defenders) body2.push(`<tr class="sub"><th>in ${d.seat}</th>${openCells(d.v)}</tr>`);
     }
-    return table("Facing a raise (3-bet spot)", [
+    return table$1("Facing a raise (3-bet spot)", [
       "Raiser",
       ["Faced", "First decision facing exactly one raise"],
       "Fold",
@@ -3003,7 +3050,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       sum.four += n$1(c.vs3bet4bet);
       return `<tr><th>${seat}</th>${line(n$1(c.vs3betOpp), n$1(c.vs3betFold), n$1(c.vs3betCall), n$1(c.vs3bet4bet))}</tr>`;
     });
-    return table("Opened, then faced a 3-bet", [
+    return table$1("Opened, then faced a 3-bet", [
       ["Seat", "The seat he opened from"],
       "Faced",
       "Fold",
@@ -3030,7 +3077,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
       const af = n$1(c.calls) === 0 ? aggressive > 0 ? "∞" : "–" : (aggressive / n$1(c.calls)).toFixed(1);
       return `<tr><th>${label}</th>${count(c.bets)}${count(c.raises)}${count(c.calls)}${count(c.checks)}${count(c.folds)}<td class="num" title="(bets + raises) / calls">${af}</td></tr>`;
     });
-    return table("Postflop actions", [
+    return table$1("Postflop actions", [
       ["Role", POSITION_TIP],
       "Bet",
       "Raise",
@@ -3042,7 +3089,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
   }
   function postflopRates(rows) {
     const body2 = rows.map(({ label, c }) => `<tr><th>${label}</th>${rate(n$1(c.cbet), n$1(c.cbetOpp))}${rate(n$1(c.foldToCbet), n$1(c.foldToCbetOpp))}${rate(n$1(c.foldToBet), n$1(c.facingBet))}</tr>`);
-    return table("Postflop rates", [
+    return table$1("Postflop rates", [
       ["Role", POSITION_TIP],
       ["C-bet", "Preflop aggressor, first to act on the flop with nobody having bet: how often he bet"],
       ["Fold to c-bet", "Facing the preflop aggressor's first flop bet: how often he folded"],
@@ -3056,7 +3103,7 @@ ${readLines}` : "") + "\nClick for details, drag to move.";
   function showdowns(stats, ring2) {
     const records = (stats.showdowns ?? []).filter((r) => r.ring === ring2).slice(-12).reverse();
     const body2 = records.map((r) => `<tr><td class="num">#${n$1(r.handNum)}</td><td class="cards">${r.cards.map(cardHtml).join(" ")}</td><th>${esc$2(String(r.pos))}</th><td>${esc$2(String(r.entry))}</td><td>${esc$2(r.aggressionStreet ?? "–")}</td><td class="${r.won ? "win" : "loss"}">${r.won ? "won" : "lost"}</td><td class="num">${n$1(r.potBB)}</td></tr>`);
-    return table("Showdowns, latest first", [
+    return table$1("Showdowns, latest first", [
       ["Hand", "Hand number in the table log"],
       "Cards",
       ["Seat", "Where he sat"],
@@ -3205,7 +3252,7 @@ ${mark.advice}`;
       return `<div class="${cls}" title="${esc$1(tip)}"><span class="sg-label">${cell.label}</span><span class="sg-value">${value}${cell.kind === "rate" && !empty ? "<i>%</i>" : ""}</span><span class="sg-n">${empty ? "&nbsp;" : sample}</span></div>`;
     }).join("") + "</div>";
   }
-  const CLICK_SLOP = 4;
+  const CLICK_SLOP$1 = 4;
   const KEEP_VISIBLE = 40;
   class Widget {
     el;
@@ -3325,7 +3372,7 @@ ${mark.advice}`;
         handle.setPointerCapture(e.pointerId);
         const move = (ev) => {
           const dx = ev.clientX - startX, dy = ev.clientY - startY;
-          if (!moved && Math.abs(dx) + Math.abs(dy) < CLICK_SLOP) return;
+          if (!moved && Math.abs(dx) + Math.abs(dy) < CLICK_SLOP$1) return;
           moved = true;
           this.layout.x = (origX + dx) / vw;
           this.layout.y = (origY + dy) / vh;
@@ -3406,9 +3453,9 @@ ${mark.advice}`;
     notesField = notesBox.querySelector("textarea");
     widget.body.addEventListener("click", (e) => {
       const el = e.target;
-      const chip = el.closest(".ring-chip[data-ring]");
-      if (chip) {
-        ring = chip.dataset.ring;
+      const chip2 = el.closest(".ring-chip[data-ring]");
+      if (chip2) {
+        ring = chip2.dataset.ring;
         render();
         return;
       }
@@ -3536,6 +3583,642 @@ ${mark.advice}`;
     const content2 = inner || '<p class="placeholder">Nothing counted here yet.</p>';
     return `<details data-sec="${sec}"${open}><summary>${title}</summary>${content2}</details>`;
   }
+  const CLICK_SLOP = 4;
+  const entries = [];
+  let layer = null;
+  let scheduled = false;
+  let observed = null;
+  function initPinned(root) {
+    layer = document.createElement("div");
+    layer.className = "pin-layer";
+    root.appendChild(layer);
+    window.addEventListener("resize", schedulePinned, { passive: true });
+    window.addEventListener("scroll", schedulePinned, { passive: true, capture: true });
+  }
+  function pinChip(id, className, locate, handle) {
+    const el = document.createElement("div");
+    el.className = className;
+    el.hidden = true;
+    layer?.appendChild(el);
+    const entry = { id, el, locate, shown: false, html: "" };
+    entries.push(entry);
+    makeDraggable(entry, handle);
+    return {
+      el,
+      setContent(html) {
+        if (html === entry.html) return;
+        entry.html = html;
+        el.innerHTML = html;
+        schedulePinned();
+      },
+      setShown(on) {
+        if (on === entry.shown) return;
+        entry.shown = on;
+        if (!on) el.hidden = true;
+        schedulePinned();
+      }
+    };
+  }
+  function unionRect(els) {
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    for (const el of els) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      l = Math.min(l, rect.left);
+      t = Math.min(t, rect.top);
+      r = Math.max(r, rect.right);
+      b = Math.max(b, rect.bottom);
+    }
+    return l === Infinity ? null : new DOMRect(l, t, r - l, b - t);
+  }
+  function table() {
+    return document.querySelector(".table");
+  }
+  function tableWidth() {
+    return table()?.getBoundingClientRect().width || window.innerWidth;
+  }
+  function schedulePinned() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      repositionPinned();
+    });
+  }
+  function observeTable() {
+    const t = table();
+    if (!t || t === observed || typeof ResizeObserver === "undefined") return;
+    observed = t;
+    new ResizeObserver(schedulePinned).observe(t);
+  }
+  function repositionPinned() {
+    observeTable();
+    const tw = tableWidth();
+    const plan = entries.filter((e) => e.shown && !e.el.classList.contains("dragging")).map((e) => {
+      const point = e.locate();
+      return { e, point, w: e.el.offsetWidth };
+    });
+    let again = false;
+    for (const { e, point, w } of plan) {
+      if (!point) {
+        e.el.hidden = true;
+        continue;
+      }
+      if (e.el.hidden) {
+        e.el.hidden = false;
+        again = true;
+      }
+      const off = getAnchorOffset(e.id);
+      const x = (point.align === "center" ? point.x - w / 2 : point.x) + off.dx * tw;
+      const y = point.y + off.dy * tw;
+      e.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
+    if (again) schedulePinned();
+  }
+  function makeDraggable(entry, handle) {
+    const { el } = entry;
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const target = e.target;
+      if (handle ? !target.closest(handle) : target.closest("button")) return;
+      e.preventDefault();
+      const startX = e.clientX, startY = e.clientY;
+      const origin = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform);
+      const ox = origin ? Number(origin[1]) : 0, oy = origin ? Number(origin[2]) : 0;
+      let moved = false;
+      el.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const dx = ev.clientX - startX, dy = ev.clientY - startY;
+        if (!moved && Math.abs(dx) + Math.abs(dy) < CLICK_SLOP) return;
+        moved = true;
+        el.classList.add("dragging");
+        el.style.transform = `translate(${Math.round(ox + dx)}px, ${Math.round(oy + dy)}px)`;
+      };
+      const end = (ev) => {
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", end);
+        el.removeEventListener("pointercancel", end);
+        el.classList.remove("dragging");
+        if (!moved) return;
+        const tw = tableWidth();
+        const prev = getAnchorOffset(entry.id);
+        setAnchorOffset(entry.id, {
+          dx: prev.dx + (ev.clientX - startX) / tw,
+          dy: prev.dy + (ev.clientY - startY) / tw
+        });
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", end);
+      el.addEventListener("pointercancel", end);
+    });
+  }
+  const RANK_VAL = {
+    "2": 2,
+    "3": 3,
+    "4": 4,
+    "5": 5,
+    "6": 6,
+    "7": 7,
+    "8": 8,
+    "9": 9,
+    "T": 10,
+    "J": 11,
+    "Q": 12,
+    "K": 13,
+    "A": 14
+  };
+  const SUIT_IDX = { h: 0, d: 1, c: 2, s: 3 };
+  const B$1 = 15;
+  const CAT$1 = B$1 ** 5;
+  const W4 = B$1 ** 4, W3 = B$1 ** 3, W2 = B$1 ** 2;
+  const counts = new Int8Array(15);
+  const suitCount = [0, 0, 0, 0];
+  const suitMask = [0, 0, 0, 0];
+  function straightHigh(mask) {
+    const m = mask & 1 << 14 ? mask | 1 << 1 : mask;
+    for (let high = 14; high >= 5; high--) {
+      if ((m >> high - 4 & 31) === 31) return high;
+    }
+    return 0;
+  }
+  function evaluateBest(cards) {
+    counts.fill(0);
+    suitCount[0] = suitCount[1] = suitCount[2] = suitCount[3] = 0;
+    suitMask[0] = suitMask[1] = suitMask[2] = suitMask[3] = 0;
+    let mask = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const r = RANK_VAL[cards[i].rank], s = SUIT_IDX[cards[i].suit];
+      counts[r]++;
+      suitCount[s]++;
+      suitMask[s] |= 1 << r;
+      mask |= 1 << r;
+    }
+    let flushSuit2 = -1;
+    for (let s = 0; s < 4; s++) if (suitCount[s] >= 5) flushSuit2 = s;
+    if (flushSuit2 >= 0) {
+      const sf = straightHigh(suitMask[flushSuit2]);
+      if (sf) return 8 * CAT$1 + sf * W4;
+    }
+    let quad = 0, trip1 = 0, trip2 = 0, pair1 = 0, pair2 = 0, pair3 = 0;
+    for (let r = 14; r >= 2; r--) {
+      const c2 = counts[r];
+      if (c2 === 4) quad = r;
+      else if (c2 === 3) {
+        if (!trip1) trip1 = r;
+        else if (!trip2) trip2 = r;
+      } else if (c2 === 2) {
+        if (!pair1) pair1 = r;
+        else if (!pair2) pair2 = r;
+        else if (!pair3) pair3 = r;
+      }
+    }
+    const top = (n2, ex1 = 0, ex2 = 0) => {
+      const out = [];
+      for (let r = 14; r >= 2 && out.length < n2; r--) {
+        if (counts[r] > 0 && r !== ex1 && r !== ex2) out.push(r);
+      }
+      return out;
+    };
+    if (quad) {
+      return 7 * CAT$1 + quad * W4 + (top(1, quad)[0] ?? 0) * W3;
+    }
+    if (trip1 && (trip2 || pair1)) {
+      return 6 * CAT$1 + trip1 * W4 + Math.max(trip2, pair1) * W3;
+    }
+    if (flushSuit2 >= 0) {
+      let s = 5 * CAT$1, w = W4, taken = 0;
+      const m = suitMask[flushSuit2];
+      for (let r = 14; r >= 2 && taken < 5; r--) {
+        if (m & 1 << r) {
+          s += r * w;
+          w /= B$1;
+          taken++;
+        }
+      }
+      return s;
+    }
+    const st = straightHigh(mask);
+    if (st) return 4 * CAT$1 + st * W4;
+    if (trip1) {
+      const [k1 = 0, k2 = 0] = top(2, trip1);
+      return 3 * CAT$1 + trip1 * W4 + k1 * W3 + k2 * W2;
+    }
+    if (pair1 && pair2) {
+      const k = Math.max(pair3, top(1, pair1, pair2)[0] ?? 0);
+      return 2 * CAT$1 + pair1 * W4 + pair2 * W3 + k * W2;
+    }
+    if (pair1) {
+      const [k1 = 0, k2 = 0, k3 = 0] = top(3, pair1);
+      return CAT$1 + pair1 * W4 + k1 * W3 + k2 * W2 + k3 * B$1;
+    }
+    const [a = 0, b = 0, c = 0, d = 0, e = 0] = top(5);
+    return a * W4 + b * W3 + c * W2 + d * B$1 + e;
+  }
+  const SUITS$1 = ["h", "d", "c", "s"];
+  const RANKS$1 = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"];
+  function buildDeck(exclude) {
+    const ex = new Set(exclude.map((c) => c.rank + c.suit));
+    const deck = [];
+    for (const suit of SUITS$1)
+      for (const rank of RANKS$1)
+        if (!ex.has(rank + suit)) deck.push({ rank, suit });
+    return deck;
+  }
+  function shuffleFirst(deck, n2) {
+    const len = deck.length;
+    for (let i = 0; i < n2; i++) {
+      const j = i + Math.floor(Math.random() * (len - i));
+      const tmp = deck[i];
+      deck[i] = deck[j];
+      deck[j] = tmp;
+    }
+  }
+  function calcEquity(heroCards, board, numOpponents = 1, simulations = 900) {
+    const known = [...heroCards, ...board];
+    const deck = buildDeck(known);
+    const boardNeeded = 5 - board.length;
+    const cardsPerSim = numOpponents * 2 + boardNeeded;
+    let wins = 0, ties = 0;
+    for (let i = 0; i < simulations; i++) {
+      shuffleFirst(deck, cardsPerSim);
+      let pos = 0;
+      const oppHands = [];
+      for (let j = 0; j < numOpponents; j++) {
+        oppHands.push([deck[pos++], deck[pos++]]);
+      }
+      const fullBoard = [...board, ...deck.slice(pos, pos + boardNeeded)];
+      const heroScore = evaluateBest([...heroCards, ...fullBoard]);
+      let maxOpp = 0, tieCount = 0;
+      for (const opp of oppHands) {
+        const s = evaluateBest([...opp, ...fullBoard]);
+        if (s > maxOpp) {
+          maxOpp = s;
+          tieCount = 1;
+        } else if (s === maxOpp) tieCount++;
+      }
+      if (heroScore > maxOpp) wins++;
+      else if (heroScore === maxOpp) ties += 1 / (tieCount + 1);
+    }
+    return (wins + ties) / simulations;
+  }
+  const SUITS = ["h", "d", "c", "s"];
+  const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"];
+  const RANK_NAME = {
+    2: "2",
+    3: "3",
+    4: "4",
+    5: "5",
+    6: "6",
+    7: "7",
+    8: "8",
+    9: "9",
+    10: "T",
+    11: "J",
+    12: "Q",
+    13: "K",
+    14: "A"
+  };
+  const PLURAL = {
+    2: "deuces",
+    3: "threes",
+    4: "fours",
+    5: "fives",
+    6: "sixes",
+    7: "sevens",
+    8: "eights",
+    9: "nines",
+    10: "tens",
+    11: "jacks",
+    12: "queens",
+    13: "kings",
+    14: "aces"
+  };
+  const SUIT_SYMBOL = { h: "♥", d: "♦", c: "♣", s: "♠" };
+  const B = 15;
+  const CAT = B ** 5;
+  function digit(score, i) {
+    return Math.floor(score / B ** (4 - i)) % B;
+  }
+  function describeScore(score) {
+    const cat = Math.floor(score / CAT);
+    const v1 = digit(score, 0), v2 = digit(score, 1);
+    switch (cat) {
+      case 8:
+        return v1 === 14 ? "Royal flush" : `Straight flush, ${RANK_NAME[v1]}-high`;
+      case 7:
+        return `Quads, ${PLURAL[v1]}`;
+      case 6:
+        return `Full house, ${PLURAL[v1]} full of ${PLURAL[v2]}`;
+      case 5:
+        return `Flush, ${RANK_NAME[v1]}-high`;
+      case 4:
+        return `Straight, ${RANK_NAME[v1]}-high`;
+      case 3:
+        return `Three ${PLURAL[v1]}`;
+      case 2:
+        return `Two pair, ${PLURAL[v1]} and ${PLURAL[v2]}`;
+      case 1:
+        return `Pair of ${PLURAL[v1]}`;
+      default:
+        return `${RANK_NAME[v1]}-high`;
+    }
+  }
+  const key = (c) => c.rank + c.suit;
+  const rankIdx = (c) => RANKS.indexOf(c.rank);
+  function cardText(c) {
+    return c.rank + SUIT_SYMBOL[c.suit];
+  }
+  function holdingText(combos, suited, boardPlays) {
+    if (boardPlays) return "board plays";
+    const sorted = combos.map(([a, b]) => rankIdx(a) >= rankIdx(b) ? [a, b] : [b, a]);
+    if (suited) {
+      const texts = [...new Set(sorted.map(([a, b]) => cardText(a) + cardText(b)))];
+      if (texts.length <= 2) return texts.join(" / ");
+      const common = sorted[0].find((c) => sorted.every((pair) => pair.some((x) => key(x) === key(c))));
+      return common ? `${cardText(common)} + any` : `${texts[0]} +${texts.length - 1}`;
+    }
+    const order = (r) => RANKS.indexOf(r);
+    const patterns = [...new Set(sorted.map(([a, b]) => a.rank + b.rank))].sort((x, y) => order(y[0]) - order(x[0]) || order(y[1]) - order(x[1]));
+    if (patterns.length <= 2) return patterns.join(" / ");
+    const rank = sorted[0].map((c) => c.rank).find((r) => sorted.every((pair) => pair.some((x) => x.rank === r)));
+    return rank ? `${rank} + any` : "many hands";
+  }
+  function flushSuit(cards) {
+    for (const suit of SUITS) if (cards.filter((c) => c.suit === suit).length >= 5) return suit;
+    return null;
+  }
+  function currentNuts(board, hero2) {
+    if (board.length < 3 || board.length > 5) return null;
+    const used = new Set(board.map(key));
+    const deck = [];
+    for (const suit2 of SUITS) for (const rank of RANKS) if (!used.has(rank + suit2)) deck.push({ rank, suit: suit2 });
+    let best = -1;
+    let combos = [];
+    const hand = [...board, board[0], board[0]];
+    const h = board.length;
+    for (let i = 0; i < deck.length; i++) {
+      hand[h] = deck[i];
+      for (let j = i + 1; j < deck.length; j++) {
+        hand[h + 1] = deck[j];
+        const s = evaluateBest(hand);
+        if (s > best) {
+          best = s;
+          combos = [[deck[i], deck[j]]];
+        } else if (s === best) combos.push([deck[i], deck[j]]);
+      }
+    }
+    const category = Math.floor(best / CAT);
+    const suited = category === 5 || category === 8;
+    const boardPlays = board.length === 5 && evaluateBest(board) === best;
+    let label = describeScore(best);
+    const suit = suited ? flushSuit([...board, ...combos[0]]) : null;
+    if (suit) label += ` ${SUIT_SYMBOL[suit]}`;
+    let heroHasNuts = null, heroHand = null;
+    if (hero2 && !hero2.some((c) => used.has(key(c)))) {
+      const s = evaluateBest([...board, ...hero2]);
+      heroHasNuts = s === best;
+      heroHand = describeScore(s);
+    }
+    return {
+      score: best,
+      category,
+      label,
+      holding: holdingText(combos, suited, boardPlays),
+      combos: combos.length,
+      heroHasNuts,
+      heroHand
+    };
+  }
+  const GOOD_EQUITY = 0.6;
+  function computeHandInfo(gs, equityOf = calcEquity) {
+    const hero2 = gs.seats.find((s) => s.isHero);
+    if (!gs.heroCards || !hero2 || hero2.hasFolded) return null;
+    const preflop = gs.board.length === 0;
+    const active = gs.seats.filter((s) => !s.isHero && !s.hasFolded);
+    const opponents2 = preflop ? 1 : Math.max(1, active.length);
+    const equity = equityOf(gs.heroCards, gs.board, opponents2);
+    const bets = gs.seats.reduce((sum, s) => sum + (s.currentBet || 0), 0);
+    const potTotal = (gs.pot || 0) + bets;
+    const maxBet = gs.seats.reduce((m, s) => Math.max(m, s.currentBet || 0), 0);
+    const toCall = Math.max(0, Math.min(maxBet - (hero2.currentBet || 0), hero2.stack || Infinity));
+    const needed = toCall > 0 ? toCall / (potTotal + toCall) : void 0;
+    let spr;
+    if (!preflop && potTotal > 0 && hero2.stack > 0) {
+      const deepest = active.reduce((m, s) => Math.max(m, s.stack + (s.currentBet || 0)), 0);
+      const effective = Math.min(hero2.stack + (hero2.currentBet || 0), deepest || hero2.stack);
+      spr = effective / potTotal;
+    }
+    return {
+      heroCards: gs.heroCards,
+      equity,
+      opponents: opponents2,
+      preflop,
+      toCall,
+      potTotal,
+      needed,
+      spr,
+      nuts: currentNuts(gs.board, gs.heroCards),
+      pocketPair: gs.heroCards[0].rank === gs.heroCards[1].rank
+    };
+  }
+  function goodHandReason(info) {
+    if (info.nuts?.heroHasNuts) return "you hold the nuts";
+    if (info.pocketPair && info.preflop) return "pocket pair";
+    if (info.equity >= GOOD_EQUITY) {
+      return `${Math.round(info.equity * 100)}% equity${info.preflop ? "" : ` vs ${info.opponents}`}`;
+    }
+    return null;
+  }
+  let equityChip = null;
+  let nutsChip = null;
+  function initHandChips() {
+    equityChip = pinChip("equity", "pin-chip eq-chip", locateHeroCards);
+    nutsChip = pinChip("nuts", "pin-chip nuts-chip", locateBoard);
+  }
+  function locateHeroCards() {
+    const hero2 = document.querySelector(".table-player.you-player");
+    if (!hero2) return null;
+    const cards = unionRect(hero2.querySelectorAll(".table-player-cards .card-container")) ?? hero2.getBoundingClientRect();
+    return { x: cards.left + cards.width / 2, y: cards.bottom + 4, align: "center" };
+  }
+  function locateBoard() {
+    const cards = unionRect(document.querySelectorAll(".table-cards .card-container"));
+    return cards ? { x: cards.left + cards.width / 2, y: cards.bottom + 6, align: "center" } : null;
+  }
+  let eqKey = "";
+  let eqValue = 0;
+  function memoEquity(hero2, board, opponents2) {
+    const key2 = `${cardsKey(hero2)}|${cardsKey(board)}|${opponents2}`;
+    if (key2 !== eqKey) {
+      eqKey = key2;
+      eqValue = calcEquity(hero2, board, opponents2);
+    }
+    return eqValue;
+  }
+  let nutsKey = "";
+  let nutsValue = null;
+  function memoNuts(board, hero2) {
+    const key2 = `${cardsKey(board)}|${hero2 ? cardsKey(hero2) : ""}`;
+    if (key2 !== nutsKey) {
+      nutsKey = key2;
+      nutsValue = currentNuts(board, hero2);
+    }
+    return nutsValue;
+  }
+  function cardsKey(cards) {
+    return cards.map((c) => c.rank + c.suit).join("");
+  }
+  function cardsText(cards) {
+    return cards.map((c) => c.rank + SUIT_SYMBOL[c.suit]).join(" ");
+  }
+  const pct = (v) => Math.round(v * 100);
+  function updateHandChips(gs) {
+    const info = computeHandInfo(gs, memoEquity);
+    renderEquity(info);
+    const nuts = info ? info.nuts : memoNuts(gs.board, gs.heroCards);
+    renderNuts(nuts);
+    return info;
+  }
+  function renderEquity(info) {
+    if (!equityChip) return;
+    if (!info) {
+      equityChip.setShown(false);
+      return;
+    }
+    const eq = pct(info.equity);
+    let tone = eq > 55 ? "good" : eq < 40 ? "bad" : "even";
+    if (info.needed !== void 0) {
+      tone = info.equity >= info.needed + 0.05 ? "good" : info.equity < info.needed ? "bad" : "even";
+    }
+    const against = info.preflop ? "HU" : `vs ${info.opponents}`;
+    const parts = [`<b class="eq-v ${tone}">${eq}%</b><small>${against}</small>`];
+    if (info.needed !== void 0) parts.push(`<span class="eq-need">call needs ${pct(info.needed)}%</span>`);
+    if (info.spr !== void 0) parts.push(`<span class="eq-spr">SPR ${info.spr < 10 ? info.spr.toFixed(1) : Math.round(info.spr)}</span>`);
+    equityChip.setContent(parts.join("<i>·</i>"));
+    equityChip.el.title = [
+      info.preflop ? "Equity: how often your hand wins at showdown against one random hand." : `Equity: how often your hand wins at showdown against ${info.opponents} random hand(s) still in.`,
+      info.needed !== void 0 ? `A call of ${info.toCall} into ${info.potTotal} has to win ${pct(info.needed)}% of the time to break even.` : "",
+      info.spr !== void 0 ? "SPR: the smaller stack still in, over the pot. Under 3, a pair is often worth all of it." : "",
+      "Drag to move."
+    ].filter(Boolean).join("\n");
+    equityChip.setShown(true);
+  }
+  function renderNuts(nuts) {
+    if (!nutsChip) return;
+    if (!nuts) {
+      nutsChip.setShown(false);
+      return;
+    }
+    const you = nuts.heroHasNuts ? '<b class="nuts-you">you have it</b>' : nuts.heroHand ? `<small class="nuts-hero">you: ${nuts.heroHand}</small>` : "";
+    nutsChip.setContent(
+      `<span class="nuts-k">Nuts</span> <b>${nuts.label}</b> <small>${nuts.holding}</small>${you ? `<i>·</i>${you}` : ""}`
+    );
+    nutsChip.el.classList.toggle("held", nuts.heroHasNuts === true);
+    nutsChip.el.title = `The best hand possible on this board: ${nuts.label}, made by ${nuts.holding} (${nuts.combos} card combination${nuts.combos === 1 ? "" : "s"}).
+Drag to move.`;
+    nutsChip.setShown(true);
+  }
+  let audio = null;
+  let toastLayer = null;
+  let toastTimer = null;
+  const TOAST_MS = 5e3;
+  function initAlerts(root) {
+    toastLayer = document.createElement("div");
+    toastLayer.className = "toast";
+    toastLayer.hidden = true;
+    root.appendChild(toastLayer);
+    window.addEventListener("pointerdown", unlockAudio, { capture: true, passive: true });
+  }
+  function unlockAudio() {
+    try {
+      audio ??= new AudioContext();
+      if (audio.state === "suspended") void audio.resume();
+    } catch {
+      audio = null;
+    }
+  }
+  function playPing(volume = 0.25) {
+    if (!audio) return;
+    if (audio.state === "suspended") {
+      void audio.resume().then(() => {
+        if (audio?.state === "running") tones(audio, volume);
+      }).catch(() => void 0);
+      return;
+    }
+    if (audio.state === "running") tones(audio, volume);
+  }
+  function tones(audio2, volume) {
+    const now = audio2.currentTime;
+    [[880, 0], [1320, 0.14]].forEach(([freq, at]) => {
+      const osc = audio2.createOscillator();
+      const gain = audio2.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(1e-4, now + at);
+      gain.gain.exponentialRampToValueAtTime(volume, now + at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(1e-4, now + at + 0.18);
+      osc.connect(gain).connect(audio2.destination);
+      osc.start(now + at);
+      osc.stop(now + at + 0.2);
+    });
+  }
+  function showToast(html) {
+    if (!toastLayer) return;
+    toastLayer.innerHTML = html;
+    toastLayer.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      if (toastLayer) toastLayer.hidden = true;
+    }, TOAST_MS);
+  }
+  let chip = null;
+  let afkOn = false;
+  let alertOn = false;
+  function initHeroTools() {
+    chip = pinChip("herotools", "pin-chip hero-tools", locateHeroSeat, ".ht-grip");
+    chip.el.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      if (btn.classList.contains("ht-afk")) void toggleAfk();
+      else if (btn.classList.contains("ht-bell")) void toggleAlert();
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[STORAGE_KEYS.SETTINGS]) return;
+      apply(changes[STORAGE_KEYS.SETTINGS].newValue);
+    });
+    void getSettings().then(apply);
+  }
+  function locateHeroSeat() {
+    const hero2 = document.querySelector(".table-player.you-player");
+    if (!hero2) return null;
+    const r = hero2.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return null;
+    return { x: r.right + 10, y: r.top + r.height * 0.2, align: "left" };
+  }
+  function refreshHeroTools() {
+    chip?.setShown(document.querySelector(".table-player.you-player") !== null);
+  }
+  function apply(s) {
+    afkOn = (s?.afkMode ?? "off") !== "off";
+    alertOn = Boolean(s?.goodHandAlert);
+    paint();
+  }
+  function paint() {
+    chip?.setContent(
+      `<span class="ht-grip" title="Drag to move">⋮</span><button class="ht-afk${afkOn ? " on" : ""}" data-copilot-afk title="${afkOn ? "AFK is on: checks when free, folds otherwise. Click, or touch the table during the countdown, to stop." : "AFK: check when it is free, fold otherwise, while you are away."}">${afkOn ? "AFK on" : "AFK"}</button><button class="ht-bell${alertOn ? " on" : ""}" title="${alertOn ? "Strong-hand alert is on: ping and AFK off on a pocket pair, 60% equity or the nuts. Click to turn off." : "Strong-hand alert: ping and switch AFK off on a pocket pair, 60% equity or the nuts."}">${alertOn ? "🔔" : "🔕"}</button>`
+    );
+  }
+  async function toggleAfk() {
+    const s = await getSettings();
+    await setSettings({ ...s, afkMode: s.afkMode === "off" ? "check-fold" : "off" });
+  }
+  async function toggleAlert() {
+    unlockAudio();
+    const s = await getSettings();
+    const on = !s.goodHandAlert;
+    await setSettings({ ...s, goodHandAlert: on });
+    if (on) playPing(0.12);
+  }
   let opponents = {};
   let hero = null;
   let started = false;
@@ -3551,6 +4234,10 @@ ${mark.advice}`;
       onSelect: setSelectedBadge
     });
     watchNotes(() => refreshBadges());
+    initPinned(root);
+    initAlerts(root);
+    initHandChips();
+    initHeroTools();
   }
   function updateOverlayStats(stats, heroStats2) {
     if (!started) return;
@@ -3561,6 +4248,16 @@ ${mark.advice}`;
     void ensureNotes(seatedPlayerIds()).then((loaded) => {
       if (loaded) refreshBadges();
     });
+  }
+  function updateOverlayGame(gs) {
+    if (!started) return null;
+    refreshBadges();
+    refreshHeroTools();
+    return updateHandChips(gs);
+  }
+  function alertGoodHand(info, reason, afkStopped) {
+    playPing();
+    showToast(`<b>🔔 ${cardsText(info.heroCards)}</b> ${reason}${afkStopped ? ' · <span class="t-afk">AFK off</span>' : ""}`);
   }
   const POKERNOW_COLORS = {
     red: "#e41a1c",
@@ -3726,7 +4423,12 @@ ${mark.advice}`;
     startWatching(onHandEnd);
     startStreetWatcher(onStreetChange);
     startTurnWatcher(onHeroTurn, onTurnEnd);
+    startTableWatcher(() => {
+      void onGameUpdate(snapshotGameState().gameState);
+    });
     startPopoverWatcher(getAllStats);
+    watchAfkSetting();
+    void onGameUpdate(snapshotGameState().gameState);
     const heroEl = document.querySelector(SEL.HERO);
     console.log("[PokerNow Copilot] Active — hero:", heroEl ? readSeatIdentity(heroEl).displayName || "(unnamed)" : "(not seated)");
   }
@@ -3870,6 +4572,7 @@ ${mark.advice}`;
     const gameId = getGameId();
     if (gameId && log.cursor !== null) await setHandCursor(gameId, log.cursor);
     updateOverlayStats(opponentStats, heroStats2);
+    void onGameUpdate(gameState);
     chrome.runtime.sendMessage({ type: "STATS_UPDATE", stats: opponentStats });
     chrome.runtime.sendMessage({ type: "GAME_STATE_UPDATE", gameState });
     if (heroStats2) {
@@ -3881,6 +4584,7 @@ ${mark.advice}`;
     const { gameState, nameToIdMap: nameToIdMap2 } = snapshotGameState();
     updateNameMap(nameToIdMap2);
     chrome.runtime.sendMessage({ type: "GAME_STATE_UPDATE", gameState });
+    void onGameUpdate(gameState);
   }
   function onTurnEnd() {
     cancelAfkAction();
@@ -3891,6 +4595,7 @@ ${mark.advice}`;
     updateNameMap(nameToIdMap2);
     clearActionHighlight();
     chrome.runtime.sendMessage({ type: "GAME_STATE_UPDATE", gameState });
+    await onGameUpdate(gameState);
     const settings = await getSettings();
     if (settings.afkMode !== "off") {
       scheduleAfkAction(
@@ -3909,6 +4614,34 @@ ${mark.advice}`;
       type: "AI_ANALYZE_REQUEST",
       gameState,
       stats: getAllStats()
+    });
+  }
+  let alertedFor = "";
+  async function onGameUpdate(gameState) {
+    const info = updateOverlayGame(gameState);
+    if (!info) return;
+    const key2 = info.heroCards.map((c) => c.rank + c.suit).join("");
+    if (key2 === alertedFor) return;
+    const reason = goodHandReason(info);
+    if (!reason) return;
+    const settings = await getSettings();
+    if (!settings.goodHandAlert || key2 === alertedFor) return;
+    alertedFor = key2;
+    cancelAfkAction();
+    const afkWasOn = settings.afkMode !== "off";
+    if (afkWasOn) await setSettings({ ...settings, afkMode: "off" });
+    alertGoodHand(info, reason, afkWasOn);
+    console.log(`[Copilot] Strong hand (${reason})${afkWasOn ? " — AFK switched off" : ""}`);
+  }
+  function watchAfkSetting() {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      const change = area === "local" ? changes[STORAGE_KEYS.SETTINGS] : void 0;
+      if (!change) return;
+      const before = change.oldValue?.afkMode ?? "off";
+      const after = change.newValue?.afkMode ?? "off";
+      if (before === after) return;
+      if (after === "off") cancelAfkAction();
+      else if (before === "off" && isHeroTurn()) void onHeroTurn();
     });
   }
   async function disableAfkMode() {
