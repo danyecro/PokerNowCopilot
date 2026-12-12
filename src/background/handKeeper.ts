@@ -4,6 +4,7 @@ import {
 } from '../hands/handDb';
 import { emptyTable, inferTournament, linkFromReferrer, mergeTournament, noteHand } from '../hands/tournament';
 import type { ExtMessage } from '../shared/messages';
+import { scheduleBackup } from './cloudSync';
 
 // The service worker's side of the hand database: stores the hands the tables
 // send, keeps a record per table (blind levels seen, starting stack) and links
@@ -25,6 +26,7 @@ function announceChange(): void {
   changedTimer = setTimeout(() => {
     changedTimer = null;
     chrome.runtime.sendMessage({ type: 'HANDS_CHANGED' } as ExtMessage).catch(() => { /* no page open */ });
+    scheduleBackup();
   }, 2000);
 }
 

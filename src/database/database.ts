@@ -1,6 +1,6 @@
 import type { PlayerNote, PlayerStats, RingSize } from '../shared/types';
 import type { ExtMessage } from '../shared/messages';
-import { STORAGE_KEYS } from '../shared/constants';
+import { SEEN_HAND_IDS_LIMIT, STORAGE_KEYS } from '../shared/constants';
 import { normalizeStats } from '../stats/metrics';
 import { playerType, TYPE_INFO, type PlayerType } from '../stats/playerType';
 import { computeReads, dominantRing, handsByRing, markCell, readRing, summarizeReads } from '../stats/reads';
@@ -16,7 +16,7 @@ import {
 import { clearHandDb, importHands, putTables, putTournaments, allTables, allTournaments } from '../hands/handDb';
 import { mergeTournament } from '../hands/tournament';
 import type { HandRecord, TableRecord, TournamentRecord } from '../hands/types';
-import { initCloudCard } from './cloudCard';
+import { cloudRestored, initCloudCard } from './cloudCard';
 import { initSettings } from './settingsTab';
 import { renderMyGame } from './myGame';
 
@@ -599,6 +599,7 @@ interface Backup {
 }
 
 let pendingImport: Backup | null = null;
+let pendingFromCloud = false;
 
 async function exportBackup(): Promise<void> {
   const all = await chrome.storage.local.get([STORAGE_KEYS.SEEN_HAND_IDS]);
@@ -663,11 +664,16 @@ async function importAdd(b: Backup): Promise<string> {
   for (const [pid, note] of Object.entries(b.notes)) {
     if (!notes[pid]?.text?.trim() && note?.text) noteWrites[STORAGE_KEYS.PLAYER_NOTE_PREFIX + pid] = note;
   }
+  const seen = (await chrome.storage.local.get(STORAGE_KEYS.SEEN_HAND_IDS))[STORAGE_KEYS.SEEN_HAND_IDS] as string[] | undefined ?? [];
   await chrome.storage.local.set({
     [STORAGE_KEYS.ALL_PLAYER_STATS]: nextStats,
     [STORAGE_KEYS.TAGS]: normalizeTags(fresh),
     [STORAGE_KEYS.SESSION_NAME_MAP]: { ...b.nameMap, ...nameMap },
+    // Hands counted on either side stay counted, so a crew hand later is not counted twice.
+    [STORAGE_KEYS.SEEN_HAND_IDS]: [...new Set([...b.seenHandIds, ...seen])].slice(-SEEN_HAND_IDS_LIMIT),
     ...noteWrites,
+    // Your own numbers only when this browser has none yet.
+    ...(!hero && b.hero ? { [STORAGE_KEYS.HERO_STATS]: b.hero } : {}),
   });
   return `Added ${plural(added.length, 'player')} and ${plural(Object.keys(noteWrites).length, 'note')}.${await importHandData(b)}`;
 }
@@ -706,37 +712,47 @@ async function renderStorageUse(): Promise<void> {
     + (est?.usage ? `, about ${(est.usage / 1024 / 1024).toFixed(1)} MB` : '') + '.';
 }
 
+/** A backup read from a file or the cloud, waiting for Add missing / Restore all. */
+function offerImport(text: string, source: 'file' | 'cloud'): void {
+  const status = $('import-status');
+  pendingImport = null;
+  pendingFromCloud = source === 'cloud';
+  $<HTMLButtonElement>('import-add').disabled = true;
+  $<HTMLButtonElement>('import-restore').disabled = true;
+  const from = source === 'file' ? 'the file' : 'your cloud copy';
+  try {
+    pendingImport = parseBackup(text);
+    const newOnes = Object.keys(pendingImport.stats).filter(pid => !stats[pid]).length;
+    status.textContent = `${plural(Object.keys(pendingImport.stats).length, 'player')} in ${from} (${newOnes} not here yet), `
+      + `${plural(Object.keys(pendingImport.notes).length, 'note')}, ${plural(pendingImport.hands.length, 'hand')}, `
+      + `${source === 'file' ? 'exported' : 'backed up'} ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : 'at an unknown time'}.`
+      + ' Choose Add missing players or Restore all.';
+    $<HTMLButtonElement>('import-add').disabled = false;
+    $<HTMLButtonElement>('import-restore').disabled = false;
+    if (source === 'cloud') $('import-status').closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch (err) {
+    status.textContent = `Cannot read ${from}: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 function wireDataTab(): void {
   $('export').addEventListener('click', () => void exportBackup());
   const status = $('import-status');
   $<HTMLInputElement>('import-file').addEventListener('change', async e => {
     const file = (e.target as HTMLInputElement).files?.[0];
-    pendingImport = null;
-    $<HTMLButtonElement>('import-add').disabled = true;
-    $<HTMLButtonElement>('import-restore').disabled = true;
-    if (!file) return;
-    try {
-      pendingImport = parseBackup(await file.text());
-      const newOnes = Object.keys(pendingImport.stats).filter(pid => !stats[pid]).length;
-      status.textContent = `${plural(Object.keys(pendingImport.stats).length, 'player')} in the file (${newOnes} not here yet), `
-        + `${plural(Object.keys(pendingImport.notes).length, 'note')}, ${plural(pendingImport.hands.length, 'hand')}, `
-        + `exported ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : 'at an unknown time'}.`;
-      $<HTMLButtonElement>('import-add').disabled = false;
-      $<HTMLButtonElement>('import-restore').disabled = false;
-    } catch (err) {
-      status.textContent = `Cannot read this file: ${err instanceof Error ? err.message : String(err)}`;
-    }
+    if (file) offerImport(await file.text(), 'file');
   });
   const run = async (fn: (b: Backup) => Promise<string>): Promise<void> => {
     if (!pendingImport) return;
     status.textContent = await fn(pendingImport);
+    if (pendingFromCloud) cloudRestored();
     await reloadTables();
     await loadAll();
     renderAll();
   };
   $('import-add').addEventListener('click', () => void run(importAdd));
   $('import-restore').addEventListener('click', () => {
-    if (!confirm('Replace every player\'s numbers, your notes and tags here with the file\'s? What is here now and not in the file is lost.')) return;
+    if (!confirm('Replace every player\'s numbers, your notes and tags here with the backup\'s? What is here now and not in the backup is lost.')) return;
     void run(importRestore);
   });
   $('wipe-hands').addEventListener('click', () => {
@@ -908,7 +924,7 @@ async function init(): Promise<void> {
   initDrawer();
   wireTagsTab();
   wireDataTab();
-  initCloudCard();
+  initCloudCard(json => offerImport(json, 'cloud'));
   initSettings();
   renderHelp();
   document.querySelector('.tabs')!.addEventListener('click', e => {

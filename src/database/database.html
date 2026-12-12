@@ -108,13 +108,14 @@
       </div>
       <div class="card">
         <h2>Import</h2>
-        <p><b>Add missing players</b> only takes players this database does not have yet, so nothing is counted twice.
-          <b>Restore</b> replaces the numbers, notes and tags here with the file's. Hands in the file are added either way;
+        <p>From a file, or from your cloud copy (Cloud → Load from cloud).
+          <b>Add missing players</b> only takes players this database does not have yet, so nothing is counted twice.
+          <b>Restore all</b> replaces the numbers, notes and tags here with the backup's. Its hands are added either way;
           a hand already kept is merged, not doubled.</p>
         <input type="file" id="import-file" accept="application/json,.json" />
         <div class="row">
           <button id="import-add" disabled>Add missing players</button>
-          <button id="import-restore" class="danger" disabled>Restore from file</button>
+          <button id="import-restore" class="danger" disabled>Restore all</button>
         </div>
         <p id="import-status" class="muted"></p>
       </div>
@@ -136,7 +137,14 @@
         <div id="cloud-in" hidden>
           <p>Signed in as <b id="cloud-who"></b></p>
           <p class="muted">Last backup: <span id="cloud-backup"></span> · Crew: <span id="cloud-crew"></span></p>
-          <button id="cloud-signout">Sign out</button>
+          <p class="muted small">Backs up by itself every 10 minutes and a minute after a hand: players, notes, tags,
+            your own numbers and the hand database. Not the settings or the API key.</p>
+          <div id="cloud-progress" class="cloud-progress" hidden><i></i></div>
+          <div class="row">
+            <button id="cloud-backup-now">Back up now</button>
+            <button id="cloud-load">Load from cloud</button>
+            <button id="cloud-signout">Sign out</button>
+          </div>
         </div>
         <p id="cloud-msg" class="muted small"></p>
       </div>

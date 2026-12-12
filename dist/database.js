@@ -2339,7 +2339,7 @@ async function refreshHandData() {
   if (tablesEl && !tablesEl.hidden) await renderTablesTab(tablesEl, lastCursors);
 }
 const $$1 = (id) => document.getElementById(id);
-function initCloudCard() {
+function initCloudCard(onLoaded) {
   const form = $$1("cloud-form");
   const email = $$1("cloud-email");
   const password = $$1("cloud-password");
@@ -2359,34 +2359,58 @@ function initCloudCard() {
     void run("resetPassword", email.value);
   });
   $$1("cloud-signout").addEventListener("click", () => void run("signOut"));
+  $$1("cloud-backup-now").addEventListener("click", () => {
+    if (current && !current.linked && current.lastBackupAt && !confirm("This account already has a backup from another browser. Write this browser's data over it? Players and hands only here are added; your own numbers, tags and names in the cloud are replaced by this browser's. To keep them, cancel and use Load from cloud first.")) return;
+    void run("backup", void 0, void 0, true);
+  });
+  $$1("cloud-load").addEventListener("click", () => void (async () => {
+    const reply = await run("download");
+    if (reply?.backup) onLoaded(reply.backup);
+  })());
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === "CLOUD_STATUS") paint(msg.status);
+    if (msg.type === "CLOUD_PROGRESS") paintProgress(msg.progress);
   });
   void run("status");
 }
-async function run(op, email, password) {
+let current = null;
+function cloudRestored() {
+  void run("backup", void 0, void 0, true);
+}
+async function run(op, email, password, force) {
   busy(true);
-  if (op !== "status") say(op === "signOut" ? "Signing out…" : "Talking to Firebase…");
+  if (op !== "status") say(op === "signOut" ? "Signing out…" : op === "backup" ? "Backing up…" : op === "download" ? "Loading the cloud copy…" : "Talking to Firebase…");
   try {
-    const reply = await chrome.runtime.sendMessage({ type: "CLOUD", op, email, password });
+    const reply = await chrome.runtime.sendMessage({ type: "CLOUD", op, email, password, force });
     paint(reply.status);
     if (reply.error) say(reply.error, "error");
     else if (reply.note) say(reply.note);
     else if (op !== "status") say("");
     if (reply.status.signedIn) $$1("cloud-password").value = "";
+    return reply;
   } catch (e) {
     say(`The extension did not answer: ${e instanceof Error ? e.message : String(e)}`, "error");
+    return null;
   } finally {
     busy(false);
   }
 }
 function paint(s) {
+  current = s;
   $$1("cloud-out").hidden = s.signedIn;
   $$1("cloud-in").hidden = !s.signedIn;
   if (!s.signedIn) return;
   $$1("cloud-who").textContent = s.email ?? s.uid ?? "";
   $$1("cloud-backup").textContent = s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : "not yet";
   $$1("cloud-crew").textContent = s.crew ?? "none yet";
+}
+function paintProgress(p) {
+  const bar = $$1("cloud-progress");
+  bar.hidden = p.finished || !p.total;
+  bar.firstElementChild.style.width = `${p.total ? p.done / p.total * 100 : 0}%`;
+  if (p.error) say(`Backup stopped: ${p.error}`, "error");
+  else if (!p.finished && p.total) say(`Backing up: ${p.done} of ${p.total}…`);
+  else if (p.finished && p.total) say(`Backed up ${p.total} changed item${p.total === 1 ? "" : "s"}.`);
 }
 function busy(on) {
   for (const b of document.querySelectorAll("#cloud-card button")) b.disabled = on;
@@ -2450,9 +2474,9 @@ function initSettings() {
     paintKeyHint();
   }
   document.getElementById("btn-save").addEventListener("click", async () => {
-    const current = await getSettings();
+    const current2 = await getSettings();
     const settings = {
-      ...current,
+      ...current2,
       apiKey: sanitizeApiKey(apiKeyInput.value),
       model: modelSelect.value,
       showOverlays: showOverlays.checked
@@ -3238,6 +3262,7 @@ function wireTagsTab() {
   });
 }
 let pendingImport = null;
+let pendingFromCloud = false;
 async function exportBackup() {
   const all = await chrome.storage.local.get([STORAGE_KEYS.SEEN_HAND_IDS]);
   const handData = await handDataForBackup();
@@ -3302,11 +3327,16 @@ async function importAdd(b) {
   for (const [pid, note] of Object.entries(b.notes)) {
     if (!notes[pid]?.text?.trim() && note?.text) noteWrites[STORAGE_KEYS.PLAYER_NOTE_PREFIX + pid] = note;
   }
+  const seen = (await chrome.storage.local.get(STORAGE_KEYS.SEEN_HAND_IDS))[STORAGE_KEYS.SEEN_HAND_IDS] ?? [];
   await chrome.storage.local.set({
     [STORAGE_KEYS.ALL_PLAYER_STATS]: nextStats,
     [STORAGE_KEYS.TAGS]: normalizeTags(fresh),
     [STORAGE_KEYS.SESSION_NAME_MAP]: { ...b.nameMap, ...nameMap },
-    ...noteWrites
+    // Hands counted on either side stay counted, so a crew hand later is not counted twice.
+    [STORAGE_KEYS.SEEN_HAND_IDS]: [.../* @__PURE__ */ new Set([...b.seenHandIds, ...seen])].slice(-5e3),
+    ...noteWrites,
+    // Your own numbers only when this browser has none yet.
+    ...!hero && b.hero ? { [STORAGE_KEYS.HERO_STATS]: b.hero } : {}
   });
   return `Added ${plural(added.length, "player")} and ${plural(Object.keys(noteWrites).length, "note")}.${await importHandData(b)}`;
 }
@@ -3339,35 +3369,42 @@ async function renderStorageUse() {
   const est = await navigator.storage?.estimate?.().catch(() => null);
   $("hands-use").textContent = `Hand database: ${plural(storedHandCount(), "hand")}` + (est?.usage ? `, about ${(est.usage / 1024 / 1024).toFixed(1)} MB` : "") + ".";
 }
+function offerImport(text, source) {
+  const status = $("import-status");
+  pendingImport = null;
+  pendingFromCloud = source === "cloud";
+  $("import-add").disabled = true;
+  $("import-restore").disabled = true;
+  const from = source === "file" ? "the file" : "your cloud copy";
+  try {
+    pendingImport = parseBackup(text);
+    const newOnes = Object.keys(pendingImport.stats).filter((pid) => !stats[pid]).length;
+    status.textContent = `${plural(Object.keys(pendingImport.stats).length, "player")} in ${from} (${newOnes} not here yet), ${plural(Object.keys(pendingImport.notes).length, "note")}, ${plural(pendingImport.hands.length, "hand")}, ${source === "file" ? "exported" : "backed up"} ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : "at an unknown time"}. Choose Add missing players or Restore all.`;
+    $("import-add").disabled = false;
+    $("import-restore").disabled = false;
+    if (source === "cloud") $("import-status").closest(".card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  } catch (err) {
+    status.textContent = `Cannot read ${from}: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
 function wireDataTab() {
   $("export").addEventListener("click", () => void exportBackup());
   const status = $("import-status");
   $("import-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
-    pendingImport = null;
-    $("import-add").disabled = true;
-    $("import-restore").disabled = true;
-    if (!file) return;
-    try {
-      pendingImport = parseBackup(await file.text());
-      const newOnes = Object.keys(pendingImport.stats).filter((pid) => !stats[pid]).length;
-      status.textContent = `${plural(Object.keys(pendingImport.stats).length, "player")} in the file (${newOnes} not here yet), ${plural(Object.keys(pendingImport.notes).length, "note")}, ${plural(pendingImport.hands.length, "hand")}, exported ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : "at an unknown time"}.`;
-      $("import-add").disabled = false;
-      $("import-restore").disabled = false;
-    } catch (err) {
-      status.textContent = `Cannot read this file: ${err instanceof Error ? err.message : String(err)}`;
-    }
+    if (file) offerImport(await file.text(), "file");
   });
   const run2 = async (fn) => {
     if (!pendingImport) return;
     status.textContent = await fn(pendingImport);
+    if (pendingFromCloud) cloudRestored();
     await reloadTables();
     await loadAll();
     renderAll();
   };
   $("import-add").addEventListener("click", () => void run2(importAdd));
   $("import-restore").addEventListener("click", () => {
-    if (!confirm("Replace every player's numbers, your notes and tags here with the file's? What is here now and not in the file is lost.")) return;
+    if (!confirm("Replace every player's numbers, your notes and tags here with the backup's? What is here now and not in the backup is lost.")) return;
     void run2(importRestore);
   });
   $("wipe-hands").addEventListener("click", () => {
@@ -3530,7 +3567,7 @@ async function init() {
   initDrawer();
   wireTagsTab();
   wireDataTab();
-  initCloudCard();
+  initCloudCard((json) => offerImport(json, "cloud"));
   initSettings();
   renderHelp();
   document.querySelector(".tabs").addEventListener("click", (e) => {

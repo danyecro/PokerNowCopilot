@@ -2,7 +2,7 @@ import type { GameState, PlayerStats, Settings } from './types';
 
 import type { ActionOption } from './types';
 import type { HandRecord, TournamentRecord } from '../hands/types';
-import type { CloudOp, CloudStatus } from '../cloud/types';
+import type { CloudOp, CloudProgress, CloudStatus } from '../cloud/types';
 
 export type MessageType =
   | 'GAME_STATE_UPDATE'
@@ -23,7 +23,8 @@ export type MessageType =
   | 'TABLE_SEEN'
   | 'HANDS_CHANGED'
   | 'CLOUD'
-  | 'CLOUD_STATUS';
+  | 'CLOUD_STATUS'
+  | 'CLOUD_PROGRESS';
 
 /** The table now; the worker keeps the last one for the 🎯 exploit read. */
 export interface GameStateUpdateMessage {
@@ -123,12 +124,20 @@ export interface CloudMessage {
   op: CloudOp;
   email?: string;
   password?: string;
+  /** 'backup': also when this browser never backed up to an account that has a backup. */
+  force?: boolean;
 }
 
 /** Who is signed in changed; sent to open pages. */
 export interface CloudStatusMessage {
   type: 'CLOUD_STATUS';
   status: CloudStatus;
+}
+
+/** How far the running backup is; sent to open pages. */
+export interface CloudProgressMessage {
+  type: 'CLOUD_PROGRESS';
+  progress: CloudProgress;
 }
 
 export type ExtMessage =
@@ -150,4 +159,5 @@ export type ExtMessage =
   | TableSeenMessage
   | HandsChangedMessage
   | CloudMessage
-  | CloudStatusMessage;
+  | CloudStatusMessage
+  | CloudProgressMessage;

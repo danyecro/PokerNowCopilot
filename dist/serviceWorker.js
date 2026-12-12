@@ -1,6 +1,6 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["chunks/node.browser.js","chunks/storage.js","chunks/tournament.js","chunks/node.browser2.js"])))=>i.map(i=>d[i]);
-import { g as getSettings, d as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/storage.js";
-import { f as cardToString, e as boardToString, w as sanitizeApiKey, d as apiKeyProblem, h as directCallKeyProblem, r as providerFromKey, k as getTable, x as saveHand, q as noteHand, i as emptyTable, c as allTournaments, s as putTable, n as inferTournament, u as putTournament, p as mergeTournament, l as getTournament, b as allTables, o as linkFromReferrer } from "./chunks/tournament.js";
+import { g as getSettings, d as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS, S as STORAGE_KEYS } from "./chunks/storage.js";
+import { f as cardToString, e as boardToString, w as sanitizeApiKey, d as apiKeyProblem, h as directCallKeyProblem, r as providerFromKey, a as allHands, b as allTables, c as allTournaments, k as getTable, x as saveHand, q as noteHand, i as emptyTable, s as putTable, n as inferTournament, u as putTournament, p as mergeTournament, l as getTournament, o as linkFromReferrer } from "./chunks/tournament.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s2) => s2.isHero);
   const activeOpponents = gameState.seats.filter((s2) => !s2.isHero && s2.isActive);
@@ -82,7 +82,7 @@ function findLastAggressor(gameState) {
   if (gameState.street === "preflop" && maxBet <= gameState.bigBlind) {
     return "none (blinds posted, no raise yet)";
   }
-  const sorted = [...opponents].sort((a2, b) => b.currentBet - a2.currentBet);
+  const sorted = [...opponents].sort((a2, b2) => b2.currentBet - a2.currentBet);
   const raiseSize = gameState.bigBlind > 0 ? ` (${(sorted[0].currentBet / gameState.bigBlind).toFixed(1)}BB)` : "";
   return `${sorted[0].displayName} bet ${sorted[0].currentBet}${raiseSize}`;
 }
@@ -459,8 +459,8 @@ const startsWithSchemeRegexp = /^[a-z][a-z0-9+.-]*:/i;
 const isAbsoluteURL = (url) => {
   return startsWithSchemeRegexp.test(url);
 };
-let isArray = (val) => (isArray = Array.isArray, isArray(val));
-let isReadonlyArray = isArray;
+let isArray$1 = (val) => (isArray$1 = Array.isArray, isArray$1(val));
+let isReadonlyArray = isArray$1;
 function maybeObj(x2) {
   if (typeof x2 !== "object") {
     return {};
@@ -833,12 +833,12 @@ function _makeCompatibilityCheck(ownVersion) {
   if (ownVersionParsed.prerelease != null) return function isExactmatch(globalVersion) {
     return globalVersion === ownVersion;
   };
-  function _reject(v) {
-    rejectedVersions.add(v);
+  function _reject(v2) {
+    rejectedVersions.add(v2);
     return false;
   }
-  function _accept(v) {
-    acceptedVersions.add(v);
+  function _accept(v2) {
+    acceptedVersions.add(v2);
     return true;
   }
   return function isCompatible2(globalVersion) {
@@ -1224,10 +1224,10 @@ const isHex = new Uint8Array([
   1,
   1
 ]);
-function isValidHex(id, length) {
-  if (typeof id !== "string" || id.length !== length) return false;
+function isValidHex(id2, length) {
+  if (typeof id2 !== "string" || id2.length !== length) return false;
   let r2 = 0;
-  for (let i = 0; i < id.length; i += 4) r2 += (isHex[id.charCodeAt(i)] | 0) + (isHex[id.charCodeAt(i + 1)] | 0) + (isHex[id.charCodeAt(i + 2)] | 0) + (isHex[id.charCodeAt(i + 3)] | 0);
+  for (let i = 0; i < id2.length; i += 4) r2 += (isHex[id2.charCodeAt(i)] | 0) + (isHex[id2.charCodeAt(i + 1)] | 0) + (isHex[id2.charCodeAt(i + 2)] | 0) + (isHex[id2.charCodeAt(i + 3)] | 0);
   return r2 === length;
 }
 function isValidTraceId(traceId) {
@@ -2248,9 +2248,9 @@ function setCreatedIDAttribute(call, data) {
   if (call.createdIDAttribute === void 0 || typeof data !== "object" || data === null) {
     return;
   }
-  const id = data[call.createdIDField ?? "id"];
-  if (typeof id === "string") {
-    call.span.setAttribute(call.createdIDAttribute, id);
+  const id2 = data[call.createdIDField ?? "id"];
+  if (typeof id2 === "string") {
+    call.span.setAttribute(call.createdIDAttribute, id2);
   }
 }
 const SPAN_ATTRIBUTES = {
@@ -3141,8 +3141,8 @@ function messagesCreateSpanSettings(client, request) {
 function sessionsCreateSpanAttributes(body) {
   return guardTracing(void 0, () => {
     const agent = isObj(body) ? body["agent"] : void 0;
-    const id = isObj(agent) ? agent["id"] : agent;
-    return typeof id === "string" ? { [ATTR_GEN_AI_AGENT_ID]: id } : {};
+    const id2 = isObj(agent) ? agent["id"] : agent;
+    return typeof id2 === "string" ? { [ATTR_GEN_AI_AGENT_ID]: id2 } : {};
   });
 }
 function recordMessagesCreateRequest(client, call, body) {
@@ -3713,9 +3713,9 @@ function applyMiddleware(fetchFn, middleware, options, client) {
   };
 }
 const default_format = "RFC3986";
-const default_formatter = (v) => String(v);
+const default_formatter = (v2) => String(v2);
 const formatters = {
-  RFC1738: (v) => String(v).replace(/%20/g, "+"),
+  RFC1738: (v2) => String(v2).replace(/%20/g, "+"),
   RFC3986: default_formatter
 };
 const RFC1738 = "RFC1738";
@@ -3787,7 +3787,7 @@ function is_buffer(obj) {
   return !!(obj.constructor && obj.constructor.isBuffer && obj.constructor.isBuffer(obj));
 }
 function maybe_map(val, fn) {
-  if (isArray(val)) {
+  if (isArray$1(val)) {
     const mapped = [];
     for (let i = 0; i < val.length; i += 1) {
       mapped.push(fn(val[i]));
@@ -3809,7 +3809,7 @@ const array_prefix_generators = {
   }
 };
 const push_to_array = function(arr, value_or_array) {
-  Array.prototype.push.apply(arr, isArray(value_or_array) ? value_or_array : [value_or_array]);
+  Array.prototype.push.apply(arr, isArray$1(value_or_array) ? value_or_array : [value_or_array]);
 };
 let toISOString;
 const defaults = {
@@ -3834,8 +3834,8 @@ const defaults = {
   skipNulls: false,
   strictNullHandling: false
 };
-function is_non_nullish_primitive(v) {
-  return typeof v === "string" || typeof v === "number" || typeof v === "boolean" || typeof v === "symbol" || typeof v === "bigint";
+function is_non_nullish_primitive(v2) {
+  return typeof v2 === "string" || typeof v2 === "number" || typeof v2 === "boolean" || typeof v2 === "symbol" || typeof v2 === "bigint";
 }
 const sentinel = {};
 function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, sideChannel) {
@@ -3861,7 +3861,7 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
     obj = filter(prefix, obj);
   } else if (obj instanceof Date) {
     obj = serializeDate?.(obj);
-  } else if (generateArrayPrefix === "comma" && isArray(obj)) {
+  } else if (generateArrayPrefix === "comma" && isArray$1(obj)) {
     obj = maybe_map(obj, function(value) {
       if (value instanceof Date) {
         return serializeDate?.(value);
@@ -3893,20 +3893,20 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
     return values;
   }
   let obj_keys;
-  if (generateArrayPrefix === "comma" && isArray(obj)) {
+  if (generateArrayPrefix === "comma" && isArray$1(obj)) {
     if (encodeValuesOnly && encoder) {
       obj = maybe_map(obj, encoder);
     }
     obj_keys = [{ value: obj.length > 0 ? obj.join(",") || null : void 0 }];
-  } else if (isArray(filter)) {
+  } else if (isArray$1(filter)) {
     obj_keys = filter;
   } else {
     const keys = Object.keys(obj);
     obj_keys = sort ? keys.sort(sort) : keys;
   }
   const encoded_prefix = encodeDotInKeys ? String(prefix).replace(/\./g, "%2E") : String(prefix);
-  const adjusted_prefix = commaRoundTrip && isArray(obj) && obj.length === 1 ? encoded_prefix + "[]" : encoded_prefix;
-  if (allowEmptyArrays && isArray(obj) && obj.length === 0) {
+  const adjusted_prefix = commaRoundTrip && isArray$1(obj) && obj.length === 1 ? encoded_prefix + "[]" : encoded_prefix;
+  if (allowEmptyArrays && isArray$1(obj) && obj.length === 0) {
     return adjusted_prefix + "[]";
   }
   for (let j2 = 0; j2 < obj_keys.length; ++j2) {
@@ -3919,7 +3919,7 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
       continue;
     }
     const encoded_key = allowDots && encodeDotInKeys ? key.replace(/\./g, "%2E") : key;
-    const key_prefix = isArray(obj) ? typeof generateArrayPrefix === "function" ? generateArrayPrefix(adjusted_prefix, encoded_key) : adjusted_prefix : adjusted_prefix + (allowDots ? "." + encoded_key : "[" + encoded_key + "]");
+    const key_prefix = isArray$1(obj) ? typeof generateArrayPrefix === "function" ? generateArrayPrefix(adjusted_prefix, encoded_key) : adjusted_prefix : adjusted_prefix + (allowDots ? "." + encoded_key : "[" + encoded_key + "]");
     sideChannel.set(object, step);
     const valueSideChannel = /* @__PURE__ */ new WeakMap();
     valueSideChannel.set(sentinel, sideChannel);
@@ -3933,7 +3933,7 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
       skipNulls,
       encodeDotInKeys,
       // @ts-ignore
-      generateArrayPrefix === "comma" && encodeValuesOnly && isArray(obj) ? null : encoder,
+      generateArrayPrefix === "comma" && encodeValuesOnly && isArray$1(obj) ? null : encoder,
       filter,
       sort,
       allowDots,
@@ -3970,7 +3970,7 @@ function normalize_stringify_options(opts = defaults) {
   }
   const formatter = formatters[format];
   let filter = defaults.filter;
-  if (typeof opts.filter === "function" || isArray(opts.filter)) {
+  if (typeof opts.filter === "function" || isArray$1(opts.filter)) {
     filter = opts.filter;
   }
   let arrayFormat;
@@ -4017,7 +4017,7 @@ function stringify(object, opts = {}) {
   if (typeof options.filter === "function") {
     filter = options.filter;
     obj = filter("", obj);
-  } else if (isArray(options.filter)) {
+  } else if (isArray$1(options.filter)) {
     filter = options.filter;
     obj_keys = filter;
   }
@@ -4323,7 +4323,7 @@ const createPathTagFunction = (pathEncoder = encodeURIPath) => function path2(st
       error: `Value "${match[0]}" can't be safely passed as a path parameter`
     });
   }
-  invalidSegments.sort((a2, b) => a2.start - b.start);
+  invalidSegments.sort((a2, b2) => a2.start - b2.start);
   if (invalidSegments.length > 0) {
     const marks = [];
     for (const segment of invalidSegments) {
@@ -5438,20 +5438,20 @@ var commonjsGlobal$1 = typeof globalThis !== "undefined" ? globalThis : typeof w
 var dist = {};
 var base64$2 = {};
 var __extends = commonjsGlobal$1 && commonjsGlobal$1.__extends || /* @__PURE__ */ function() {
-  var extendStatics = function(d2, b) {
-    extendStatics = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d3, b2) {
-      d3.__proto__ = b2;
-    } || function(d3, b2) {
-      for (var p2 in b2) if (b2.hasOwnProperty(p2)) d3[p2] = b2[p2];
+  var extendStatics = function(d2, b2) {
+    extendStatics = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d3, b3) {
+      d3.__proto__ = b3;
+    } || function(d3, b3) {
+      for (var p2 in b3) if (b3.hasOwnProperty(p2)) d3[p2] = b3[p2];
     };
-    return extendStatics(d2, b);
+    return extendStatics(d2, b2);
   };
-  return function(d2, b) {
-    extendStatics(d2, b);
+  return function(d2, b2) {
+    extendStatics(d2, b2);
     function __() {
       this.constructor = d2;
     }
-    d2.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
+    d2.prototype = b2 === null ? Object.create(b2) : (__.prototype = b2.prototype, new __());
   };
 }();
 Object.defineProperty(base64$2, "__esModule", { value: true });
@@ -5550,13 +5550,13 @@ var Coder = (
       }
       return out;
     };
-    Coder2.prototype._encodeByte = function(b) {
-      var result = b;
+    Coder2.prototype._encodeByte = function(b2) {
+      var result = b2;
       result += 65;
-      result += 25 - b >>> 8 & 0 - 65 - 26 + 97;
-      result += 51 - b >>> 8 & 26 - 97 - 52 + 48;
-      result += 61 - b >>> 8 & 52 - 48 - 62 + 43;
-      result += 62 - b >>> 8 & 62 - 43 - 63 + 47;
+      result += 25 - b2 >>> 8 & 0 - 65 - 26 + 97;
+      result += 51 - b2 >>> 8 & 26 - 97 - 52 + 48;
+      result += 61 - b2 >>> 8 & 52 - 48 - 62 + 43;
+      result += 62 - b2 >>> 8 & 62 - 43 - 63 + 47;
       return String.fromCharCode(result);
     };
     Coder2.prototype._decodeChar = function(c2) {
@@ -5603,13 +5603,13 @@ var URLSafeCoder = (
     function URLSafeCoder2() {
       return _super !== null && _super.apply(this, arguments) || this;
     }
-    URLSafeCoder2.prototype._encodeByte = function(b) {
-      var result = b;
+    URLSafeCoder2.prototype._encodeByte = function(b2) {
+      var result = b2;
       result += 65;
-      result += 25 - b >>> 8 & 0 - 65 - 26 + 97;
-      result += 51 - b >>> 8 & 26 - 97 - 52 + 48;
-      result += 61 - b >>> 8 & 52 - 48 - 62 + 45;
-      result += 62 - b >>> 8 & 62 - 45 - 63 + 95;
+      result += 25 - b2 >>> 8 & 0 - 65 - 26 + 97;
+      result += 51 - b2 >>> 8 & 26 - 97 - 52 + 48;
+      result += 61 - b2 >>> 8 & 52 - 48 - 62 + 45;
+      result += 62 - b2 >>> 8 & 62 - 45 - 63 + 95;
       return String.fromCharCode(result);
     };
     URLSafeCoder2.prototype._decodeChar = function(c2) {
@@ -5725,17 +5725,17 @@ var sha256$1 = { exports: {} };
       3204031479,
       3329325298
     ]);
-    function hashBlocks(w2, v, p2, pos, len) {
-      var a2, b, c2, d2, e, f2, g, h2, u2, i, j2, t1, t2;
+    function hashBlocks(w2, v2, p2, pos, len) {
+      var a2, b2, c2, d2, e, f2, g, h2, u2, i, j2, t1, t2;
       while (len >= 64) {
-        a2 = v[0];
-        b = v[1];
-        c2 = v[2];
-        d2 = v[3];
-        e = v[4];
-        f2 = v[5];
-        g = v[6];
-        h2 = v[7];
+        a2 = v2[0];
+        b2 = v2[1];
+        c2 = v2[2];
+        d2 = v2[3];
+        e = v2[4];
+        f2 = v2[5];
+        g = v2[6];
+        h2 = v2[7];
         for (i = 0; i < 16; i++) {
           j2 = pos + i * 4;
           w2[i] = (p2[j2] & 255) << 24 | (p2[j2 + 1] & 255) << 16 | (p2[j2 + 2] & 255) << 8 | p2[j2 + 3] & 255;
@@ -5749,24 +5749,24 @@ var sha256$1 = { exports: {} };
         }
         for (i = 0; i < 64; i++) {
           t1 = (((e >>> 6 | e << 32 - 6) ^ (e >>> 11 | e << 32 - 11) ^ (e >>> 25 | e << 32 - 25)) + (e & f2 ^ ~e & g) | 0) + (h2 + (K[i] + w2[i] | 0) | 0) | 0;
-          t2 = ((a2 >>> 2 | a2 << 32 - 2) ^ (a2 >>> 13 | a2 << 32 - 13) ^ (a2 >>> 22 | a2 << 32 - 22)) + (a2 & b ^ a2 & c2 ^ b & c2) | 0;
+          t2 = ((a2 >>> 2 | a2 << 32 - 2) ^ (a2 >>> 13 | a2 << 32 - 13) ^ (a2 >>> 22 | a2 << 32 - 22)) + (a2 & b2 ^ a2 & c2 ^ b2 & c2) | 0;
           h2 = g;
           g = f2;
           f2 = e;
           e = d2 + t1 | 0;
           d2 = c2;
-          c2 = b;
-          b = a2;
+          c2 = b2;
+          b2 = a2;
           a2 = t1 + t2 | 0;
         }
-        v[0] += a2;
-        v[1] += b;
-        v[2] += c2;
-        v[3] += d2;
-        v[4] += e;
-        v[5] += f2;
-        v[6] += g;
-        v[7] += h2;
+        v2[0] += a2;
+        v2[1] += b2;
+        v2[2] += c2;
+        v2[3] += d2;
+        v2[4] += e;
+        v2[5] += f2;
+        v2[6] += g;
+        v2[7] += h2;
         pos += 64;
         len -= 64;
       }
@@ -5956,14 +5956,14 @@ var sha256$1 = { exports: {} };
       }()
     );
     exports.HMAC = HMAC;
-    function hash(data) {
+    function hash2(data) {
       var h2 = new Hash().update(data);
       var digest = h2.digest();
       h2.clean();
       return digest;
     }
-    exports.hash = hash;
-    exports["default"] = hash;
+    exports.hash = hash2;
+    exports["default"] = hash2;
     function hmac(key, data) {
       var h2 = new HMAC(key).update(data);
       var digest = h2.digest();
@@ -6066,23 +6066,23 @@ function assert(expr, msg = "") {
     throw new Error(msg);
   }
 }
-function timingSafeEqual(a2, b) {
-  if (a2.byteLength !== b.byteLength) {
+function timingSafeEqual(a2, b2) {
+  if (a2.byteLength !== b2.byteLength) {
     return false;
   }
   if (!(a2 instanceof DataView)) {
     a2 = new DataView(ArrayBuffer.isView(a2) ? a2.buffer : a2);
   }
-  if (!(b instanceof DataView)) {
-    b = new DataView(ArrayBuffer.isView(b) ? b.buffer : b);
+  if (!(b2 instanceof DataView)) {
+    b2 = new DataView(ArrayBuffer.isView(b2) ? b2.buffer : b2);
   }
   assert(a2 instanceof DataView);
-  assert(b instanceof DataView);
+  assert(b2 instanceof DataView);
   const length = a2.byteLength;
   let out = 0;
   let i = -1;
   while (++i < length) {
-    out |= a2.getUint8(i) ^ b.getUint8(i);
+    out |= a2.getUint8(i) ^ b2.getUint8(i);
   }
   return out === 0;
 }
@@ -7443,11 +7443,11 @@ var SessionRun = /* @__PURE__ */ (() => {
   }, _SessionRun_actOnView = function _SessionRun_actOnView2() {
     if (__classPrivateFieldGet$1(this, _SessionRun_stopping, "f").signal.aborted)
       return;
-    for (const { id, name: name2 } of __classPrivateFieldGet$1(this, _SessionRun_view, "f").unconfirmedCalls()) {
-      if (__classPrivateFieldGet$1(this, _SessionRun_held, "f").has(id))
+    for (const { id: id2, name: name2 } of __classPrivateFieldGet$1(this, _SessionRun_view, "f").unconfirmedCalls()) {
+      if (__classPrivateFieldGet$1(this, _SessionRun_held, "f").has(id2))
         continue;
-      __classPrivateFieldGet$1(this, _SessionRun_held, "f").add(id);
-      __classPrivateFieldGet$1(this, _SessionRun_log, "f").call(this, "info", "tool call awaiting confirmation; holding", { tool: name2, tool_use_id: id });
+      __classPrivateFieldGet$1(this, _SessionRun_held, "f").add(id2);
+      __classPrivateFieldGet$1(this, _SessionRun_log, "f").call(this, "info", "tool call awaiting confirmation; holding", { tool: name2, tool_use_id: id2 });
     }
     for (const { event, confirmation } of __classPrivateFieldGet$1(this, _SessionRun_view, "f").allowedOrDeniedCalls()) {
       if (__classPrivateFieldGet$1(this, _SessionRun_handled, "f").has(event.id))
@@ -7725,10 +7725,10 @@ var SessionView = /* @__PURE__ */ (() => {
     }
     return calls;
   }, _SessionView_callsAmong = function* _SessionView_callsAmong2(ids) {
-    for (const id of ids) {
-      let call = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(id);
-      if (!call && !__classPrivateFieldGet$1(this, _SessionView_seenAt, "f").has(id))
-        __classPrivateFieldGet$1(this, _SessionView_calls, "f").set(id, call = new TrackedCall());
+    for (const id2 of ids) {
+      let call = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(id2);
+      if (!call && !__classPrivateFieldGet$1(this, _SessionView_seenAt, "f").has(id2))
+        __classPrivateFieldGet$1(this, _SessionView_calls, "f").set(id2, call = new TrackedCall());
       if (call)
         yield call;
     }
@@ -7779,7 +7779,7 @@ var RunningCalls = /* @__PURE__ */ (() => {
       if (this.size >= __classPrivateFieldGet$1(this, _RunningCalls_limit, "f"))
         return;
       const { concurrencyGroupOf } = __classPrivateFieldGet$1(this, _RunningCalls_hooks, "f");
-      if ([...__classPrivateFieldGet$1(this, _RunningCalls_calls, "f").keys()].some((running) => concurrencyGroupOf(running) === concurrencyGroupOf(call)))
+      if ([...__classPrivateFieldGet$1(this, _RunningCalls_calls, "f").keys()].some((running2) => concurrencyGroupOf(running2) === concurrencyGroupOf(call)))
         return;
       const controller = new AbortController();
       const finished = run2(controller.signal).then(() => {
@@ -7797,9 +7797,9 @@ var RunningCalls = /* @__PURE__ */ (() => {
     }
     /** Rejects with the error of a call that crashed, once no call is running. */
     async waitForAll() {
-      const running = [...__classPrivateFieldGet$1(this, _RunningCalls_calls, "f").values()].map(({ finished }) => finished);
-      await Promise.allSettled(running);
-      await Promise.all(running);
+      const running2 = [...__classPrivateFieldGet$1(this, _RunningCalls_calls, "f").values()].map(({ finished }) => finished);
+      await Promise.allSettled(running2);
+      await Promise.all(running2);
     }
   }
   _RunningCalls_limit = /* @__PURE__ */ new WeakMap(), _RunningCalls_hooks = /* @__PURE__ */ new WeakMap(), _RunningCalls_calls = /* @__PURE__ */ new WeakMap();
@@ -7933,21 +7933,21 @@ function toSendable(call, outcome) {
 function toSessionContent(content) {
   if (typeof content === "string")
     return [{ type: "text", text: content || "(no output)" }];
-  const out = content.map((b) => {
-    if (b.type === "text")
-      return { type: "text", text: b.text || "(no output)" };
-    if (b.type === "image" || b.type === "document")
-      return b;
-    if (b.type === "search_result") {
+  const out = content.map((b2) => {
+    if (b2.type === "text")
+      return { type: "text", text: b2.text || "(no output)" };
+    if (b2.type === "image" || b2.type === "document")
+      return b2;
+    if (b2.type === "search_result") {
       return {
         type: "search_result",
-        source: b.source,
-        title: b.title,
-        content: b.content.map((c2) => ({ type: "text", text: c2.text })),
-        citations: { enabled: b.citations?.enabled ?? false }
+        source: b2.source,
+        title: b2.title,
+        content: b2.content.map((c2) => ({ type: "text", text: c2.text })),
+        citations: { enabled: b2.citations?.enabled ?? false }
       };
     }
-    return { type: "text", text: JSON.stringify(b) };
+    return { type: "text", text: JSON.stringify(b2) };
   });
   return out.length > 0 ? out : [{ type: "text", text: "(no output)" }];
 }
@@ -7996,8 +7996,8 @@ var Lease = /* @__PURE__ */ (() => {
         await __classPrivateFieldGet$1(this, _Lease_instances, "m", _Lease_extendWhenDue).call(this, serving.signal);
         if (__classPrivateFieldGet$1(this, _Lease_shutdown, "f") || this.lost.aborted || serving.signal.aborted)
           return;
-        const running = [__classPrivateFieldGet$1(this, _Lease_instances, "m", _Lease_heartbeatUntilEnd).call(this, serving.signal), serve(serving.signal)].map((promise) => promise.finally(() => serving.abort()));
-        failure = (await Promise.allSettled(running)).find((result) => result.status === "rejected");
+        const running2 = [__classPrivateFieldGet$1(this, _Lease_instances, "m", _Lease_heartbeatUntilEnd).call(this, serving.signal), serve(serving.signal)].map((promise) => promise.finally(() => serving.abort()));
+        failure = (await Promise.allSettled(running2)).find((result) => result.status === "rejected");
       } finally {
         detach();
         endGrace();
@@ -14369,9 +14369,9 @@ class SlackChannels extends APIResource {
    *   );
    * ```
    */
-  retrieve(id, params = {}, options) {
+  retrieve(id2, params = {}, options) {
     const { betas, ...query } = params ?? {};
-    return this._client.get(path`/v1/organizations/claude_tag/slack_channels/${id}`, {
+    return this._client.get(path`/v1/organizations/claude_tag/slack_channels/${id2}`, {
       query,
       ...options,
       headers: buildHeaders([
@@ -14382,7 +14382,7 @@ class SlackChannels extends APIResource {
       __span: startApiCallSpan(this._client, "anthropic.organization.claude_tag.slack_channels.retrieve", options, {
         route: "/v1/organizations/claude_tag/slack_channels/{id}",
         queryParams: ["include_inherited"],
-        attributes: { "anthropic.organization.claude_tag.slack_channel.id": id }
+        attributes: { "anthropic.organization.claude_tag.slack_channel.id": id2 }
       })
     });
   }
@@ -14409,9 +14409,9 @@ class SlackChannels extends APIResource {
    *   );
    * ```
    */
-  update(id, params, options) {
+  update(id2, params, options) {
     const { betas, ...body } = params;
-    return this._client.post(path`/v1/organizations/claude_tag/slack_channels/${id}`, {
+    return this._client.post(path`/v1/organizations/claude_tag/slack_channels/${id2}`, {
       body,
       ...options,
       headers: buildHeaders([
@@ -14421,7 +14421,7 @@ class SlackChannels extends APIResource {
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.claude_tag.slack_channels.update", options, {
         route: "/v1/organizations/claude_tag/slack_channels/{id}",
-        attributes: { "anthropic.organization.claude_tag.slack_channel.id": id }
+        attributes: { "anthropic.organization.claude_tag.slack_channel.id": id2 }
       })
     });
   }
@@ -14498,9 +14498,9 @@ class SlackChannels extends APIResource {
    *   );
    * ```
    */
-  delete(id, params = {}, options) {
+  delete(id2, params = {}, options) {
     const { betas } = params ?? {};
-    return this._client.delete(path`/v1/organizations/claude_tag/slack_channels/${id}`, {
+    return this._client.delete(path`/v1/organizations/claude_tag/slack_channels/${id2}`, {
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "experimental-claude-tag-2026-10-21"].toString() },
@@ -14509,7 +14509,7 @@ class SlackChannels extends APIResource {
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.claude_tag.slack_channels.delete", options, {
         route: "/v1/organizations/claude_tag/slack_channels/{id}",
-        attributes: { "anthropic.organization.claude_tag.slack_channel.id": id }
+        attributes: { "anthropic.organization.claude_tag.slack_channel.id": id2 }
       })
     });
   }
@@ -14537,9 +14537,9 @@ class SlackWorkspaces extends APIResource {
    *   );
    * ```
    */
-  retrieve(id, params = {}, options) {
+  retrieve(id2, params = {}, options) {
     const { betas, ...query } = params ?? {};
-    return this._client.get(path`/v1/organizations/claude_tag/slack_workspaces/${id}`, {
+    return this._client.get(path`/v1/organizations/claude_tag/slack_workspaces/${id2}`, {
       query,
       ...options,
       headers: buildHeaders([
@@ -14550,7 +14550,7 @@ class SlackWorkspaces extends APIResource {
       __span: startApiCallSpan(this._client, "anthropic.organization.claude_tag.slack_workspaces.retrieve", options, {
         route: "/v1/organizations/claude_tag/slack_workspaces/{id}",
         queryParams: ["include_inherited"],
-        attributes: { "anthropic.organization.claude_tag.slack_workspace.id": id }
+        attributes: { "anthropic.organization.claude_tag.slack_workspace.id": id2 }
       })
     });
   }
@@ -14581,9 +14581,9 @@ class SlackWorkspaces extends APIResource {
    *   );
    * ```
    */
-  update(id, params, options) {
+  update(id2, params, options) {
     const { betas, ...body } = params;
-    return this._client.post(path`/v1/organizations/claude_tag/slack_workspaces/${id}`, {
+    return this._client.post(path`/v1/organizations/claude_tag/slack_workspaces/${id2}`, {
       body,
       ...options,
       headers: buildHeaders([
@@ -14593,7 +14593,7 @@ class SlackWorkspaces extends APIResource {
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.claude_tag.slack_workspaces.update", options, {
         route: "/v1/organizations/claude_tag/slack_workspaces/{id}",
-        attributes: { "anthropic.organization.claude_tag.slack_workspace.id": id }
+        attributes: { "anthropic.organization.claude_tag.slack_workspace.id": id2 }
       })
     });
   }
@@ -21798,7 +21798,7 @@ class Turn {
     this.replacementHistory = null;
     this.createOnly = threading ? createOnlyJSON(fields) : null;
     const { system, tools, ...otherFields } = fields;
-    this.otherFields = JSON.stringify(Object.entries(definedEntries(otherFields)).sort(([a2], [b]) => a2 < b ? -1 : 1));
+    this.otherFields = JSON.stringify(Object.entries(definedEntries(otherFields)).sort(([a2], [b2]) => a2 < b2 ? -1 : 1));
   }
 }
 var ThreadState = /* @__PURE__ */ (() => {
@@ -22207,8 +22207,8 @@ function withoutCacheControl(value) {
 function startsWith(messages, prefix) {
   return prefix.length <= messages.length && prefix.every((message, i) => sameMessage(message, messages[i]));
 }
-function sameMessage(a2, b) {
-  const [left, right] = [toMessageParam(a2), toMessageParam(b)];
+function sameMessage(a2, b2) {
+  const [left, right] = [toMessageParam(a2), toMessageParam(b2)];
   const keys = Object.keys({ ...left, ...right });
   return keys.every((key) => left[key] === right[key] || JSON.stringify(left[key]) === JSON.stringify(right[key]));
 }
@@ -22444,9 +22444,9 @@ var BetaToolRunner = /* @__PURE__ */ (() => {
      * }
      */
     deferToolCall(toolUse) {
-      const id = typeof toolUse === "string" ? toolUse : toolUse.id;
-      if (__classPrivateFieldGet$1(this, _BetaToolRunner_calls, "f") && !__classPrivateFieldGet$1(this, _BetaToolRunner_calls, "f").has(id)) {
-        __classPrivateFieldGet$1(this, _BetaToolRunner_calls, "f").set(id, { status: "held" });
+      const id2 = typeof toolUse === "string" ? toolUse : toolUse.id;
+      if (__classPrivateFieldGet$1(this, _BetaToolRunner_calls, "f") && !__classPrivateFieldGet$1(this, _BetaToolRunner_calls, "f").has(id2)) {
+        __classPrivateFieldGet$1(this, _BetaToolRunner_calls, "f").set(id2, { status: "held" });
       }
     }
     /**
@@ -22832,8 +22832,8 @@ var BetaToolRunner = /* @__PURE__ */ (() => {
   return BetaToolRunner2;
 })();
 const MESSAGES_CHANGED_WHILE_COMPACTING = "Message params can't be changed while the conversation is being compacted, because the compaction response is about to replace them. Change them after this iteration instead.";
-function sameMessages(a2, b) {
-  return a2.length === b.length && a2.every((message, i) => sameMessage(message, b[i]));
+function sameMessages(a2, b2) {
+  return a2.length === b2.length && a2.every((message, i) => sameMessage(message, b2[i]));
 }
 function rejectCompactionParam(params) {
   if ("compaction" in params && params.compaction != null) {
@@ -28430,9 +28430,9 @@ function redactSensitive(body) {
   }
   if (typeof body === "object" && !Array.isArray(body)) {
     const out = {};
-    for (const [k2, v] of Object.entries(body)) {
+    for (const [k2, v2] of Object.entries(body)) {
       if (SAFE_ERROR_KEYS.has(k2))
-        out[k2] = v;
+        out[k2] = v2;
     }
     return out;
   }
@@ -29686,9 +29686,9 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
     async prepareRequest(request, { url, options }) {
       if (this._authState.tokenCache && this.apiKey == null) {
         const headers = request.headers instanceof Headers ? request.headers : new Headers(request.headers);
-        for (const [k2, v] of Object.entries(this._authState.extraHeaders)) {
+        for (const [k2, v2] of Object.entries(this._authState.extraHeaders)) {
           if (!headers.has(k2))
-            headers.set(k2, v);
+            headers.set(k2, v2);
         }
         const existing = headers.get("anthropic-beta")?.split(",").map((s2) => s2.trim());
         if (!existing?.includes(OAUTH_API_BETA_HEADER)) {
@@ -30623,74 +30623,6 @@ function parseRecommendedKind(actionLine) {
   }
   return best?.kind ?? null;
 }
-let chain = Promise.resolve();
-function serial(task) {
-  const run2 = chain.then(task);
-  chain = run2.catch((e) => console.warn("[Copilot] Hand database:", e));
-  return run2;
-}
-let changedTimer = null;
-function announceChange() {
-  if (changedTimer) return;
-  changedTimer = setTimeout(() => {
-    changedTimer = null;
-    chrome.runtime.sendMessage({ type: "HANDS_CHANGED" }).catch(() => {
-    });
-  }, 2e3);
-}
-function keepHand(rec) {
-  return serial(async () => {
-    const prev = await getTable(rec.gameId);
-    if (!rec.sb) rec.sb = prev?.levels.find((l) => l.bb === rec.bb && l.sb)?.sb ?? 0;
-    const { isNew, saved } = await saveHand(rec);
-    const table = noteHand(prev ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
-    if (!table.tournament) linkByBlinds(table, await allTournaments());
-    await putTable(table);
-    announceChange();
-  });
-}
-function linkByBlinds(table, tournaments) {
-  const slug = inferTournament(table, tournaments);
-  if (slug) {
-    table.tournament = slug;
-    table.linkedBy = "blinds";
-  }
-}
-function keepTournament(t) {
-  return serial(async () => {
-    await putTournament(mergeTournament(await getTournament(t.slug), t));
-    const tournaments = await allTournaments();
-    const recent = (await allTables()).filter((x2) => !x2.tournament && x2.lastSeen > Date.now() - 864e5);
-    for (const table of recent) {
-      linkByBlinds(table, tournaments);
-      if (table.tournament) await putTable(table);
-    }
-    announceChange();
-  });
-}
-function noteTableSeen(gameId, referrer) {
-  return serial(async () => {
-    const now = Date.now();
-    const table = await getTable(gameId) ?? emptyTable(gameId, now);
-    table.lastSeen = Math.max(table.lastSeen, now);
-    if (!table.tournament) {
-      const { lobby, fromGame } = linkFromReferrer(referrer);
-      if (lobby) {
-        table.tournament = lobby;
-        table.linkedBy = "lobby";
-      } else if (fromGame && fromGame !== gameId) {
-        const prev = await getTable(fromGame);
-        if (prev?.tournament) {
-          table.tournament = prev.tournament;
-          table.linkedBy = "moved";
-        }
-      }
-    }
-    await putTable(table);
-    announceChange();
-    return table.tournament ?? null;
-  });
-}
 const getDefaultsFromPostinstall = () => void 0;
 var define_process_env_default = {};
 /**
@@ -31344,18 +31276,18 @@ function replaceTemplate(template, data) {
     return template;
   }
 }
-function deepEqual(a2, b) {
-  if (a2 === b) {
+function deepEqual(a2, b2) {
+  if (a2 === b2) {
     return true;
   }
   const aKeys = Object.keys(a2);
-  const bKeys = Object.keys(b);
+  const bKeys = Object.keys(b2);
   for (const k2 of aKeys) {
     if (!bKeys.includes(k2)) {
       return false;
     }
     const aProp = a2[k2];
-    const bProp = b[k2];
+    const bProp = b2[k2];
     if (isObject(aProp) && isObject(bProp)) {
       if (!deepEqual(aProp, bProp)) {
         return false;
@@ -35654,15 +35586,15 @@ class AuthImpl {
     }
     return this.redirectPersistenceManager;
   }
-  async _redirectUserForId(id) {
+  async _redirectUserForId(id2) {
     if (this._isInitialized) {
       await this.queue(async () => {
       });
     }
-    if (this._currentUser?._redirectEventId === id) {
+    if (this._currentUser?._redirectEventId === id2) {
       return this._currentUser;
     }
-    if (this.redirectUser?._redirectEventId === id) {
+    if (this.redirectUser?._redirectEventId === id2) {
       return this.redirectUser;
     }
     return null;
@@ -38202,8 +38134,8 @@ var Integer;
     d2.prototype = new c2();
     d2.prototype.constructor = d2;
     d2.D = function(f2, e, g) {
-      for (var b = Array(arguments.length - 2), r2 = 2; r2 < arguments.length; r2++) b[r2 - 2] = arguments[r2];
-      return a2.prototype[e].apply(f2, b);
+      for (var b2 = Array(arguments.length - 2), r2 = 2; r2 < arguments.length; r2++) b2[r2 - 2] = arguments[r2];
+      return a2.prototype[e].apply(f2, b2);
     };
   }
   function l() {
@@ -38233,136 +38165,136 @@ var Integer;
     a2 = d2.g[0];
     c2 = d2.g[1];
     e = d2.g[2];
-    let g = d2.g[3], b;
-    b = a2 + (g ^ c2 & (e ^ g)) + f2[0] + 3614090360 & 4294967295;
-    a2 = c2 + (b << 7 & 4294967295 | b >>> 25);
-    b = g + (e ^ a2 & (c2 ^ e)) + f2[1] + 3905402710 & 4294967295;
-    g = a2 + (b << 12 & 4294967295 | b >>> 20);
-    b = e + (c2 ^ g & (a2 ^ c2)) + f2[2] + 606105819 & 4294967295;
-    e = g + (b << 17 & 4294967295 | b >>> 15);
-    b = c2 + (a2 ^ e & (g ^ a2)) + f2[3] + 3250441966 & 4294967295;
-    c2 = e + (b << 22 & 4294967295 | b >>> 10);
-    b = a2 + (g ^ c2 & (e ^ g)) + f2[4] + 4118548399 & 4294967295;
-    a2 = c2 + (b << 7 & 4294967295 | b >>> 25);
-    b = g + (e ^ a2 & (c2 ^ e)) + f2[5] + 1200080426 & 4294967295;
-    g = a2 + (b << 12 & 4294967295 | b >>> 20);
-    b = e + (c2 ^ g & (a2 ^ c2)) + f2[6] + 2821735955 & 4294967295;
-    e = g + (b << 17 & 4294967295 | b >>> 15);
-    b = c2 + (a2 ^ e & (g ^ a2)) + f2[7] + 4249261313 & 4294967295;
-    c2 = e + (b << 22 & 4294967295 | b >>> 10);
-    b = a2 + (g ^ c2 & (e ^ g)) + f2[8] + 1770035416 & 4294967295;
-    a2 = c2 + (b << 7 & 4294967295 | b >>> 25);
-    b = g + (e ^ a2 & (c2 ^ e)) + f2[9] + 2336552879 & 4294967295;
-    g = a2 + (b << 12 & 4294967295 | b >>> 20);
-    b = e + (c2 ^ g & (a2 ^ c2)) + f2[10] + 4294925233 & 4294967295;
-    e = g + (b << 17 & 4294967295 | b >>> 15);
-    b = c2 + (a2 ^ e & (g ^ a2)) + f2[11] + 2304563134 & 4294967295;
-    c2 = e + (b << 22 & 4294967295 | b >>> 10);
-    b = a2 + (g ^ c2 & (e ^ g)) + f2[12] + 1804603682 & 4294967295;
-    a2 = c2 + (b << 7 & 4294967295 | b >>> 25);
-    b = g + (e ^ a2 & (c2 ^ e)) + f2[13] + 4254626195 & 4294967295;
-    g = a2 + (b << 12 & 4294967295 | b >>> 20);
-    b = e + (c2 ^ g & (a2 ^ c2)) + f2[14] + 2792965006 & 4294967295;
-    e = g + (b << 17 & 4294967295 | b >>> 15);
-    b = c2 + (a2 ^ e & (g ^ a2)) + f2[15] + 1236535329 & 4294967295;
-    c2 = e + (b << 22 & 4294967295 | b >>> 10);
-    b = a2 + (e ^ g & (c2 ^ e)) + f2[1] + 4129170786 & 4294967295;
-    a2 = c2 + (b << 5 & 4294967295 | b >>> 27);
-    b = g + (c2 ^ e & (a2 ^ c2)) + f2[6] + 3225465664 & 4294967295;
-    g = a2 + (b << 9 & 4294967295 | b >>> 23);
-    b = e + (a2 ^ c2 & (g ^ a2)) + f2[11] + 643717713 & 4294967295;
-    e = g + (b << 14 & 4294967295 | b >>> 18);
-    b = c2 + (g ^ a2 & (e ^ g)) + f2[0] + 3921069994 & 4294967295;
-    c2 = e + (b << 20 & 4294967295 | b >>> 12);
-    b = a2 + (e ^ g & (c2 ^ e)) + f2[5] + 3593408605 & 4294967295;
-    a2 = c2 + (b << 5 & 4294967295 | b >>> 27);
-    b = g + (c2 ^ e & (a2 ^ c2)) + f2[10] + 38016083 & 4294967295;
-    g = a2 + (b << 9 & 4294967295 | b >>> 23);
-    b = e + (a2 ^ c2 & (g ^ a2)) + f2[15] + 3634488961 & 4294967295;
-    e = g + (b << 14 & 4294967295 | b >>> 18);
-    b = c2 + (g ^ a2 & (e ^ g)) + f2[4] + 3889429448 & 4294967295;
-    c2 = e + (b << 20 & 4294967295 | b >>> 12);
-    b = a2 + (e ^ g & (c2 ^ e)) + f2[9] + 568446438 & 4294967295;
-    a2 = c2 + (b << 5 & 4294967295 | b >>> 27);
-    b = g + (c2 ^ e & (a2 ^ c2)) + f2[14] + 3275163606 & 4294967295;
-    g = a2 + (b << 9 & 4294967295 | b >>> 23);
-    b = e + (a2 ^ c2 & (g ^ a2)) + f2[3] + 4107603335 & 4294967295;
-    e = g + (b << 14 & 4294967295 | b >>> 18);
-    b = c2 + (g ^ a2 & (e ^ g)) + f2[8] + 1163531501 & 4294967295;
-    c2 = e + (b << 20 & 4294967295 | b >>> 12);
-    b = a2 + (e ^ g & (c2 ^ e)) + f2[13] + 2850285829 & 4294967295;
-    a2 = c2 + (b << 5 & 4294967295 | b >>> 27);
-    b = g + (c2 ^ e & (a2 ^ c2)) + f2[2] + 4243563512 & 4294967295;
-    g = a2 + (b << 9 & 4294967295 | b >>> 23);
-    b = e + (a2 ^ c2 & (g ^ a2)) + f2[7] + 1735328473 & 4294967295;
-    e = g + (b << 14 & 4294967295 | b >>> 18);
-    b = c2 + (g ^ a2 & (e ^ g)) + f2[12] + 2368359562 & 4294967295;
-    c2 = e + (b << 20 & 4294967295 | b >>> 12);
-    b = a2 + (c2 ^ e ^ g) + f2[5] + 4294588738 & 4294967295;
-    a2 = c2 + (b << 4 & 4294967295 | b >>> 28);
-    b = g + (a2 ^ c2 ^ e) + f2[8] + 2272392833 & 4294967295;
-    g = a2 + (b << 11 & 4294967295 | b >>> 21);
-    b = e + (g ^ a2 ^ c2) + f2[11] + 1839030562 & 4294967295;
-    e = g + (b << 16 & 4294967295 | b >>> 16);
-    b = c2 + (e ^ g ^ a2) + f2[14] + 4259657740 & 4294967295;
-    c2 = e + (b << 23 & 4294967295 | b >>> 9);
-    b = a2 + (c2 ^ e ^ g) + f2[1] + 2763975236 & 4294967295;
-    a2 = c2 + (b << 4 & 4294967295 | b >>> 28);
-    b = g + (a2 ^ c2 ^ e) + f2[4] + 1272893353 & 4294967295;
-    g = a2 + (b << 11 & 4294967295 | b >>> 21);
-    b = e + (g ^ a2 ^ c2) + f2[7] + 4139469664 & 4294967295;
-    e = g + (b << 16 & 4294967295 | b >>> 16);
-    b = c2 + (e ^ g ^ a2) + f2[10] + 3200236656 & 4294967295;
-    c2 = e + (b << 23 & 4294967295 | b >>> 9);
-    b = a2 + (c2 ^ e ^ g) + f2[13] + 681279174 & 4294967295;
-    a2 = c2 + (b << 4 & 4294967295 | b >>> 28);
-    b = g + (a2 ^ c2 ^ e) + f2[0] + 3936430074 & 4294967295;
-    g = a2 + (b << 11 & 4294967295 | b >>> 21);
-    b = e + (g ^ a2 ^ c2) + f2[3] + 3572445317 & 4294967295;
-    e = g + (b << 16 & 4294967295 | b >>> 16);
-    b = c2 + (e ^ g ^ a2) + f2[6] + 76029189 & 4294967295;
-    c2 = e + (b << 23 & 4294967295 | b >>> 9);
-    b = a2 + (c2 ^ e ^ g) + f2[9] + 3654602809 & 4294967295;
-    a2 = c2 + (b << 4 & 4294967295 | b >>> 28);
-    b = g + (a2 ^ c2 ^ e) + f2[12] + 3873151461 & 4294967295;
-    g = a2 + (b << 11 & 4294967295 | b >>> 21);
-    b = e + (g ^ a2 ^ c2) + f2[15] + 530742520 & 4294967295;
-    e = g + (b << 16 & 4294967295 | b >>> 16);
-    b = c2 + (e ^ g ^ a2) + f2[2] + 3299628645 & 4294967295;
-    c2 = e + (b << 23 & 4294967295 | b >>> 9);
-    b = a2 + (e ^ (c2 | ~g)) + f2[0] + 4096336452 & 4294967295;
-    a2 = c2 + (b << 6 & 4294967295 | b >>> 26);
-    b = g + (c2 ^ (a2 | ~e)) + f2[7] + 1126891415 & 4294967295;
-    g = a2 + (b << 10 & 4294967295 | b >>> 22);
-    b = e + (a2 ^ (g | ~c2)) + f2[14] + 2878612391 & 4294967295;
-    e = g + (b << 15 & 4294967295 | b >>> 17);
-    b = c2 + (g ^ (e | ~a2)) + f2[5] + 4237533241 & 4294967295;
-    c2 = e + (b << 21 & 4294967295 | b >>> 11);
-    b = a2 + (e ^ (c2 | ~g)) + f2[12] + 1700485571 & 4294967295;
-    a2 = c2 + (b << 6 & 4294967295 | b >>> 26);
-    b = g + (c2 ^ (a2 | ~e)) + f2[3] + 2399980690 & 4294967295;
-    g = a2 + (b << 10 & 4294967295 | b >>> 22);
-    b = e + (a2 ^ (g | ~c2)) + f2[10] + 4293915773 & 4294967295;
-    e = g + (b << 15 & 4294967295 | b >>> 17);
-    b = c2 + (g ^ (e | ~a2)) + f2[1] + 2240044497 & 4294967295;
-    c2 = e + (b << 21 & 4294967295 | b >>> 11);
-    b = a2 + (e ^ (c2 | ~g)) + f2[8] + 1873313359 & 4294967295;
-    a2 = c2 + (b << 6 & 4294967295 | b >>> 26);
-    b = g + (c2 ^ (a2 | ~e)) + f2[15] + 4264355552 & 4294967295;
-    g = a2 + (b << 10 & 4294967295 | b >>> 22);
-    b = e + (a2 ^ (g | ~c2)) + f2[6] + 2734768916 & 4294967295;
-    e = g + (b << 15 & 4294967295 | b >>> 17);
-    b = c2 + (g ^ (e | ~a2)) + f2[13] + 1309151649 & 4294967295;
-    c2 = e + (b << 21 & 4294967295 | b >>> 11);
-    b = a2 + (e ^ (c2 | ~g)) + f2[4] + 4149444226 & 4294967295;
-    a2 = c2 + (b << 6 & 4294967295 | b >>> 26);
-    b = g + (c2 ^ (a2 | ~e)) + f2[11] + 3174756917 & 4294967295;
-    g = a2 + (b << 10 & 4294967295 | b >>> 22);
-    b = e + (a2 ^ (g | ~c2)) + f2[2] + 718787259 & 4294967295;
-    e = g + (b << 15 & 4294967295 | b >>> 17);
-    b = c2 + (g ^ (e | ~a2)) + f2[9] + 3951481745 & 4294967295;
+    let g = d2.g[3], b2;
+    b2 = a2 + (g ^ c2 & (e ^ g)) + f2[0] + 3614090360 & 4294967295;
+    a2 = c2 + (b2 << 7 & 4294967295 | b2 >>> 25);
+    b2 = g + (e ^ a2 & (c2 ^ e)) + f2[1] + 3905402710 & 4294967295;
+    g = a2 + (b2 << 12 & 4294967295 | b2 >>> 20);
+    b2 = e + (c2 ^ g & (a2 ^ c2)) + f2[2] + 606105819 & 4294967295;
+    e = g + (b2 << 17 & 4294967295 | b2 >>> 15);
+    b2 = c2 + (a2 ^ e & (g ^ a2)) + f2[3] + 3250441966 & 4294967295;
+    c2 = e + (b2 << 22 & 4294967295 | b2 >>> 10);
+    b2 = a2 + (g ^ c2 & (e ^ g)) + f2[4] + 4118548399 & 4294967295;
+    a2 = c2 + (b2 << 7 & 4294967295 | b2 >>> 25);
+    b2 = g + (e ^ a2 & (c2 ^ e)) + f2[5] + 1200080426 & 4294967295;
+    g = a2 + (b2 << 12 & 4294967295 | b2 >>> 20);
+    b2 = e + (c2 ^ g & (a2 ^ c2)) + f2[6] + 2821735955 & 4294967295;
+    e = g + (b2 << 17 & 4294967295 | b2 >>> 15);
+    b2 = c2 + (a2 ^ e & (g ^ a2)) + f2[7] + 4249261313 & 4294967295;
+    c2 = e + (b2 << 22 & 4294967295 | b2 >>> 10);
+    b2 = a2 + (g ^ c2 & (e ^ g)) + f2[8] + 1770035416 & 4294967295;
+    a2 = c2 + (b2 << 7 & 4294967295 | b2 >>> 25);
+    b2 = g + (e ^ a2 & (c2 ^ e)) + f2[9] + 2336552879 & 4294967295;
+    g = a2 + (b2 << 12 & 4294967295 | b2 >>> 20);
+    b2 = e + (c2 ^ g & (a2 ^ c2)) + f2[10] + 4294925233 & 4294967295;
+    e = g + (b2 << 17 & 4294967295 | b2 >>> 15);
+    b2 = c2 + (a2 ^ e & (g ^ a2)) + f2[11] + 2304563134 & 4294967295;
+    c2 = e + (b2 << 22 & 4294967295 | b2 >>> 10);
+    b2 = a2 + (g ^ c2 & (e ^ g)) + f2[12] + 1804603682 & 4294967295;
+    a2 = c2 + (b2 << 7 & 4294967295 | b2 >>> 25);
+    b2 = g + (e ^ a2 & (c2 ^ e)) + f2[13] + 4254626195 & 4294967295;
+    g = a2 + (b2 << 12 & 4294967295 | b2 >>> 20);
+    b2 = e + (c2 ^ g & (a2 ^ c2)) + f2[14] + 2792965006 & 4294967295;
+    e = g + (b2 << 17 & 4294967295 | b2 >>> 15);
+    b2 = c2 + (a2 ^ e & (g ^ a2)) + f2[15] + 1236535329 & 4294967295;
+    c2 = e + (b2 << 22 & 4294967295 | b2 >>> 10);
+    b2 = a2 + (e ^ g & (c2 ^ e)) + f2[1] + 4129170786 & 4294967295;
+    a2 = c2 + (b2 << 5 & 4294967295 | b2 >>> 27);
+    b2 = g + (c2 ^ e & (a2 ^ c2)) + f2[6] + 3225465664 & 4294967295;
+    g = a2 + (b2 << 9 & 4294967295 | b2 >>> 23);
+    b2 = e + (a2 ^ c2 & (g ^ a2)) + f2[11] + 643717713 & 4294967295;
+    e = g + (b2 << 14 & 4294967295 | b2 >>> 18);
+    b2 = c2 + (g ^ a2 & (e ^ g)) + f2[0] + 3921069994 & 4294967295;
+    c2 = e + (b2 << 20 & 4294967295 | b2 >>> 12);
+    b2 = a2 + (e ^ g & (c2 ^ e)) + f2[5] + 3593408605 & 4294967295;
+    a2 = c2 + (b2 << 5 & 4294967295 | b2 >>> 27);
+    b2 = g + (c2 ^ e & (a2 ^ c2)) + f2[10] + 38016083 & 4294967295;
+    g = a2 + (b2 << 9 & 4294967295 | b2 >>> 23);
+    b2 = e + (a2 ^ c2 & (g ^ a2)) + f2[15] + 3634488961 & 4294967295;
+    e = g + (b2 << 14 & 4294967295 | b2 >>> 18);
+    b2 = c2 + (g ^ a2 & (e ^ g)) + f2[4] + 3889429448 & 4294967295;
+    c2 = e + (b2 << 20 & 4294967295 | b2 >>> 12);
+    b2 = a2 + (e ^ g & (c2 ^ e)) + f2[9] + 568446438 & 4294967295;
+    a2 = c2 + (b2 << 5 & 4294967295 | b2 >>> 27);
+    b2 = g + (c2 ^ e & (a2 ^ c2)) + f2[14] + 3275163606 & 4294967295;
+    g = a2 + (b2 << 9 & 4294967295 | b2 >>> 23);
+    b2 = e + (a2 ^ c2 & (g ^ a2)) + f2[3] + 4107603335 & 4294967295;
+    e = g + (b2 << 14 & 4294967295 | b2 >>> 18);
+    b2 = c2 + (g ^ a2 & (e ^ g)) + f2[8] + 1163531501 & 4294967295;
+    c2 = e + (b2 << 20 & 4294967295 | b2 >>> 12);
+    b2 = a2 + (e ^ g & (c2 ^ e)) + f2[13] + 2850285829 & 4294967295;
+    a2 = c2 + (b2 << 5 & 4294967295 | b2 >>> 27);
+    b2 = g + (c2 ^ e & (a2 ^ c2)) + f2[2] + 4243563512 & 4294967295;
+    g = a2 + (b2 << 9 & 4294967295 | b2 >>> 23);
+    b2 = e + (a2 ^ c2 & (g ^ a2)) + f2[7] + 1735328473 & 4294967295;
+    e = g + (b2 << 14 & 4294967295 | b2 >>> 18);
+    b2 = c2 + (g ^ a2 & (e ^ g)) + f2[12] + 2368359562 & 4294967295;
+    c2 = e + (b2 << 20 & 4294967295 | b2 >>> 12);
+    b2 = a2 + (c2 ^ e ^ g) + f2[5] + 4294588738 & 4294967295;
+    a2 = c2 + (b2 << 4 & 4294967295 | b2 >>> 28);
+    b2 = g + (a2 ^ c2 ^ e) + f2[8] + 2272392833 & 4294967295;
+    g = a2 + (b2 << 11 & 4294967295 | b2 >>> 21);
+    b2 = e + (g ^ a2 ^ c2) + f2[11] + 1839030562 & 4294967295;
+    e = g + (b2 << 16 & 4294967295 | b2 >>> 16);
+    b2 = c2 + (e ^ g ^ a2) + f2[14] + 4259657740 & 4294967295;
+    c2 = e + (b2 << 23 & 4294967295 | b2 >>> 9);
+    b2 = a2 + (c2 ^ e ^ g) + f2[1] + 2763975236 & 4294967295;
+    a2 = c2 + (b2 << 4 & 4294967295 | b2 >>> 28);
+    b2 = g + (a2 ^ c2 ^ e) + f2[4] + 1272893353 & 4294967295;
+    g = a2 + (b2 << 11 & 4294967295 | b2 >>> 21);
+    b2 = e + (g ^ a2 ^ c2) + f2[7] + 4139469664 & 4294967295;
+    e = g + (b2 << 16 & 4294967295 | b2 >>> 16);
+    b2 = c2 + (e ^ g ^ a2) + f2[10] + 3200236656 & 4294967295;
+    c2 = e + (b2 << 23 & 4294967295 | b2 >>> 9);
+    b2 = a2 + (c2 ^ e ^ g) + f2[13] + 681279174 & 4294967295;
+    a2 = c2 + (b2 << 4 & 4294967295 | b2 >>> 28);
+    b2 = g + (a2 ^ c2 ^ e) + f2[0] + 3936430074 & 4294967295;
+    g = a2 + (b2 << 11 & 4294967295 | b2 >>> 21);
+    b2 = e + (g ^ a2 ^ c2) + f2[3] + 3572445317 & 4294967295;
+    e = g + (b2 << 16 & 4294967295 | b2 >>> 16);
+    b2 = c2 + (e ^ g ^ a2) + f2[6] + 76029189 & 4294967295;
+    c2 = e + (b2 << 23 & 4294967295 | b2 >>> 9);
+    b2 = a2 + (c2 ^ e ^ g) + f2[9] + 3654602809 & 4294967295;
+    a2 = c2 + (b2 << 4 & 4294967295 | b2 >>> 28);
+    b2 = g + (a2 ^ c2 ^ e) + f2[12] + 3873151461 & 4294967295;
+    g = a2 + (b2 << 11 & 4294967295 | b2 >>> 21);
+    b2 = e + (g ^ a2 ^ c2) + f2[15] + 530742520 & 4294967295;
+    e = g + (b2 << 16 & 4294967295 | b2 >>> 16);
+    b2 = c2 + (e ^ g ^ a2) + f2[2] + 3299628645 & 4294967295;
+    c2 = e + (b2 << 23 & 4294967295 | b2 >>> 9);
+    b2 = a2 + (e ^ (c2 | ~g)) + f2[0] + 4096336452 & 4294967295;
+    a2 = c2 + (b2 << 6 & 4294967295 | b2 >>> 26);
+    b2 = g + (c2 ^ (a2 | ~e)) + f2[7] + 1126891415 & 4294967295;
+    g = a2 + (b2 << 10 & 4294967295 | b2 >>> 22);
+    b2 = e + (a2 ^ (g | ~c2)) + f2[14] + 2878612391 & 4294967295;
+    e = g + (b2 << 15 & 4294967295 | b2 >>> 17);
+    b2 = c2 + (g ^ (e | ~a2)) + f2[5] + 4237533241 & 4294967295;
+    c2 = e + (b2 << 21 & 4294967295 | b2 >>> 11);
+    b2 = a2 + (e ^ (c2 | ~g)) + f2[12] + 1700485571 & 4294967295;
+    a2 = c2 + (b2 << 6 & 4294967295 | b2 >>> 26);
+    b2 = g + (c2 ^ (a2 | ~e)) + f2[3] + 2399980690 & 4294967295;
+    g = a2 + (b2 << 10 & 4294967295 | b2 >>> 22);
+    b2 = e + (a2 ^ (g | ~c2)) + f2[10] + 4293915773 & 4294967295;
+    e = g + (b2 << 15 & 4294967295 | b2 >>> 17);
+    b2 = c2 + (g ^ (e | ~a2)) + f2[1] + 2240044497 & 4294967295;
+    c2 = e + (b2 << 21 & 4294967295 | b2 >>> 11);
+    b2 = a2 + (e ^ (c2 | ~g)) + f2[8] + 1873313359 & 4294967295;
+    a2 = c2 + (b2 << 6 & 4294967295 | b2 >>> 26);
+    b2 = g + (c2 ^ (a2 | ~e)) + f2[15] + 4264355552 & 4294967295;
+    g = a2 + (b2 << 10 & 4294967295 | b2 >>> 22);
+    b2 = e + (a2 ^ (g | ~c2)) + f2[6] + 2734768916 & 4294967295;
+    e = g + (b2 << 15 & 4294967295 | b2 >>> 17);
+    b2 = c2 + (g ^ (e | ~a2)) + f2[13] + 1309151649 & 4294967295;
+    c2 = e + (b2 << 21 & 4294967295 | b2 >>> 11);
+    b2 = a2 + (e ^ (c2 | ~g)) + f2[4] + 4149444226 & 4294967295;
+    a2 = c2 + (b2 << 6 & 4294967295 | b2 >>> 26);
+    b2 = g + (c2 ^ (a2 | ~e)) + f2[11] + 3174756917 & 4294967295;
+    g = a2 + (b2 << 10 & 4294967295 | b2 >>> 22);
+    b2 = e + (a2 ^ (g | ~c2)) + f2[2] + 718787259 & 4294967295;
+    e = g + (b2 << 15 & 4294967295 | b2 >>> 17);
+    b2 = c2 + (g ^ (e | ~a2)) + f2[9] + 3951481745 & 4294967295;
     d2.g[0] = d2.g[0] + a2 & 4294967295;
-    d2.g[1] = d2.g[1] + (e + (b << 21 & 4294967295 | b >>> 11)) & 4294967295;
+    d2.g[1] = d2.g[1] + (e + (b2 << 21 & 4294967295 | b2 >>> 11)) & 4294967295;
     d2.g[2] = d2.g[2] + e & 4294967295;
     d2.g[3] = d2.g[3] + g & 4294967295;
   }
@@ -38420,9 +38352,9 @@ var Integer;
       return new t([a2 | 0], a2 < 0 ? -1 : 0);
     }) : new t([d2 | 0], d2 < 0 ? -1 : 0);
   }
-  function v(d2) {
+  function v2(d2) {
     if (isNaN(d2) || !isFinite(d2)) return w2;
-    if (d2 < 0) return x2(v(-d2));
+    if (d2 < 0) return x2(v2(-d2));
     const a2 = [];
     let c2 = 1;
     for (let f2 = 0; d2 >= c2; f2++) a2[f2] = d2 / c2 | 0, c2 *= 4294967296;
@@ -38434,12 +38366,12 @@ var Integer;
     if (a2 < 2 || 36 < a2) throw Error("radix out of range: " + a2);
     if (d2.charAt(0) == "-") return x2(y2(d2.substring(1), a2));
     if (d2.indexOf("-") >= 0) throw Error('number format error: interior "-" character');
-    const c2 = v(Math.pow(a2, 8));
+    const c2 = v2(Math.pow(a2, 8));
     let f2 = w2;
     for (let g = 0; g < d2.length; g += 8) {
       var e = Math.min(8, d2.length - g);
-      const b = parseInt(d2.substring(g, g + e), a2);
-      e < 8 ? (e = v(Math.pow(a2, e)), f2 = f2.j(e).add(v(b))) : (f2 = f2.j(c2), f2 = f2.add(v(b)));
+      const b2 = parseInt(d2.substring(g, g + e), a2);
+      e < 8 ? (e = v2(Math.pow(a2, e)), f2 = f2.j(e).add(v2(b2))) : (f2 = f2.j(c2), f2 = f2.add(v2(b2)));
     }
     return f2;
   }
@@ -38460,7 +38392,7 @@ var Integer;
     if (d2 < 2 || 36 < d2) throw Error("radix out of range: " + d2);
     if (C2(this)) return "0";
     if (B(this)) return "-" + x2(this).toString(d2);
-    const a2 = v(Math.pow(d2, 6));
+    const a2 = v2(Math.pow(d2, 6));
     var c2 = this;
     let f2 = "";
     for (; ; ) {
@@ -38500,11 +38432,11 @@ var Integer;
     const a2 = Math.max(this.g.length, d2.g.length), c2 = [];
     let f2 = 0;
     for (let e = 0; e <= a2; e++) {
-      let g = f2 + (this.i(e) & 65535) + (d2.i(e) & 65535), b = (g >>> 16) + (this.i(e) >>> 16) + (d2.i(e) >>> 16);
-      f2 = b >>> 16;
+      let g = f2 + (this.i(e) & 65535) + (d2.i(e) & 65535), b2 = (g >>> 16) + (this.i(e) >>> 16) + (d2.i(e) >>> 16);
+      f2 = b2 >>> 16;
       g &= 65535;
-      b &= 65535;
-      c2[e] = b << 16 | g;
+      b2 &= 65535;
+      c2[e] = b2 << 16 | g;
     }
     return new t(c2, c2[c2.length - 1] & -2147483648 ? -1 : 0);
   };
@@ -38515,16 +38447,16 @@ var Integer;
     if (C2(this) || C2(d2)) return w2;
     if (B(this)) return B(d2) ? x2(this).j(x2(d2)) : x2(x2(this).j(d2));
     if (B(d2)) return x2(this.j(x2(d2)));
-    if (this.l(A2) < 0 && d2.l(A2) < 0) return v(this.m() * d2.m());
+    if (this.l(A2) < 0 && d2.l(A2) < 0) return v2(this.m() * d2.m());
     const a2 = this.g.length + d2.g.length, c2 = [];
     for (var f2 = 0; f2 < 2 * a2; f2++) c2[f2] = 0;
     for (f2 = 0; f2 < this.g.length; f2++) for (let e = 0; e < d2.g.length; e++) {
-      const g = this.i(f2) >>> 16, b = this.i(f2) & 65535, r2 = d2.i(e) >>> 16, E2 = d2.i(e) & 65535;
-      c2[2 * f2 + 2 * e] += b * E2;
+      const g = this.i(f2) >>> 16, b2 = this.i(f2) & 65535, r2 = d2.i(e) >>> 16, E2 = d2.i(e) & 65535;
+      c2[2 * f2 + 2 * e] += b2 * E2;
       G(c2, 2 * f2 + 2 * e);
       c2[2 * f2 + 2 * e + 1] += g * E2;
       G(c2, 2 * f2 + 2 * e + 1);
-      c2[2 * f2 + 2 * e + 1] += b * r2;
+      c2[2 * f2 + 2 * e + 1] += b2 * r2;
       G(c2, 2 * f2 + 2 * e + 1);
       c2[2 * f2 + 2 * e + 2] += g * r2;
       G(c2, 2 * f2 + 2 * e + 2);
@@ -38551,8 +38483,8 @@ var Integer;
       var e = J(c2, 1), g = J(f2, 1);
       f2 = J(f2, 2);
       for (c2 = J(c2, 2); !C2(f2); ) {
-        var b = g.add(f2);
-        b.l(d2) <= 0 && (e = e.add(c2), g = b);
+        var b2 = g.add(f2);
+        b2.l(d2) <= 0 && (e = e.add(c2), g = b2);
         f2 = J(f2, 1);
         c2 = J(c2, 1);
       }
@@ -38563,11 +38495,11 @@ var Integer;
       c2 = Math.max(1, Math.floor(d2.m() / a2.m()));
       f2 = Math.ceil(Math.log(c2) / Math.LN2);
       f2 = f2 <= 48 ? 1 : Math.pow(2, f2 - 48);
-      g = v(c2);
-      for (b = g.j(a2); B(b) || b.l(d2) > 0; ) c2 -= f2, g = v(c2), b = g.j(a2);
+      g = v2(c2);
+      for (b2 = g.j(a2); B(b2) || b2.l(d2) > 0; ) c2 -= f2, g = v2(c2), b2 = g.j(a2);
       C2(g) && (g = z2);
       e = e.add(g);
-      d2 = F2(d2, b);
+      d2 = F2(d2, b2);
     }
     return new H2(e, d2);
   }
@@ -38611,7 +38543,7 @@ var Integer;
   t.prototype.toNumber = t.prototype.m;
   t.prototype.toString = t.prototype.toString;
   t.prototype.getBits = t.prototype.i;
-  t.fromNumber = v;
+  t.fromNumber = v2;
   t.fromString = y2;
   Integer = t;
 }).apply(typeof commonjsGlobal !== "undefined" ? commonjsGlobal : typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : {});
@@ -39459,6 +39391,9 @@ function Y(e, t, r2) {
 function __PRIVATE_validateDocumentPath(e) {
   if (!S.isDocumentKey(e)) throw new k(x.INVALID_ARGUMENT, `Invalid document reference. Document references must have an even number of segments, but ${e} has ${e.length}.`);
 }
+function __PRIVATE_validateCollectionPath(e) {
+  if (S.isDocumentKey(e)) throw new k(x.INVALID_ARGUMENT, `Invalid collection reference. Collection references must have an odd number of segments, but ${e} has ${e.length}.`);
+}
 function E(e) {
   return "object" == typeof e && null !== e && (Object.getPrototypeOf(e) === Object.prototype || null === Object.getPrototypeOf(e));
 }
@@ -39537,6 +39472,25 @@ function __PRIVATE_generateUniqueDebugId() {
   return null === pe ? pe = function __PRIVATE_generateInitialUniqueDebugId() {
     return 268435456 + Math.round(2147483648 * Math.random());
   }() : pe++, "0x" + pe.toString(16);
+}
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+function tt(e) {
+  return null == e;
 }
 function __PRIVATE_isNegativeZero(e) {
   return 0 === e && 1 / e == -1 / 0;
@@ -40800,7 +40754,7 @@ function __PRIVATE_getLocalWriteTime(e) {
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-const Oe = "__type__", Me = "__vector__", qe = "value", Le = "server_timestamp", Ue = "__min__", $e = "__max__", ke = "__regex__", je = "pattern", Ke = "options", ze = "__oid__", We = "__int__", Ge = "__decimal128__", Je = "__request_timestamp__", He = "seconds", Ye = "increment", Xe = "__binary__";
+const Oe = "__type__", Me = "__vector__", qe = "value", Le = "server_timestamp", Ue = "__min__", $e = "__max__", ke = "__regex__", je = "pattern", Ke = "options", ze = "__oid__", We = "__int__", Ge = "__decimal128__", Je = "__request_timestamp__", He = "seconds", Ye = "increment", Xe = "__binary__", Ze = {};
 var at, _t;
 (_t = at || (at = {})).xt = "regexValue", _t.Dt = "bsonObjectIdValue", _t.Nt = "int32Value", _t.St = "decimal128Value", _t.Ct = "bsonTimestampValue", _t.Bt = "bsonBinaryValue", _t.Qt = "minKeyValue", _t.Ot = "maxKeyValue", _t.Mt = "maxValue", _t.qt = "vectorValue", _t.Lt = "serverTimestampValue", _t.Ut = "regularMapValue";
 const lt = {
@@ -40933,6 +40887,81 @@ function __PRIVATE_valueEquals(e, t, r2) {
       });
   }
 }
+function __PRIVATE_arrayValueContains(e, t) {
+  return void 0 !== (e.values || []).find((e2) => __PRIVATE_valueEquals(e2, t));
+}
+function __PRIVATE_valueCompare(e, t) {
+  if (e === t) return 0;
+  const r2 = __PRIVATE_typeOrder(e), n2 = __PRIVATE_typeOrder(t);
+  if (r2 !== n2) return __PRIVATE_primitiveComparator(r2, n2);
+  switch (r2) {
+    case 0:
+    case 1:
+    case 16:
+    case 9007199254740991:
+      return 0;
+    case 2:
+      return __PRIVATE_primitiveComparator(e.booleanValue, t.booleanValue);
+    case 3:
+      return __PRIVATE_compareNumbers(e, t);
+    case 4:
+      return __PRIVATE_compareTimestamps(e.timestampValue, t.timestampValue);
+    case 6:
+      return __PRIVATE_compareTimestamps(__PRIVATE_getLocalWriteTime(e), __PRIVATE_getLocalWriteTime(t));
+    case 7:
+      return __PRIVATE_compareUtf8Strings(e.stringValue, t.stringValue);
+    case 8:
+      return __PRIVATE_compareBlobsAndSubtype(e, t);
+    case 9:
+      return function __PRIVATE_compareReferences(e2, t2) {
+        const r3 = e2.split("/"), n3 = t2.split("/");
+        for (let e3 = 0; e3 < r3.length && e3 < n3.length; e3++) {
+          const t3 = __PRIVATE_primitiveComparator(r3[e3], n3[e3]);
+          if (0 !== t3) return t3;
+        }
+        return __PRIVATE_primitiveComparator(r3.length, n3.length);
+      }(e.referenceValue, t.referenceValue);
+    case 11:
+      return function __PRIVATE_compareGeoPoints(e2, t2) {
+        const r3 = __PRIVATE_primitiveComparator(__PRIVATE_normalizeNumber(e2.latitude), __PRIVATE_normalizeNumber(t2.latitude));
+        if (0 !== r3) return r3;
+        return __PRIVATE_primitiveComparator(__PRIVATE_normalizeNumber(e2.longitude), __PRIVATE_normalizeNumber(t2.longitude));
+      }(e.geoPointValue, t.geoPointValue);
+    case 13:
+      return __PRIVATE_compareArrays(e.arrayValue, t.arrayValue);
+    case 14:
+      return function __PRIVATE_compareVectors(e2, t2) {
+        const r3 = e2.fields || {}, n3 = t2.fields || {}, i = r3[qe]?.arrayValue, s2 = n3[qe]?.arrayValue, o2 = __PRIVATE_primitiveComparator(i?.values?.length || 0, s2?.values?.length || 0);
+        if (0 !== o2) return o2;
+        return __PRIVATE_compareArrays(i, s2);
+      }(e.mapValue, t.mapValue);
+    case 15:
+      return function __PRIVATE_compareMaps(e2, t2) {
+        if (e2 === Ze && t2 === Ze) return 0;
+        if (e2 === Ze) return 1;
+        if (t2 === Ze) return -1;
+        const r3 = e2.fields || {}, n3 = Object.keys(r3), i = t2.fields || {}, s2 = Object.keys(i);
+        n3.sort(), s2.sort();
+        for (let e3 = 0; e3 < n3.length && e3 < s2.length; ++e3) {
+          const t3 = __PRIVATE_compareUtf8Strings(n3[e3], s2[e3]);
+          if (0 !== t3) return t3;
+          const o2 = __PRIVATE_valueCompare(r3[n3[e3]], i[s2[e3]]);
+          if (0 !== o2) return o2;
+        }
+        return __PRIVATE_primitiveComparator(n3.length, s2.length);
+      }(e.mapValue, t.mapValue);
+    case 5:
+      return __PRIVATE_compareBsonTimestamps(e, t);
+    case 12:
+      return __PRIVATE_compareRegex(e, t);
+    case 10:
+      return __PRIVATE_compareBsonObjectIds(e, t);
+    default:
+      throw z(23264, {
+        jt: r2
+      });
+  }
+}
 function __PRIVATE_extractNumber(e) {
   let t;
   return t = __PRIVATE_isInt32Value(e) ? e.mapValue.fields[We].integerValue : e.integerValue || e.doubleValue, __PRIVATE_normalizeNumber(t);
@@ -40954,6 +40983,19 @@ function __PRIVATE_compareQuadruples(e, t) {
 }
 function __PRIVATE_convertNumberToQuadruple(e) {
   return __PRIVATE_isDecimal128Value(e) ? __PRIVATE_Quadruple.fromString(__PRIVATE_getDecimal128StringValue(e)) : __PRIVATE_Quadruple.fromNumber(__PRIVATE_extractNumber(e));
+}
+function __PRIVATE_compareTimestamps(e, t) {
+  if ("string" == typeof e && "string" == typeof t && e.length === t.length) return __PRIVATE_primitiveComparator(e, t);
+  const r2 = __PRIVATE_normalizeTimestamp(e), n2 = __PRIVATE_normalizeTimestamp(t), i = __PRIVATE_primitiveComparator(r2.seconds, n2.seconds);
+  return 0 !== i ? i : __PRIVATE_primitiveComparator(r2.nanos, n2.nanos);
+}
+function __PRIVATE_compareArrays(e, t) {
+  const r2 = e.values || [], n2 = t.values || [];
+  for (let e2 = 0; e2 < r2.length && e2 < n2.length; ++e2) {
+    const t2 = __PRIVATE_valueCompare(r2[e2], n2[e2]);
+    if (void 0 !== t2 && 0 !== t2) return t2;
+  }
+  return __PRIVATE_primitiveComparator(r2.length, n2.length);
 }
 function __PRIVATE_compareBsonTimestamps(e, t) {
   const r2 = e.mapValue.fields?.[Je].mapValue?.fields?.[He], n2 = t.mapValue.fields?.[Je].mapValue?.fields?.[He], i = e.mapValue.fields?.[Je].mapValue?.fields?.[Ye], s2 = t.mapValue.fields?.[Je].mapValue?.fields?.[Ye], o2 = __PRIVATE_compareNumbers(r2, n2);
@@ -40994,6 +41036,17 @@ function __PRIVATE_isInt32Value(e) {
   if (!e.mapValue?.fields) return false;
   const t = e.mapValue.fields;
   return 1 === __PRIVATE_objectSize(t) && void 0 !== t[We]?.integerValue;
+}
+function isArray(e) {
+  return !!e && "arrayValue" in e;
+}
+function __PRIVATE_isNullValue(e) {
+  return !!e && "nullValue" in e;
+}
+function __PRIVATE_isNanValue(e) {
+  return !(!function __PRIVATE_isDoubleValue(e2) {
+    return !!e2 && "doubleValue" in e2;
+  }(e) || !isNaN(Number(e.doubleValue))) || !(!__PRIVATE_isDecimal128Value(e) || "NaN" !== __PRIVATE_getDecimal128StringValue(e));
 }
 function __PRIVATE_isMapValue(e) {
   return !!e && "mapValue" in e;
@@ -41047,6 +41100,195 @@ function __PRIVATE_deepClone(e) {
  * limitations under the License.
  */
 new Set(Object.values(ft));
+class Bound {
+  constructor(e, t) {
+    this.position = e, this.inclusive = t;
+  }
+}
+/**
+ * @license
+ * Copyright 2022 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+class Filter {
+}
+class oe extends Filter {
+  constructor(e, t, r2) {
+    super(), this.field = e, this.op = t, this.value = r2;
+  }
+  /**
+   * Creates a filter based on the provided arguments.
+   */
+  static create(e, t, r2) {
+    return e.isKeyField() ? "in" === t || "not-in" === t ? this.createKeyFieldInFilter(e, t, r2) : new __PRIVATE_KeyFieldFilter(e, t, r2) : "array-contains" === t ? new __PRIVATE_ArrayContainsFilter(e, r2) : "in" === t ? new __PRIVATE_InFilter(e, r2) : "not-in" === t ? new __PRIVATE_NotInFilter(e, r2) : "array-contains-any" === t ? new __PRIVATE_ArrayContainsAnyFilter(e, r2) : new oe(e, t, r2);
+  }
+  static createKeyFieldInFilter(e, t, r2) {
+    return "in" === t ? new __PRIVATE_KeyFieldInFilter(e, r2) : new __PRIVATE_KeyFieldNotInFilter(e, r2);
+  }
+  matches(e) {
+    const t = e.data.field(this.field);
+    return "!=" === this.op ? null !== t && void 0 === t.nullValue && this.matchesComparison(__PRIVATE_valueCompare(t, this.value)) : null !== t && __PRIVATE_typeOrder(this.value) === __PRIVATE_typeOrder(t) && this.matchesComparison(__PRIVATE_valueCompare(t, this.value));
+  }
+  matchesComparison(e) {
+    switch (this.op) {
+      case "<":
+        return e < 0;
+      case "<=":
+        return e <= 0;
+      case "==":
+        return 0 === e;
+      case "!=":
+        return 0 !== e;
+      case ">":
+        return e > 0;
+      case ">=":
+        return e >= 0;
+      default:
+        return z(47266, {
+          operator: this.op
+        });
+    }
+  }
+  isInequality() {
+    return [
+      "<",
+      "<=",
+      ">",
+      ">=",
+      "!=",
+      "not-in"
+      /* Operator.NOT_IN */
+    ].indexOf(this.op) >= 0;
+  }
+  getFlattenedFilters() {
+    return [this];
+  }
+  getFilters() {
+    return [this];
+  }
+}
+class ae extends Filter {
+  constructor(e, t) {
+    super(), this.filters = e, this.op = t, this.Kt = null;
+  }
+  /**
+   * Creates a filter based on the provided arguments.
+   */
+  static create(e, t) {
+    return new ae(e, t);
+  }
+  matches(e) {
+    return function __PRIVATE_compositeFilterIsConjunction(e2) {
+      return "and" === e2.op;
+    }(this) ? void 0 === this.filters.find((t) => !t.matches(e)) : void 0 !== this.filters.find((t) => t.matches(e));
+  }
+  getFlattenedFilters() {
+    return null !== this.Kt || (this.Kt = this.filters.reduce((e, t) => e.concat(t.getFlattenedFilters()), [])), this.Kt;
+  }
+  // Returns a mutable copy of `this.filters`
+  getFilters() {
+    return Object.assign([], this.filters);
+  }
+}
+class __PRIVATE_KeyFieldFilter extends oe {
+  constructor(e, t, r2) {
+    super(e, t, r2), this.key = S.fromName(r2.referenceValue);
+  }
+  matches(e) {
+    const t = S.comparator(e.key, this.key);
+    return this.matchesComparison(t);
+  }
+}
+class __PRIVATE_KeyFieldInFilter extends oe {
+  constructor(e, t) {
+    super(e, "in", t), this.keys = __PRIVATE_extractDocumentKeysFromArrayValue("in", t);
+  }
+  matches(e) {
+    return this.keys.some((t) => t.isEqual(e.key));
+  }
+}
+class __PRIVATE_KeyFieldNotInFilter extends oe {
+  constructor(e, t) {
+    super(e, "not-in", t), this.keys = __PRIVATE_extractDocumentKeysFromArrayValue("not-in", t);
+  }
+  matches(e) {
+    return !this.keys.some((t) => t.isEqual(e.key));
+  }
+}
+function __PRIVATE_extractDocumentKeysFromArrayValue(e, t) {
+  return (t.arrayValue?.values || []).map((e2) => S.fromName(e2.referenceValue));
+}
+class __PRIVATE_ArrayContainsFilter extends oe {
+  constructor(e, t) {
+    super(e, "array-contains", t);
+  }
+  matches(e) {
+    const t = e.data.field(this.field);
+    return isArray(t) && __PRIVATE_arrayValueContains(t.arrayValue, this.value);
+  }
+}
+class __PRIVATE_InFilter extends oe {
+  constructor(e, t) {
+    super(e, "in", t);
+  }
+  matches(e) {
+    const t = e.data.field(this.field);
+    return null !== t && __PRIVATE_arrayValueContains(this.value.arrayValue, t);
+  }
+}
+class __PRIVATE_NotInFilter extends oe {
+  constructor(e, t) {
+    super(e, "not-in", t);
+  }
+  matches(e) {
+    if (__PRIVATE_arrayValueContains(this.value.arrayValue, {
+      nullValue: "NULL_VALUE"
+    })) return false;
+    const t = e.data.field(this.field);
+    return null !== t && void 0 === t.nullValue && !__PRIVATE_arrayValueContains(this.value.arrayValue, t);
+  }
+}
+class __PRIVATE_ArrayContainsAnyFilter extends oe {
+  constructor(e, t) {
+    super(e, "array-contains-any", t);
+  }
+  matches(e) {
+    const t = e.data.field(this.field);
+    return !(!isArray(t) || !t.arrayValue.values) && t.arrayValue.values.some((e2) => __PRIVATE_arrayValueContains(this.value.arrayValue, e2));
+  }
+}
+/**
+ * @license
+ * Copyright 2022 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+class OrderBy {
+  constructor(e, t = "asc") {
+    this.field = e, this.dir = t;
+  }
+}
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -41839,6 +42081,30 @@ class MutableDocument {
 }
 /**
  * @license
+ * Copyright 2019 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+class __PRIVATE_TargetImpl {
+  constructor(e, t = null, r2 = [], n2 = [], i = null, s2 = null, o2 = null) {
+    this.path = e, this.collectionGroup = t, this.orderBy = r2, this.filters = n2, this.limit = i, this.startAt = s2, this.endAt = o2, this.zt = null;
+  }
+}
+function __PRIVATE_newTarget(e, t = null, r2 = [], n2 = [], i = null, s2 = null, o2 = null) {
+  return new __PRIVATE_TargetImpl(e, t, r2, n2, i, s2, o2);
+}
+/**
+ * @license
  * Copyright 2017 Google LLC
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -41866,6 +42132,45 @@ class __PRIVATE_QueryImpl {
     // aggregate query targets do not contain normalized order-bys, they only
     // contain explicit order-bys.
     this.Jt = null, this.startAt, this.endAt;
+  }
+}
+function ie(e) {
+  const t = __PRIVATE_debugCast(e);
+  if (null === t.Wt) {
+    t.Wt = [];
+    const e2 = /* @__PURE__ */ new Set();
+    for (const r3 of t.explicitOrderBy) t.Wt.push(r3), e2.add(r3.field.canonicalString());
+    const r2 = t.explicitOrderBy.length > 0 ? t.explicitOrderBy[t.explicitOrderBy.length - 1].dir : "asc", n2 = (
+      // Returns the sorted set of inequality filter fields used in this query.
+      function __PRIVATE_getInequalityFilterFields(e3) {
+        let t2 = new SortedSet(I.comparator);
+        return e3.filters.forEach((e4) => {
+          e4.getFlattenedFilters().forEach((e5) => {
+            e5.isInequality() && (t2 = t2.add(e5.field));
+          });
+        }), t2;
+      }(t)
+    );
+    n2.forEach((n3) => {
+      e2.has(n3.canonicalString()) || n3.isKeyField() || t.Wt.push(new OrderBy(n3, r2));
+    }), // Add the document key field to the last if it is not explicitly ordered.
+    e2.has(I.keyField().canonicalString()) || t.Wt.push(new OrderBy(I.keyField(), r2));
+  }
+  return t.Wt;
+}
+function __PRIVATE_queryToTarget(e) {
+  const t = __PRIVATE_debugCast(e);
+  return t.Gt || (t.Gt = __PRIVATE__queryToTarget(t, ie(e))), t.Gt;
+}
+function __PRIVATE__queryToTarget(e, t) {
+  if ("F" === e.limitType) return __PRIVATE_newTarget(e.path, e.collectionGroup, t, e.filters, e.limit, e.startAt, e.endAt);
+  {
+    t = t.map((e2) => {
+      const t2 = "desc" === e2.dir ? "asc" : "desc";
+      return new OrderBy(e2.field, t2);
+    });
+    const r2 = e.endAt ? new Bound(e.endAt.position, e.endAt.inclusive) : null, n2 = e.startAt ? new Bound(e.startAt.position, e.startAt.inclusive) : null;
+    return __PRIVATE_newTarget(e.path, e.collectionGroup, t, e.filters, e.limit, r2, n2);
   }
 }
 /**
@@ -42033,6 +42338,49 @@ class q extends Mutation {
     return null;
   }
 }
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+const dt = /* @__PURE__ */ (() => {
+  const e = {
+    asc: "ASCENDING",
+    desc: "DESCENDING"
+  };
+  return e;
+})(), mt = /* @__PURE__ */ (() => {
+  const e = {
+    "<": "LESS_THAN",
+    "<=": "LESS_THAN_OR_EQUAL",
+    ">": "GREATER_THAN",
+    ">=": "GREATER_THAN_OR_EQUAL",
+    "==": "EQUAL",
+    "!=": "NOT_EQUAL",
+    "array-contains": "ARRAY_CONTAINS",
+    in: "IN",
+    "not-in": "NOT_IN",
+    "array-contains-any": "ARRAY_CONTAINS_ANY"
+  };
+  return e;
+})(), Et = /* @__PURE__ */ (() => {
+  const e = {
+    and: "AND",
+    or: "OR"
+  };
+  return e;
+})();
 class JsonProtoSerializer {
   constructor(e, t) {
     this.databaseId = e, this.useProto3Json = t;
@@ -42170,6 +42518,124 @@ function toMutation(e, t) {
     } : z(27497);
   }(e, t.precondition)), r2;
 }
+function __PRIVATE_toQueryTarget(e, t) {
+  const r2 = {
+    structuredQuery: {}
+  }, n2 = t.path;
+  let i;
+  null !== t.collectionGroup ? (i = n2, r2.structuredQuery.from = [{
+    collectionId: t.collectionGroup,
+    allDescendants: true
+  }]) : (i = n2.popLast(), r2.structuredQuery.from = [{
+    collectionId: n2.lastSegment()
+  }]), r2.parent = function __PRIVATE_toQueryPath(e2, t2) {
+    return __PRIVATE_toResourceName(e2.databaseId, t2);
+  }(e, i);
+  const s2 = function __PRIVATE_toFilters(e2) {
+    if (0 === e2.length) return;
+    return __PRIVATE_toFilter(ae.create(
+      e2,
+      "and"
+      /* CompositeOperator.AND */
+    ));
+  }(t.filters);
+  s2 && (r2.structuredQuery.where = s2);
+  const o2 = function __PRIVATE_toOrder(e2) {
+    if (0 === e2.length) return;
+    return e2.map((e3) => (
+      // visible for testing
+      function __PRIVATE_toPropertyOrder(e4) {
+        return {
+          field: __PRIVATE_toFieldPathReference(e4.field),
+          direction: __PRIVATE_toDirection(e4.dir)
+        };
+      }(e3)
+    ));
+  }(t.orderBy);
+  o2 && (r2.structuredQuery.orderBy = o2);
+  const a2 = function __PRIVATE_toInt32Proto(e2, t2) {
+    return e2.useProto3Json || tt(t2) ? t2 : {
+      value: t2
+    };
+  }(e, t.limit);
+  return null !== a2 && (r2.structuredQuery.limit = a2), t.startAt && (r2.structuredQuery.startAt = function __PRIVATE_toStartAtCursor(e2) {
+    return {
+      before: e2.inclusive,
+      values: e2.position
+    };
+  }(t.startAt)), t.endAt && (r2.structuredQuery.endAt = function __PRIVATE_toEndAtCursor(e2) {
+    return {
+      before: !e2.inclusive,
+      values: e2.position
+    };
+  }(t.endAt)), {
+    Xt: r2,
+    parent: i
+  };
+}
+function __PRIVATE_toDirection(e) {
+  return dt[e];
+}
+function __PRIVATE_toOperatorName(e) {
+  return mt[e];
+}
+function __PRIVATE_toCompositeOperatorName(e) {
+  return Et[e];
+}
+function __PRIVATE_toFieldPathReference(e) {
+  return {
+    fieldPath: e.canonicalString()
+  };
+}
+function __PRIVATE_toFilter(e) {
+  return e instanceof oe ? function __PRIVATE_toUnaryOrFieldFilter(e2) {
+    if ("==" === e2.op) {
+      if (__PRIVATE_isNanValue(e2.value)) return {
+        unaryFilter: {
+          field: __PRIVATE_toFieldPathReference(e2.field),
+          op: "IS_NAN"
+        }
+      };
+      if (__PRIVATE_isNullValue(e2.value)) return {
+        unaryFilter: {
+          field: __PRIVATE_toFieldPathReference(e2.field),
+          op: "IS_NULL"
+        }
+      };
+    } else if ("!=" === e2.op) {
+      if (__PRIVATE_isNanValue(e2.value)) return {
+        unaryFilter: {
+          field: __PRIVATE_toFieldPathReference(e2.field),
+          op: "IS_NOT_NAN"
+        }
+      };
+      if (__PRIVATE_isNullValue(e2.value)) return {
+        unaryFilter: {
+          field: __PRIVATE_toFieldPathReference(e2.field),
+          op: "IS_NOT_NULL"
+        }
+      };
+    }
+    return {
+      fieldFilter: {
+        field: __PRIVATE_toFieldPathReference(e2.field),
+        op: __PRIVATE_toOperatorName(e2.op),
+        value: e2.value
+      }
+    };
+  }(e) : e instanceof ae ? function __PRIVATE_toCompositeFilter(e2) {
+    const t = e2.getFilters().map((e3) => __PRIVATE_toFilter(e3));
+    if (1 === t.length) return t[0];
+    return {
+      compositeFilter: {
+        op: __PRIVATE_toCompositeOperatorName(e2.op),
+        filters: t
+      }
+    };
+  }(e) : z(54877, {
+    filter: e
+  });
+}
 function __PRIVATE_toDocumentMask(e) {
   const t = [];
   return e.fields.forEach((e2) => t.push(e2.canonicalString())), {
@@ -42267,6 +42733,19 @@ async function C(e, t) {
       key: e2
     }), o2.push(t2);
   }), o2;
+}
+async function __PRIVATE_invokeRunQueryRpc(e, t) {
+  const r2 = __PRIVATE_debugCast(e), { Xt: n2, parent: i } = __PRIVATE_toQueryTarget(r2.serializer, __PRIVATE_queryToTarget(t));
+  return (await r2.ve("RunQuery", r2.serializer.databaseId, i, {
+    structuredQuery: n2.structuredQuery
+  })).filter((e2) => !!e2.document).map((e2) => function fromDocument(e3, t2, r3) {
+    const n3 = fromName(e3, t2.name), i2 = __PRIVATE_fromVersion(t2.updateTime), s2 = t2.createTime ? __PRIVATE_fromVersion(t2.createTime) : j.min(), o2 = new u({
+      mapValue: {
+        fields: t2.fields
+      }
+    }), a2 = MutableDocument.newFoundDocument(n3, i2, s2, o2);
+    return r3 ? a2.setHasCommittedMutations() : a2;
+  }(r2.serializer, e2.document, void 0));
 }
 /**
  * @license
@@ -42568,6 +43047,27 @@ class _e extends Query {
   }
   withConverter(e) {
     return new _e(this.firestore, e, this._path);
+  }
+}
+function collection(e, t, ...r2) {
+  if (e = getModularInstance(e), Y("collection", "path", t), e instanceof n) {
+    const n2 = ResourcePath.fromString(t, ...r2);
+    return __PRIVATE_validateCollectionPath(n2), new _e(
+      e,
+      /* converter= */
+      null,
+      n2
+    );
+  }
+  {
+    if (!(e instanceof ue || e instanceof _e)) throw new k(x.INVALID_ARGUMENT, "Expected first argument to collection() to be a CollectionReference, a DocumentReference or FirebaseFirestore");
+    const n2 = e._path.child(ResourcePath.fromString(t, ...r2));
+    return __PRIVATE_validateCollectionPath(n2), new _e(
+      e.firestore,
+      /* converter= */
+      null,
+      n2
+    );
   }
 }
 function se(e, t, ...r2) {
@@ -43177,6 +43677,14 @@ class ParsedSetData {
     return null !== this.fieldMask ? new __PRIVATE_PatchMutation(e, this.data, this.fieldMask, t, this.fieldTransforms) : new __PRIVATE_SetMutation(e, this.data, t, this.fieldTransforms);
   }
 }
+class ParsedUpdateData {
+  constructor(e, t, r2) {
+    this.data = e, this.fieldMask = t, this.fieldTransforms = r2;
+  }
+  toMutation(e, t) {
+    return new __PRIVATE_PatchMutation(e, this.data, this.fieldMask, t, this.fieldTransforms);
+  }
+}
 function __PRIVATE_isWrite(e) {
   switch (e) {
     case 0:
@@ -43301,6 +43809,15 @@ function y(e, t, r2, n2, i, s2 = {}) {
   } else c2 = null, l = o2.fieldTransforms;
   return new ParsedSetData(new u(a2), c2, l);
 }
+class __PRIVATE_DeleteFieldValueImpl extends FieldValue {
+  _toFieldTransform(e) {
+    if (2 !== e.dataSource) throw 1 === e.dataSource ? e.createError(`${this._methodName}() can only appear at the top level of your update data`) : e.createError(`${this._methodName}() cannot be used with set() unless you pass {merge:true}`);
+    return e.fieldMask.push(e.path), null;
+  }
+  isEqual(e) {
+    return e instanceof __PRIVATE_DeleteFieldValueImpl;
+  }
+}
 class __PRIVATE_ServerTimestampFieldValueImpl extends FieldValue {
   _toFieldTransform(e) {
     return new FieldTransform(e.path, new __PRIVATE_ServerTimestampTransform());
@@ -43308,6 +43825,44 @@ class __PRIVATE_ServerTimestampFieldValueImpl extends FieldValue {
   isEqual(e) {
     return e instanceof __PRIVATE_ServerTimestampFieldValueImpl;
   }
+}
+function v(e, t, r2, n2) {
+  const i = e.createContext(1, t, r2);
+  __PRIVATE_validatePlainObject("Data must be an object, but it was:", i, n2);
+  const s2 = [], o2 = u.empty();
+  forEach(n2, (e2, n3) => {
+    const a3 = __PRIVATE_fieldPathFromDotSeparatedString(t, e2, r2);
+    n3 = getModularInstance(n3);
+    const u2 = i.childContextForFieldPath(a3);
+    if (n3 instanceof __PRIVATE_DeleteFieldValueImpl)
+      s2.push(a3);
+    else {
+      const e3 = T(n3, u2);
+      null != e3 && (s2.push(a3), o2.set(a3, e3));
+    }
+  });
+  const a2 = new FieldMask(s2);
+  return new ParsedUpdateData(o2, a2, i.fieldTransforms);
+}
+function b(e, t, r2, n2, i, s2) {
+  const o2 = e.createContext(1, t, r2), a2 = [_(t, n2, r2)], c2 = [i];
+  if (s2.length % 2 != 0) throw new k(x.INVALID_ARGUMENT, `Function ${t}() needs to be called with an even number of arguments that alternate between field names and values.`);
+  for (let e2 = 0; e2 < s2.length; e2 += 2) a2.push(_(t, s2[e2])), c2.push(s2[e2 + 1]);
+  const l = [], f2 = u.empty();
+  for (let e2 = a2.length - 1; e2 >= 0; --e2) if (!__PRIVATE_fieldMaskContains(l, a2[e2])) {
+    const t2 = a2[e2];
+    let r3 = c2[e2];
+    r3 = getModularInstance(r3);
+    const n3 = o2.childContextForFieldPath(t2);
+    if (r3 instanceof __PRIVATE_DeleteFieldValueImpl)
+      l.push(t2);
+    else {
+      const e3 = T(r3, n3);
+      null != e3 && (l.push(t2), f2.set(t2, e3));
+    }
+  }
+  const h2 = new FieldMask(l);
+  return new ParsedUpdateData(f2, h2, o2.fieldTransforms);
 }
 function T(e, t, r2) {
   if (__PRIVATE_looksLikeJsonObject(
@@ -43729,6 +44284,34 @@ class QueryDocumentSnapshot extends it {
     return super.data();
   }
 }
+class QuerySnapshot {
+  /** @hideconstructor */
+  constructor(e, t) {
+    this._docs = t, this.query = e;
+  }
+  /** An array of all the documents in the `QuerySnapshot`. */
+  get docs() {
+    return [...this._docs];
+  }
+  /** The number of documents in the `QuerySnapshot`. */
+  get size() {
+    return this.docs.length;
+  }
+  /** True if there are no documents in the `QuerySnapshot`. */
+  get empty() {
+    return 0 === this.docs.length;
+  }
+  /**
+   * Enumerates all of the documents in the `QuerySnapshot`.
+   *
+   * @param callback - A callback to be called with a `QueryDocumentSnapshot` for
+   * each document in the snapshot.
+   * @param thisArg - The `this` binding for the callback.
+   */
+  forEach(e, t) {
+    this._docs.forEach(e, t);
+  }
+}
 class AbstractUserDataWriter {
   convertValue(e, t = "none") {
     switch (__PRIVATE_typeOrder(e)) {
@@ -43899,6 +44482,19 @@ function getDoc(e) {
     return new it(e.firestore, r2, e._key, n2.isFoundDocument() ? n2 : null, e.converter);
   });
 }
+function getDocs(e) {
+  (function __PRIVATE_validateHasExplicitOrderByForLimitToLast(e2) {
+    if ("L" === e2.limitType && 0 === e2.explicitOrderBy.length) throw new k(x.UNIMPLEMENTED, "limitToLast() queries require specifying at least one orderBy() clause");
+  })((e = f(e, Query))._query);
+  const t = d(e.firestore), r2 = new A(e.firestore);
+  return __PRIVATE_invokeRunQueryRpc(t, e._query).then((t2) => {
+    const n2 = t2.map((t3) => new QueryDocumentSnapshot(e.firestore, r2, t3.key, t3, e.converter));
+    return "L" === e._query.limitType && // Limit to last queries reverse the orderBy constraint that was
+    // specified by the user. As such, we need to reverse the order of the
+    // results to return the documents in the expected order.
+    n2.reverse(), new QuerySnapshot(e, n2);
+  });
+}
 function setDoc(e, t, r2) {
   const n2 = w((e = f(e, ue)).converter, t, r2), i = y(p(e.firestore), "setDoc", e._key, n2, null !== e.converter, r2);
   return O(d(e.firestore), [i.toMutation(e._key, P.none())]);
@@ -43907,6 +44503,77 @@ function serverTimestamp() {
   return new __PRIVATE_ServerTimestampFieldValueImpl("serverTimestamp");
 }
 const ot = "4.21.0";
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+class WriteBatch {
+  /** @hideconstructor */
+  constructor(t, e) {
+    this._firestore = t, this._commitHandler = e, this._mutations = [], this._committed = false, this._dataReader = p(t);
+  }
+  set(t, e, s2) {
+    this._verifyNotCommitted();
+    const i = __PRIVATE_validateReference(t, this._firestore), a2 = w(i.converter, e, s2), n2 = y(this._dataReader, "WriteBatch.set", i._key, a2, null !== i.converter, s2);
+    return this._mutations.push(n2.toMutation(i._key, P.none())), this;
+  }
+  update(t, e, s2, ...i) {
+    this._verifyNotCommitted();
+    const a2 = __PRIVATE_validateReference(t, this._firestore);
+    let n2;
+    return n2 = "string" == typeof (e = getModularInstance(e)) || e instanceof D ? b(this._dataReader, "WriteBatch.update", a2._key, e, s2, i) : v(this._dataReader, "WriteBatch.update", a2._key, e), this._mutations.push(n2.toMutation(a2._key, P.exists(true))), this;
+  }
+  /**
+   * Deletes the document referred to by the provided {@link DocumentReference}.
+   *
+   * @param documentRef - A reference to the document to be deleted.
+   * @returns This `WriteBatch` instance. Used for chaining method calls.
+   */
+  delete(t) {
+    this._verifyNotCommitted();
+    const e = __PRIVATE_validateReference(t, this._firestore);
+    return this._mutations = this._mutations.concat(new F(e._key, P.none())), this;
+  }
+  /**
+   * Commits all of the writes in this write batch as a single atomic unit.
+   *
+   * The result of these writes will only be reflected in document reads that
+   * occur after the returned promise resolves. If the client is offline, the
+   * write fails. If you would like to see local modifications or buffer writes
+   * until the client is online, use the full Firestore SDK.
+   *
+   * @returns A `Promise` resolved once all of the writes in the batch have been
+   * successfully written to the backend as an atomic unit (note that it won't
+   * resolve while you're offline).
+   */
+  commit() {
+    return this._verifyNotCommitted(), this._committed = true, this._mutations.length > 0 ? this._commitHandler(this._mutations) : Promise.resolve();
+  }
+  _verifyNotCommitted() {
+    if (this._committed) throw new k(x.FAILED_PRECONDITION, "A write batch can no longer be used after commit() has been called.");
+  }
+}
+function __PRIVATE_validateReference(t, e) {
+  if ((t = getModularInstance(t)).firestore !== e) throw new k(x.INVALID_ARGUMENT, "Provided document reference is from a different Firestore instance.");
+  return t;
+}
+function writeBatch(t) {
+  t = f(t, n);
+  const e = d(t);
+  return new WriteBatch(t, (t2) => O(e, t2));
+}
 /**
  * @license
  * Copyright 2020 Google LLC
@@ -43960,10 +44627,150 @@ const FIREBASE_CONFIG = {
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const SIGNED_OUT = { signedIn: false, email: null, uid: null, lastBackupAt: null, crew: null };
+const HASH_KEY = "copilot_cloud_hashes";
+const BATCH = 400;
+const MAX_DOC = 9e5;
+function hash(s2) {
+  let a2 = 2166136261, b2 = 16777619 ^ 1540483477;
+  for (let i = 0; i < s2.length; i++) {
+    const c2 = s2.charCodeAt(i);
+    a2 = Math.imul(a2 ^ c2, 16777619);
+    b2 = Math.imul(b2 ^ c2, 1540483477);
+  }
+  return (a2 >>> 0).toString(36) + (b2 >>> 0).toString(36);
+}
+const id = (s2) => encodeURIComponent(s2);
+async function localDocs() {
+  const all = await chrome.storage.local.get(null);
+  const docs = /* @__PURE__ */ new Map();
+  const put = (path2, value) => docs.set(path2, JSON.stringify(value));
+  for (const [pid, s2] of Object.entries(all[STORAGE_KEYS.ALL_PLAYER_STATS] ?? {})) put(`players/${id(pid)}`, s2);
+  for (const [key, note] of Object.entries(all)) {
+    if (key.startsWith(STORAGE_KEYS.PLAYER_NOTE_PREFIX)) put(`notes/${id(key.slice(STORAGE_KEYS.PLAYER_NOTE_PREFIX.length))}`, note);
+  }
+  put("meta/main", {
+    hero: all[STORAGE_KEYS.HERO_STATS] ?? null,
+    tags: all[STORAGE_KEYS.TAGS] ?? null,
+    nameMap: all[STORAGE_KEYS.SESSION_NAME_MAP] ?? {},
+    seenHandIds: all[STORAGE_KEYS.SEEN_HAND_IDS] ?? []
+  });
+  const [hands, tables, tournaments] = await Promise.all([allHands(), allTables(), allTournaments()]);
+  for (const h2 of hands) put(`hands/${id(h2.key)}`, h2);
+  for (const t of tables) put(`tables/${id(t.gameId)}`, t);
+  for (const t of tournaments) put(`tournaments/${id(t.slug)}`, t);
+  return docs;
+}
+async function backUp(db2, uid, onProgress) {
+  const docs = await localDocs();
+  const stored = (await chrome.storage.local.get(HASH_KEY))[HASH_KEY];
+  const hashes = stored?.uid === uid ? stored : { uid, h: {} };
+  const changed = [];
+  for (const [path2, json] of docs) {
+    const hsh = hash(json);
+    if (hashes.h[path2] === hsh) continue;
+    if (json.length > MAX_DOC) throw new Error(`${path2} is too big for one cloud document (${Math.round(json.length / 1024)} KB).`);
+    changed.push([path2, json, hsh]);
+  }
+  onProgress({ done: 0, total: changed.length });
+  for (let i = 0; i < changed.length; i += BATCH) {
+    const part = changed.slice(i, i + BATCH);
+    const batch = writeBatch(db2);
+    for (const [path2, json] of part) batch.set(se(db2, "users", uid, ...path2.split("/")), { j: json });
+    await batch.commit();
+    for (const [path2, , hsh] of part) hashes.h[path2] = hsh;
+    await chrome.storage.local.set({ [HASH_KEY]: hashes });
+    onProgress({ done: Math.min(i + BATCH, changed.length), total: changed.length });
+  }
+  await setDoc(se(db2, "users", uid), { lastBackupAt: serverTimestamp() }, { merge: true });
+  return changed.length;
+}
+async function download(db2, uid, lastBackupAt) {
+  const read = async (name2) => {
+    const snap = await getDocs(collection(db2, "users", uid, name2));
+    return snap.docs.map((d2) => ({ key: decodeURIComponent(d2.id), value: JSON.parse(String(d2.data().j)) }));
+  };
+  const [players, notes, meta, hands, tables, tournaments] = await Promise.all(
+    ["players", "notes", "meta", "hands", "tables", "tournaments"].map(read)
+  );
+  const main = meta.find((m) => m.key === "main")?.value ?? {};
+  const map = (list) => Object.fromEntries(list.map((x2) => [x2.key, x2.value]));
+  return JSON.stringify({
+    app: "pokernow-copilot",
+    version: 2,
+    exportedAt: lastBackupAt ?? Date.now(),
+    stats: map(players),
+    hero: main.hero ?? null,
+    notes: map(notes),
+    tags: main.tags ?? void 0,
+    nameMap: main.nameMap ?? {},
+    seenHandIds: main.seenHandIds ?? [],
+    hands: hands.map((x2) => x2.value),
+    tables: tables.map((x2) => x2.value),
+    tournaments: tournaments.map((x2) => x2.value)
+  });
+}
+const BACKUP_HASH_KEY = HASH_KEY;
+async function hasBackedUpHere(uid) {
+  const stored = (await chrome.storage.local.get(HASH_KEY))[HASH_KEY];
+  return stored?.uid === uid;
+}
+const SIGNED_OUT = { signedIn: false, email: null, uid: null, lastBackupAt: null, crew: null, linked: false };
+const ALARM = "cloud-backup";
+const AFTER_CHANGE_MS = 6e4;
 onAuthStateChanged(auth, () => {
   void announce();
 });
+void chrome.alarms.create(ALARM, { periodInMinutes: 10 });
+chrome.alarms.onAlarm.addListener((a2) => {
+  if (a2.name === ALARM) void runBackup();
+});
+let changeTimer = null;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || changeTimer) return;
+  const relevant = Object.keys(changes).some((k2) => k2 !== BACKUP_HASH_KEY && k2 !== STORAGE_KEYS.SETTINGS && k2 !== STORAGE_KEYS.LAYOUT && k2 !== STORAGE_KEYS.HAND_CURSORS);
+  if (relevant) scheduleBackup();
+});
+function scheduleBackup() {
+  if (changeTimer) return;
+  changeTimer = setTimeout(() => {
+    changeTimer = null;
+    void runBackup();
+  }, AFTER_CHANGE_MS);
+}
+let running = null;
+function report(progress) {
+  chrome.runtime.sendMessage({ type: "CLOUD_PROGRESS", progress }).catch(() => {
+  });
+}
+const NOT_LINKED = "This account already has a backup from another browser. Load from cloud first (Add missing players or Restore all), or press Back up now to write this browser's data over it.";
+function runBackup(force = false) {
+  running ??= (async () => {
+    await auth.authStateReady();
+    const u2 = auth.currentUser;
+    if (!u2) return { done: 0, total: 0, finished: true, error: "Not signed in." };
+    if (!force && !await hasBackedUpHere(u2.uid) && (await cloudStatus()).lastBackupAt) {
+      return { done: 0, total: 0, finished: true, error: NOT_LINKED };
+    }
+    let last = { done: 0, total: 0, finished: false };
+    try {
+      await backUp(db, u2.uid, (p2) => {
+        last = { ...p2, finished: false };
+        if (p2.total) report(last);
+      });
+      last = { ...last, finished: true };
+      report(last);
+      void announce();
+    } catch (e) {
+      last = { ...last, finished: true, error: describe(e) };
+      console.warn("[Copilot] Cloud backup stopped:", e);
+      report(last);
+    }
+    return last;
+  })().finally(() => {
+    running = null;
+  });
+  return running;
+}
 async function announce() {
   const status = await cloudStatus();
   chrome.runtime.sendMessage({ type: "CLOUD_STATUS", status }).catch(() => {
@@ -43983,19 +44790,36 @@ async function cloudStatus() {
     email: u2.email,
     uid: u2.uid,
     lastBackupAt: profile.lastBackupAt?.toMillis() ?? null,
-    crew: profile.crewId ?? null
+    crew: profile.crewId ?? null,
+    linked: await hasBackedUpHere(u2.uid)
   };
 }
-async function handleCloud(op, email = "", password = "") {
+async function handleCloud(op, email = "", password = "", force = false) {
   try {
     switch (op) {
       case "signIn": {
         const { user } = await signInWithEmailAndPassword(auth, email.trim(), password);
-        return { status: await cloudStatus(), note: await touchProfile(user) };
+        const note = await touchProfile(user);
+        void runBackup();
+        return { status: await cloudStatus(), note };
       }
       case "signUp": {
         const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        return { status: await cloudStatus(), note: await touchProfile(user) };
+        const note = await touchProfile(user);
+        void runBackup();
+        return { status: await cloudStatus(), note };
+      }
+      case "backup": {
+        const p2 = await runBackup(force);
+        return {
+          status: await cloudStatus(),
+          ...p2.error ? { error: p2.error } : { note: p2.total ? `Backed up ${p2.total} changed item${p2.total === 1 ? "" : "s"}.` : "Nothing new to back up." }
+        };
+      }
+      case "download": {
+        const status = await cloudStatus();
+        if (!status.uid) return { status, error: "Sign in first." };
+        return { status, backup: await download(db, status.uid, status.lastBackupAt) };
       }
       case "signOut":
         await signOut(auth);
@@ -44049,6 +44873,75 @@ function describe(e) {
       return e instanceof Error ? e.message : String(e);
   }
 }
+let chain = Promise.resolve();
+function serial(task) {
+  const run2 = chain.then(task);
+  chain = run2.catch((e) => console.warn("[Copilot] Hand database:", e));
+  return run2;
+}
+let changedTimer = null;
+function announceChange() {
+  if (changedTimer) return;
+  changedTimer = setTimeout(() => {
+    changedTimer = null;
+    chrome.runtime.sendMessage({ type: "HANDS_CHANGED" }).catch(() => {
+    });
+    scheduleBackup();
+  }, 2e3);
+}
+function keepHand(rec) {
+  return serial(async () => {
+    const prev = await getTable(rec.gameId);
+    if (!rec.sb) rec.sb = prev?.levels.find((l) => l.bb === rec.bb && l.sb)?.sb ?? 0;
+    const { isNew, saved } = await saveHand(rec);
+    const table = noteHand(prev ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
+    if (!table.tournament) linkByBlinds(table, await allTournaments());
+    await putTable(table);
+    announceChange();
+  });
+}
+function linkByBlinds(table, tournaments) {
+  const slug = inferTournament(table, tournaments);
+  if (slug) {
+    table.tournament = slug;
+    table.linkedBy = "blinds";
+  }
+}
+function keepTournament(t) {
+  return serial(async () => {
+    await putTournament(mergeTournament(await getTournament(t.slug), t));
+    const tournaments = await allTournaments();
+    const recent = (await allTables()).filter((x2) => !x2.tournament && x2.lastSeen > Date.now() - 864e5);
+    for (const table of recent) {
+      linkByBlinds(table, tournaments);
+      if (table.tournament) await putTable(table);
+    }
+    announceChange();
+  });
+}
+function noteTableSeen(gameId, referrer) {
+  return serial(async () => {
+    const now = Date.now();
+    const table = await getTable(gameId) ?? emptyTable(gameId, now);
+    table.lastSeen = Math.max(table.lastSeen, now);
+    if (!table.tournament) {
+      const { lobby, fromGame } = linkFromReferrer(referrer);
+      if (lobby) {
+        table.tournament = lobby;
+        table.linkedBy = "lobby";
+      } else if (fromGame && fromGame !== gameId) {
+        const prev = await getTable(fromGame);
+        if (prev?.tournament) {
+          table.tournament = prev.tournament;
+          table.linkedBy = "moved";
+        }
+      }
+    }
+    await putTable(table);
+    announceChange();
+    return table.tournament ?? null;
+  });
+}
 const overlayPorts = /* @__PURE__ */ new Set();
 let lastGameState = null;
 chrome.runtime.onConnect.addListener((port) => {
@@ -44068,7 +44961,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg.type === "CLOUD") {
-    void handleCloud(msg.op, msg.email, msg.password).then(sendResponse);
+    void handleCloud(msg.op, msg.email, msg.password, msg.force).then(sendResponse);
     return true;
   }
   handleMessage(msg).catch(console.error);
