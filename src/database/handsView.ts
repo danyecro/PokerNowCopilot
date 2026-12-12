@@ -48,6 +48,12 @@ export async function handDataForBackup(): Promise<{ hands: HandRecord[]; tables
   return { hands, tables: [...tables.values()], tournaments: [...tournaments.values()] };
 }
 
+/** The kept hands, judged by today's rules; loaded once per page unless refreshed. */
+export async function keptHands(): Promise<HandRecord[]> {
+  if (!loadedAt) await loadHandData();
+  return hands;
+}
+
 export function storedHandCount(): number {
   return hands.length;
 }

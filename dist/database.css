@@ -167,6 +167,66 @@ main button:not(.chip):not(.icon):not([data-tab]):not([data-cols]):not([data-sor
 button:disabled { opacity: 0.45; cursor: default; }
 button.danger { border-color: rgba(248, 113, 113, 0.6) !important; color: #fecaca; }
 
+/* ── My game ──────────────────────────────────────────────────────────────── */
+
+#tab-me .card.wide { max-width: 900px; }
+.me-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; max-width: 900px; }
+.me-cols .card { max-width: none; margin-bottom: 14px; }
+.me-points ul { margin: 0; padding-left: 18px; }
+.me-points li { margin-bottom: 8px; }
+.me-points.good h2 { color: #86efac; }
+.me-points.bad h2 { color: #fca5a5; }
+.small { font-size: 12px; }
+
+.rb-row { display: grid; grid-template-columns: 52px 1fr 44px 70px; align-items: center; gap: 10px; padding: 4px 0; }
+.rb-label { font-weight: 600; }
+.rb-track { position: relative; height: 12px; border-radius: 6px; background: var(--soft); }
+.rb-band { position: absolute; top: 0; bottom: 0; background: rgba(74, 222, 128, 0.22); border-left: 1px solid rgba(74, 222, 128, 0.5); border-right: 1px solid rgba(74, 222, 128, 0.5); }
+.rb-ci { position: absolute; top: 5px; height: 2px; background: rgba(255, 255, 255, 0.35); }
+.rb-dot { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 2px var(--panel); }
+.rb-dot.mk-high { background: #fbbf24; }
+.rb-dot.mk-low { background: #60a5fa; }
+.rb-dot.ok, .rb-dot.thin { background: #9ca3af; }
+.rb-val { text-align: right; font-variant-numeric: tabular-nums; }
+.rb-n { color: var(--dim); font-size: 11px; }
+
+.me-table { width: 100%; }
+.me-table td.num, .me-table th { text-align: right; font-variant-numeric: tabular-nums; }
+.me-table th:first-child, .me-table td:first-child { text-align: left; }
+.me-table .bar-cell { width: 40%; }
+.me-table tr.thin td { opacity: 0.45; }
+.sb-track, .dv-track, .pg-track { position: relative; display: flex; height: 10px; border-radius: 5px; background: var(--soft); overflow: hidden; }
+.sb-track i, .key { display: inline-block; height: 100%; }
+.sb-track .good, .key.good { background: #4ade80; }
+.sb-track .close, .key.close { background: #facc15; }
+.sb-track .loose, .key.loose { background: #fb923c; }
+.sb-track .tight, .key.tight { background: #60a5fa; }
+.key { width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-left: 6px; }
+.dv-track::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, 0.25); }
+.dv-track i { position: absolute; top: 0; bottom: 0; }
+.dv-track i.pos { background: #4ade80; }
+.dv-track i.neg { background: #f87171; }
+.pg-track i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #86efac); }
+
+/* ── Settings tab ─────────────────────────────────────────────────────────── */
+
+.settings .field { margin-bottom: 16px; }
+.settings .field label { display: block; margin-bottom: 5px; color: #cbd5e1; font-weight: 600; }
+.settings .field input[type="password"], .settings .field input[type="text"], .settings .field select {
+  width: 100%; padding: 7px 9px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line);
+  border-radius: 6px; color: inherit; font: inherit;
+}
+.settings .field input:focus, .settings .field select:focus { outline: none; border-color: rgba(96, 165, 250, 0.5); }
+.settings .field small { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+.settings .field code { font-size: 11px; background: var(--soft); padding: 0 3px; border-radius: 3px; }
+.settings .field a { color: var(--accent); }
+.settings .provider-hint { color: #86efac; }
+.settings .toggle-row { display: flex; align-items: center; justify-content: space-between; max-width: 300px; }
+.settings .toggle-row label { margin: 0; }
+.settings .actions { display: flex; align-items: center; gap: 12px; }
+#save-status { color: #86efac; }
+#save-status.error { color: #f87171; }
+
 /* ── Tags tab ─────────────────────────────────────────────────────────────── */
 
 .tag-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); max-width: 520px; }

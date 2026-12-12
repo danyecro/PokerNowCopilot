@@ -16,7 +16,6 @@ function copyExtensionAssets() {
       }
 
       const cssFiles = [
-        ['src/options/options.css', 'dist/options.css'],
         ['src/popup/popup.css', 'dist/popup.css'],
         ['src/database/database.css', 'dist/database.css'],
       ];

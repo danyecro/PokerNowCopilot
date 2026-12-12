@@ -1,7 +1,5 @@
 import { A as AnthropicError } from "../serviceWorker.js";
 import "./storage.js";
-import "./constants.js";
-import "./agentEngineClient.js";
 import "./tournament.js";
 function unavailable(module) {
   return new Proxy({}, {

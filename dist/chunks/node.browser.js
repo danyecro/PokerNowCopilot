@@ -1,8 +1,6 @@
 import { A as AnthropicError } from "../serviceWorker.js";
 import { D, M } from "../serviceWorker.js";
 import "./storage.js";
-import "./constants.js";
-import "./agentEngineClient.js";
 import "./tournament.js";
 function nodeOnly(name) {
   throw new AnthropicError(`${name} requires Node.js or a Node-compatible runtime`);

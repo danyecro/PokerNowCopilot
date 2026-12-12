@@ -1,5 +1,5 @@
-import { S as STORAGE_KEYS } from "./chunks/constants.js";
-import { e as cardToString, a as allHands, b as allTables, c as allTournaments, h as fillDeadSmallBlinds, i as getTable, p as putTable, f as clearHandDb, k as importHands, s as putTournaments, n as mergeTournament, q as putTables } from "./chunks/tournament.js";
+import { S as STORAGE_KEYS, g as getSettings, s as setSettings, A as AVAILABLE_MODELS } from "./chunks/storage.js";
+import { g as cardToString, a as allHands, b as allTables, c as allTournaments, l as fillDeadSmallBlinds, n as getTable, v as putTable, A as sanitizeApiKey, k as engineBaseUrl, u as providerFromKey, i as directCallKeyProblem, h as clearHandDb, p as importHands, y as putTournaments, s as mergeTournament, w as putTables } from "./chunks/tournament.js";
 function ratio(numerator, denominator) {
   if (denominator === 0) return 0;
   return Math.round(numerator / denominator * 1e3) / 1e3;
@@ -241,7 +241,7 @@ const TENDENCY_MARGIN = 2;
 const SELF_MIN = 8;
 const SELF_MARGIN = 0.1;
 const n$3 = (v) => v ?? 0;
-const pct$2 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
+const pct$3 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
 function wilson(num, den) {
   if (den <= 0) return [0, 1];
   const p = num / den;
@@ -362,7 +362,7 @@ function selfReads(t) {
         scope: `from ${seat}`,
         num: n$3(c.vpip),
         den: n$3(c.hands),
-        detail: `${pct$2(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
+        detail: `${pct$3(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$3(restVpip, restHands)}% elsewhere`,
         title: `Looser from ${seat} than from later seats`,
         advice: `Their ${seat} hands are weaker than an ${seat} range should be: isolate and value-bet them there.`,
         edge: `Isolate their ${seat} entries`
@@ -377,7 +377,7 @@ function selfReads(t) {
         scope: `from ${seat}`,
         num: n$3(c.vpip),
         den: n$3(c.hands),
-        detail: `${pct$2(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
+        detail: `${pct$3(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$3(restVpip, restHands)}% elsewhere`,
         title: `Tighter from ${seat} than from earlier seats`,
         advice: `They do not use position: when they play from ${seat}, give them credit.`,
         edge: `Respect their ${seat} entries`
@@ -396,7 +396,7 @@ function selfReads(t) {
         scope: "in vs out of position",
         num: a,
         den: an,
-        detail: `${pct$2(a, an)}% in position vs ${pct$2(b, bn)}% out of position`,
+        detail: `${pct$3(a, an)}% in position vs ${pct$3(b, bn)}% out of position`,
         title: "Folds to bets far more in position",
         advice: "Lead into them when you are out of position; they let go when they act last.",
         edge: "Lead into them"
@@ -410,7 +410,7 @@ function selfReads(t) {
         scope: "out of vs in position",
         num: b,
         den: bn,
-        detail: `${pct$2(b, bn)}% out of position vs ${pct$2(a, an)}% in position`,
+        detail: `${pct$3(b, bn)}% out of position vs ${pct$3(a, an)}% in position`,
         title: "Folds to bets far more out of position",
         advice: "Bet when you have position on them.",
         edge: "Bet in position on them"
@@ -427,7 +427,7 @@ function comboReads(t) {
   const actions = t.post.aggr + t.post.calls;
   const aggr = actions > 0 ? t.post.aggr / actions : 0;
   const vpipSure = wilson(t.vpip, t.hands)[0];
-  const fvbText = `FvB ${pct$2(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
+  const fvbText = `FvB ${pct$3(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
   if (t.hands >= 15 && vpip >= 0.4 && raiseShare < 0.35 && t.post.facing >= MIN_TENDENCY && fvb >= 0.5) {
     out.push({
       id: "combo:loose-folder",
@@ -435,7 +435,7 @@ function comboReads(t) {
       level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[0] >= 0.4 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct$2(t.vpip, t.hands)}%, PFR ${pct$2(t.pfr, t.hands)}%, ${fvbText}`,
+      detail: `VPIP ${pct$3(t.vpip, t.hands)}%, PFR ${pct$3(t.pfr, t.hands)}%, ${fvbText}`,
       title: "Calls a lot before the flop, then folds to bets",
       advice: "C-bet and bet when they check; do not slowplay against them.",
       edge: "Bet when they check"
@@ -448,7 +448,7 @@ function comboReads(t) {
       level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[1] <= 0.4 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct$2(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$2(t.post.aggr, actions)}%`,
+      detail: `VPIP ${pct$3(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$3(t.post.aggr, actions)}%`,
       title: "Calls a lot and rarely folds to a bet",
       advice: "Value-bet thin over several streets; never bluff them.",
       edge: "Thin value, no bluffs"
@@ -461,7 +461,7 @@ function comboReads(t) {
       level: wilson(t.post.aggr, actions)[0] >= 0.65 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct$2(t.vpip, t.hands)}%, aggression ${pct$2(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
+      detail: `VPIP ${pct$3(t.vpip, t.hands)}%, aggression ${pct$3(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
       title: "Plays many hands and bets or raises most of them",
       advice: "Call down lighter and trap with strong hands; do not bluff into them.",
       edge: "Trap, call down light"
@@ -478,7 +478,7 @@ function comboReads(t) {
       scope: `from ${seat}`,
       num: played,
       den: hands2,
-      detail: `VPIP ${pct$2(played, hands2)}% (${played}/${hands2}), PFR ${pct$2(raised, hands2)}% from ${seat}`,
+      detail: `VPIP ${pct$3(played, hands2)}% (${played}/${hands2}), PFR ${pct$3(raised, hands2)}% from ${seat}`,
       title: `Plays almost every hand from ${seat}, rarely with a raise`,
       advice: `Raise to isolate them when they limp or call from ${seat}; that range is wide and weak.`,
       edge: `Isolate their ${seat} limps`
@@ -493,7 +493,7 @@ function comboReads(t) {
       level: wilson(t.vs3betFold, t.vs3betOpp)[0] >= 0.55 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `RFI ${pct$2(t.rfi, t.rfiOpp)}%, F3B ${pct$2(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
+      detail: `RFI ${pct$3(t.rfi, t.rfiOpp)}%, F3B ${pct$3(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
       title: "Opens wide but gives up to 3-bets",
       advice: "3-bet their opens, light too.",
       edge: "3-bet their opens"
@@ -585,7 +585,7 @@ function summarizeReads(reads) {
 }
 function readValue(r) {
   if (r.kind !== "stat" || r.num === void 0 || !r.den) return r.detail ?? "";
-  return `${pct$2(r.num, r.den)}% (${r.num}/${r.den})`;
+  return `${pct$3(r.num, r.den)}% (${r.num}/${r.den})`;
 }
 const GRID_STAT = {
   VPIP: "VPIP",
@@ -877,7 +877,7 @@ function handClass(r1, r2, suited) {
   const [a, b] = rankAt(r1) <= rankAt(r2) ? [r1, r2] : [r2, r1];
   return a === b ? a + b : a + b + (suited ? "s" : "o");
 }
-const SEAT_ORDER = ["EP", "MP", "CO", "BTN", "SB", "BB"];
+const SEAT_ORDER$1 = ["EP", "MP", "CO", "BTN", "SB", "BB"];
 const RING_ORDER = ["full", "short", "hu"];
 const RING_LABEL = {
   full: "Full ring 7+",
@@ -917,7 +917,7 @@ function positionalHands(stats2) {
 }
 function seatCells(stats2, ring) {
   const out = [];
-  for (const seat of SEAT_ORDER) {
+  for (const seat of SEAT_ORDER$1) {
     const c = stats2.positional?.[`${ring}:${seat}`];
     if (c) out.push({ seat, c });
   }
@@ -957,7 +957,7 @@ function facingAnOpen(cells) {
   const body = [];
   let total = zeroOpen();
   let groups = 0;
-  for (const opener of SEAT_ORDER) {
+  for (const opener of SEAT_ORDER$1) {
     const defenders = cells.map(({ seat, c }) => ({ seat, v: addOpen(zeroOpen(), c.vsOpen?.[opener]) })).filter((x) => x.v.opp > 0);
     if (defenders.length === 0) continue;
     const sum = defenders.reduce((acc, x) => addOpen(acc, x.v), zeroOpen());
@@ -1199,7 +1199,7 @@ function renderPlayerView(stats2, opts) {
   const actions = "";
   const rings = ringsWithData(stats2);
   if (!ring || !rings.some((r) => r.ring === ring)) ring = readRing(stats2, opts.tableRing) ?? rings[0]?.ring;
-  const bySeat = positionalHands(stats2);
+  const bySeat2 = positionalHands(stats2);
   const cells = overallCells(stats2);
   const marks = {};
   const gridRing = dominantRing(stats2);
@@ -1217,7 +1217,7 @@ function renderPlayerView(stats2, opts) {
   } else {
     split = '<p class="placeholder">No seat data yet: it fills in as hands finish.</p>';
   }
-  const html = head + `<div class="pp-sub">All seats and table sizes · ${stats2.handsSeen} hands` + (bySeat < stats2.handsSeen ? ` · ${bySeat} split by seat` : "") + (gridRing ? ` · colours against ${RING_LABEL[gridRing].toLowerCase()} norms` : "") + "</div>" + renderStatGrid(cells, marks) + actions + split;
+  const html = head + `<div class="pp-sub">All seats and table sizes · ${stats2.handsSeen} hands` + (bySeat2 < stats2.handsSeen ? ` · ${bySeat2} split by seat` : "") + (gridRing ? ` · colours against ${RING_LABEL[gridRing].toLowerCase()} norms` : "") + "</div>" + renderStatGrid(cells, marks) + actions + split;
   return { html, ring };
 }
 function renderReads(reads, ring, isHero, open) {
@@ -1614,7 +1614,7 @@ summary small { color: var(--muted); font-weight: 400; }
 .cw.busy .cw-title::after { content: ' ●'; color: #60a5fa; }
 `;
 const VERDICT_MARGIN = 0.05;
-const pct$1 = (x) => `${Math.round(x * 100)}%`;
+const pct$2 = (x) => `${Math.round(x * 100)}%`;
 function judgedEquity(d) {
   return d.vsRange ? d.vsRange.equity : d.equity;
 }
@@ -1630,7 +1630,7 @@ function judgeDecision(d) {
   if (d.street === "preflop" && d.toCall > 0 && !d.vsRange && (d.action === "call" || d.action === "fold")) {
     return {
       kind: "info",
-      text: `${d.action === "call" ? "Called" : "Folded"} with ${pct$1(eq)} against a random hand; not judged, because before the flop only a raiser's range says what that is worth.`
+      text: `${d.action === "call" ? "Called" : "Folded"} with ${pct$2(eq)} against a random hand; not judged, because before the flop only a raiser's range says what that is worth.`
     };
   }
   if (d.toCall > 0) {
@@ -1638,31 +1638,31 @@ function judgeDecision(d) {
     const evCall = eq * (d.potTotal + d.toCall) - d.toCall;
     if (d.action === "call") {
       if (eq < needed - VERDICT_MARGIN) {
-        return { kind: "loose-call", text: `Called with ${pct$1(eq)} ${basis}; the price needed ${pct$1(needed)}.`, evLoss: -evCall };
+        return { kind: "loose-call", text: `Called with ${pct$2(eq)} ${basis}; the price needed ${pct$2(needed)}.`, evLoss: -evCall };
       }
-      if (eq < needed) return { kind: "close", text: `Called with ${pct$1(eq)}, just under the ${pct$1(needed)} the price needed.`, evLoss: -evCall };
-      return { kind: "good", text: `Called with ${pct$1(eq)} ${basis}; the price needed ${pct$1(needed)}.` };
+      if (eq < needed) return { kind: "close", text: `Called with ${pct$2(eq)}, just under the ${pct$2(needed)} the price needed.`, evLoss: -evCall };
+      return { kind: "good", text: `Called with ${pct$2(eq)} ${basis}; the price needed ${pct$2(needed)}.` };
     }
     if (d.action === "fold") {
       if (eq > needed + VERDICT_MARGIN) {
-        return { kind: "tight-fold", text: `Folded ${pct$1(eq)} ${basis}; a call needed only ${pct$1(needed)}.`, evLoss: evCall };
+        return { kind: "tight-fold", text: `Folded ${pct$2(eq)} ${basis}; a call needed only ${pct$2(needed)}.`, evLoss: evCall };
       }
-      if (eq > needed) return { kind: "close", text: `Folded ${pct$1(eq)}, a little over the ${pct$1(needed)} a call needed.`, evLoss: evCall };
-      return { kind: "good", text: `Folded ${pct$1(eq)} ${basis}; a call needed ${pct$1(needed)}.` };
+      if (eq > needed) return { kind: "close", text: `Folded ${pct$2(eq)}, a little over the ${pct$2(needed)} a call needed.`, evLoss: evCall };
+      return { kind: "good", text: `Folded ${pct$2(eq)} ${basis}; a call needed ${pct$2(needed)}.` };
     }
     return {
       kind: "info",
-      text: eq >= needed ? `Raised with ${pct$1(eq)} ${basis}; a call alone needed ${pct$1(needed)}.` : `Raised with ${pct$1(eq)} ${basis}, less than the ${pct$1(needed)} a call needed: a bluff that needs folds.`
+      text: eq >= needed ? `Raised with ${pct$2(eq)} ${basis}; a call alone needed ${pct$2(needed)}.` : `Raised with ${pct$2(eq)} ${basis}, less than the ${pct$2(needed)} a call needed: a bluff that needs folds.`
     };
   }
   if (d.action === "fold") {
-    return { kind: "tight-fold", text: `Folded when checking was free, giving up ${pct$1(eq)} of the pot.`, evLoss: eq * d.potTotal };
+    return { kind: "tight-fold", text: `Folded when checking was free, giving up ${pct$2(eq)} of the pot.`, evLoss: eq * d.potTotal };
   }
   if (d.action === "check") {
-    return { kind: "info", text: eq >= 0.7 ? `Checked ${pct$1(eq)} ${basis}: strong enough to bet for value, unless trapping.` : `Checked with ${pct$1(eq)} ${basis}.` };
+    return { kind: "info", text: eq >= 0.7 ? `Checked ${pct$2(eq)} ${basis}: strong enough to bet for value, unless trapping.` : `Checked with ${pct$2(eq)} ${basis}.` };
   }
   const what = eq >= 0.6 ? "for value" : eq >= 0.4 ? "thin" : "as a bluff";
-  return { kind: "info", text: `Bet ${what} with ${pct$1(eq)} ${basis}.` };
+  return { kind: "info", text: `Bet ${what} with ${pct$2(eq)} ${basis}.` };
 }
 function rejudged(rec) {
   if (!rec.decisions.length) return rec;
@@ -1893,6 +1893,10 @@ async function handDataForBackup() {
   await loadHandData();
   return { hands, tables: [...tables.values()], tournaments: [...tournaments.values()] };
 }
+async function keptHands() {
+  if (!loadedAt) await loadHandData();
+  return hands;
+}
 function storedHandCount() {
   return hands.length;
 }
@@ -1924,8 +1928,8 @@ function cardHtml(c) {
 function cardsHtml(cards) {
   return cards?.length ? cards.map(cardHtml).join("") : '<span class="dim">—</span>';
 }
-const pct = (x) => `${Math.round(x * 100)}%`;
-function bb(chips, bigBlind, signed = false) {
+const pct$1 = (x) => `${Math.round(x * 100)}%`;
+function bb$1(chips, bigBlind, signed = false) {
   if (!bigBlind) return chips.toLocaleString("en");
   const v = chips / bigBlind;
   const txt = Math.abs(v) >= 100 ? Math.round(v).toString() : Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1);
@@ -1953,7 +1957,7 @@ function resultCell(h) {
   if (r === "out") return '<span class="dim">not in</span>';
   const net = h.heroNet;
   const cls = r === "won" ? "pos" : r === "lost" ? "neg" : "dim";
-  return `<span class="${cls}">${net !== void 0 && net !== 0 ? bb(net, h.bb, true) : RESULT_TEXT[r]}</span>`;
+  return `<span class="${cls}">${net !== void 0 && net !== 0 ? bb$1(net, h.bb, true) : RESULT_TEXT[r]}</span>`;
 }
 const STREET_LETTER = { preflop: "P", flop: "F", turn: "T", river: "R", showdown: "R" };
 function decisionDots(h) {
@@ -2103,7 +2107,7 @@ function renderHandRows() {
     const me = h.players.find((p) => p.id === h.heroId);
     const lvl = levelsOf(h.gameId);
     const level = lvl ? levelOf(lvl, h.sb, h.bb) : 0;
-    return `<tr data-key="${esc(h.key)}"${openKey === h.key ? ' class="sel"' : ""}><td class="nowrap">${when(h.startedAt)}${h.timeFromLog ? "" : '<span class="dim" title="Time the hand was read, not played">*</span>'}</td><td>${tableLabel(h.gameId)}</td><td class="td-num">${h.handNumber}</td><td class="td-num">${blindsText(h.sb, h.bb)}${level ? ` <small>L${level}</small>` : ""}</td><td class="td-num">${esc(me?.pos ?? "")}</td><td class="nowrap">${h.heroCards ? cardsHtml(h.heroCards) : '<span class="dim">—</span>'}</td><td class="nowrap">${cardsHtml(h.board)}</td><td class="td-num">${bb(h.pot, h.bb)}</td><td class="td-num">${resultCell(h)}</td><td class="nowrap">${decisionDots(h)}</td></tr>`;
+    return `<tr data-key="${esc(h.key)}"${openKey === h.key ? ' class="sel"' : ""}><td class="nowrap">${when(h.startedAt)}${h.timeFromLog ? "" : '<span class="dim" title="Time the hand was read, not played">*</span>'}</td><td>${tableLabel(h.gameId)}</td><td class="td-num">${h.handNumber}</td><td class="td-num">${blindsText(h.sb, h.bb)}${level ? ` <small>L${level}</small>` : ""}</td><td class="td-num">${esc(me?.pos ?? "")}</td><td class="nowrap">${h.heroCards ? cardsHtml(h.heroCards) : '<span class="dim">—</span>'}</td><td class="nowrap">${cardsHtml(h.board)}</td><td class="td-num">${bb$1(h.pot, h.bb)}</td><td class="td-num">${resultCell(h)}</td><td class="nowrap">${decisionDots(h)}</td></tr>`;
   }).join("");
   handsEl.querySelector("#h-rows").innerHTML = rows2;
   const empty = handsEl.querySelector("#h-empty");
@@ -2164,11 +2168,11 @@ function renderHand(h) {
     const r = heroResult(h);
     const q = h.decisions.filter(isQuestionable);
     const loss = evLossOf(h);
-    const res = r === "won" || r === "lost" ? `You ${r} ${bb(Math.abs(h.heroNet ?? 0), h.bb)}` : r === "folded" ? "You folded" : "Even";
+    const res = r === "won" || r === "lost" ? `You ${r} ${bb$1(Math.abs(h.heroNet ?? 0), h.bb)}` : r === "folded" ? "You folded" : "Even";
     let verdict;
     if (!h.decisions.length) verdict = "No decision snapshot for this hand (read after it was played, or you were not at the table).";
     else if (!q.length) verdict = r === "lost" ? "Lost, but the decisions held up by the odds: the result, not the play." : "The decisions held up by the odds.";
-    else verdict = `${q.length} questionable decision${q.length > 1 ? "s" : ""}, ${bb(loss, h.bb)} given up by the odds` + (r === "won" ? ": it won this time, the decision was still off." : ".");
+    else verdict = `${q.length} questionable decision${q.length > 1 ? "s" : ""}, ${bb$1(loss, h.bb)} given up by the odds` + (r === "won" ? ": it won this time, the decision was still off." : ".");
     parts.push(`<div class="d-block"><div class="hand-cards">${cardsHtml(h.heroCards)}<span class="board">${cardsHtml(h.board)}</span></div><div class="hand-result ${r === "won" ? "pos" : r === "lost" ? "neg" : ""}">${res}</div><div class="muted">${verdict}</div></div>`);
   } else {
     parts.push(`<div class="d-block"><div class="hand-cards"><span class="board">${cardsHtml(h.board)}</span></div><div class="muted">You were not dealt in.</div></div>`);
@@ -2176,7 +2180,7 @@ function renderHand(h) {
   if (h.decisions.length) {
     parts.push(`<div class="d-block"><div class="d-label">Your decisions</div>${h.decisions.map((d) => renderDecision(d, h)).join("")}</div>`);
   }
-  parts.push(`<div class="d-block"><div class="d-label">Players</div><table class="grid mini-grid"><tbody>` + h.players.map((p) => `<tr${p.id === h.heroId ? ' class="me"' : ""}><td class="td-num">${p.seat}</td><td>${esc(p.pos ?? "")}</td><td>${esc(p.id === h.heroId ? `You (${p.name})` : p.name)}</td><td class="td-num">${bb(p.stack, h.bb)}</td><td class="nowrap">${p.shown ? cardsHtml(p.shown) : ""}</td><td class="td-num">${p.net !== void 0 && p.net !== 0 ? `<span class="${p.net > 0 ? "pos" : "neg"}">${bb(p.net, h.bb, true)}</span>` : ""}</td></tr>`).join("") + `</tbody></table></div>`);
+  parts.push(`<div class="d-block"><div class="d-label">Players</div><table class="grid mini-grid"><tbody>` + h.players.map((p) => `<tr${p.id === h.heroId ? ' class="me"' : ""}><td class="td-num">${p.seat}</td><td>${esc(p.pos ?? "")}</td><td>${esc(p.id === h.heroId ? `You (${p.name})` : p.name)}</td><td class="td-num">${bb$1(p.stack, h.bb)}</td><td class="nowrap">${p.shown ? cardsHtml(p.shown) : ""}</td><td class="td-num">${p.net !== void 0 && p.net !== 0 ? `<span class="${p.net > 0 ? "pos" : "neg"}">${bb$1(p.net, h.bb, true)}</span>` : ""}</td></tr>`).join("") + `</tbody></table></div>`);
   const streets = [["preflop", 0], ["flop", 3], ["turn", 4], ["river", 5]];
   const lines = streets.map(([st, n2]) => {
     const acts = h.actions.filter((a) => a.st === st);
@@ -2190,7 +2194,7 @@ function renderHand(h) {
     }).join(", ");
     return `<div class="street"><b>${st[0].toUpperCase()}${st.slice(1)}</b>${board}<div>${text || '<span class="dim">—</span>'}</div></div>`;
   }).join("");
-  parts.push(`<div class="d-block"><div class="d-label">Action</div>${lines}<div class="muted small">Pot ${bb(h.pot, h.bb)} (${h.pot.toLocaleString("en")})${h.winners.length ? ` · ${h.winners.map((w) => esc(nameOf(w))).join(", ")} won` : ""}</div></div>`);
+  parts.push(`<div class="d-block"><div class="d-label">Action</div>${lines}<div class="muted small">Pot ${bb$1(h.pot, h.bb)} (${h.pot.toLocaleString("en")})${h.winners.length ? ` · ${h.winners.map((w) => esc(nameOf(w))).join(", ")} won` : ""}</div></div>`);
   parts.push(`<div class="d-block small muted">Key <code>${esc(h.key)}</code> · <a href="https://www.pokernow.com/games/${encodeURIComponent(h.gameId)}" target="_blank" rel="noopener">open the table</a></div>`);
   return parts.join("");
 }
@@ -2199,10 +2203,10 @@ function renderDecision(d, h) {
   const needed = d.toCall > 0 ? d.toCall / (d.potTotal + d.toCall) : void 0;
   const sp = spotPressure(d.stack, d.sb || h.sb, d.bb || h.bb, h.ante ?? 0, d.seated || h.players.length);
   const kind = d.verdict?.kind ?? "info";
-  const bar = `<div class="eqbar" title="Equity ${pct(eq)}${needed !== void 0 ? `, a call needs ${pct(needed)}` : ""}"><i style="width:${Math.round(eq * 100)}%"></i>${needed !== void 0 ? `<b style="left:${Math.round(needed * 100)}%"></b>` : ""}</div>`;
+  const bar = `<div class="eqbar" title="Equity ${pct$1(eq)}${needed !== void 0 ? `, a call needs ${pct$1(needed)}` : ""}"><i style="width:${Math.round(eq * 100)}%"></i>${needed !== void 0 ? `<b style="left:${Math.round(needed * 100)}%"></b>` : ""}</div>`;
   const facts = [
-    `equity <b>${pct(eq)}</b>${d.vsRange ? ` vs range (${pct(d.equity)} vs a random hand)` : ""}`,
-    needed !== void 0 ? `call ${d.toCall.toLocaleString("en")} into ${d.potTotal.toLocaleString("en")}: needs <b>${pct(needed)}</b>` : `pot ${d.potTotal.toLocaleString("en")}, nothing to call`,
+    `equity <b>${pct$1(eq)}</b>${d.vsRange ? ` vs range (${pct$1(d.equity)} vs a random hand)` : ""}`,
+    needed !== void 0 ? `call ${d.toCall.toLocaleString("en")} into ${d.potTotal.toLocaleString("en")}: needs <b>${pct$1(needed)}</b>` : `pot ${d.potTotal.toLocaleString("en")}, nothing to call`,
     sp ? `stack ${sp.bbDepth.toFixed(0)} BB, M ${sp.m.toFixed(1)}` : "",
     d.spr !== void 0 ? `SPR ${d.spr < 10 ? d.spr.toFixed(1) : Math.round(d.spr)}` : ""
   ].filter(Boolean).join(" · ");
@@ -2210,7 +2214,7 @@ function renderDecision(d, h) {
   const reads = d.reads.length ? `<div class="small reads">${d.reads.map((r) => `<span><b>${esc(r.name)}</b> ${r.type ? `<span class="type t-${esc(r.type.toLowerCase())}">${esc(r.type)}</span> ` : ""}<span class="dim">${Math.round(r.vpip * 100)}/${Math.round(r.pfr * 100)} · ${r.n}h</span>${r.read ? ` · ${esc(r.read)}` : ""}</span>`).join("")}</div>` : "";
   return `<div class="decision dk-${kind}">
     <div class="dec-head"><span class="dec-street">${esc(d.street)}</span> ${cardsHtml(d.board)} <b>${esc(actionText(d))}</b>
-      <span class="dec-verdict">${esc(verdictLabel[kind])}${d.verdict?.evLoss && isQuestionable(d) ? ` · −${bb(d.verdict.evLoss, d.bb || h.bb)}` : ""}</span></div>
+      <span class="dec-verdict">${esc(verdictLabel[kind])}${d.verdict?.evLoss && isQuestionable(d) ? ` · −${bb$1(d.verdict.evLoss, d.bb || h.bb)}` : ""}</span></div>
     ${bar}<div class="small">${facts}</div>${range}${reads}
     ${d.verdict ? `<div class="small verdict-text">${esc(d.verdict.text)}</div>` : ""}
   </div>`;
@@ -2309,7 +2313,7 @@ function renderTournament(t) {
   const rows2 = sp?.levels.map((l) => {
     const s = byLevel.get(l.level);
     if (s) running += s.evLoss;
-    const played = s ? `<td class="td-num">${s.hands}</td><td class="td-num">${s.played}</td><td class="td-num"><span class="${s.net >= 0 ? "pos" : "neg"}">${bb(s.net, l.bb, true)}</span></td><td class="td-num">${s.startStack !== void 0 ? bb(s.startStack, l.bb) : "—"}</td><td class="td-num">${s.questionable ? `<span class="warn">${s.questionable}</span>` : "0"}</td><td class="td-num">${s.evLoss > 0.5 ? `<span class="neg">−${bb(s.evLoss, l.bb)}</span>` : "—"}</td><td class="td-num">${running > 0.5 ? `${Math.round(running / t.startingStack * 1e3) / 10}%` : "—"}</td>` : '<td colspan="7"></td>';
+    const played = s ? `<td class="td-num">${s.hands}</td><td class="td-num">${s.played}</td><td class="td-num"><span class="${s.net >= 0 ? "pos" : "neg"}">${bb$1(s.net, l.bb, true)}</span></td><td class="td-num">${s.startStack !== void 0 ? bb$1(s.startStack, l.bb) : "—"}</td><td class="td-num">${s.questionable ? `<span class="warn">${s.questionable}</span>` : "0"}</td><td class="td-num">${s.evLoss > 0.5 ? `<span class="neg">−${bb$1(s.evLoss, l.bb)}</span>` : "—"}</td><td class="td-num">${running > 0.5 ? `${Math.round(running / t.startingStack * 1e3) / 10}%` : "—"}</td>` : '<td colspan="7"></td>';
     return `<tr${s ? ' class="played"' : ""}><td class="td-num">${l.level}</td><td class="td-num">${blindsText(l.sb, l.bb, l.ante)}</td><td class="td-num">${minutesText(l.minutes)}</td><td class="td-num">${l.startMin != null ? minutesText(l.startMin) : "—"}</td><td class="td-num depth-${l.bbDepth >= 50 ? "deep" : l.bbDepth >= 20 ? "mid" : l.bbDepth >= 10 ? "short" : "push"}">${Math.round(l.bbDepth)} BB</td><td class="td-num">${l.m.toFixed(1)}</td>${played}</tr>`;
   }).join("") ?? "";
   return `<div class="card tourn">
@@ -2391,6 +2395,336 @@ function say(text, kind = "") {
   const el = $$1("cloud-msg");
   el.textContent = text;
   el.classList.toggle("neg", kind === "error");
+}
+const PROVIDER_LABEL = {
+  openrouter: "OpenRouter",
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  // Never inferred from a key — the agent is chosen by its resource name, and
+  // it authenticates with whichever Google key is configured.
+  agentengine: "Agent Engine"
+};
+function initSettings() {
+  const apiKeyInput = document.getElementById("api-key");
+  const modelSelect = document.getElementById("model");
+  const showOverlays = document.getElementById("show-overlays");
+  const saveStatus = document.getElementById("save-status");
+  const keyProviderHint = document.getElementById("key-provider");
+  const agentResource = document.getElementById("agent-resource");
+  const agentMode = document.getElementById("agent-mode");
+  function paintModels() {
+    const selected = modelSelect.value;
+    modelSelect.replaceChildren();
+    const providers = [...new Set(AVAILABLE_MODELS.map((m) => m.provider))];
+    for (const provider of providers) {
+      const group = document.createElement("optgroup");
+      group.label = PROVIDER_LABEL[provider];
+      for (const m of AVAILABLE_MODELS.filter((x) => x.provider === provider)) {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.label;
+        group.appendChild(opt);
+      }
+      modelSelect.appendChild(group);
+    }
+    if (selected) modelSelect.value = selected;
+  }
+  function ensureOption(id) {
+    if (!id || [...modelSelect.options].some((o) => o.value === id)) return;
+    const opt = document.createElement("option");
+    opt.value = id;
+    opt.textContent = `${id} (saved)`;
+    modelSelect.appendChild(opt);
+  }
+  function paintKeyHint() {
+    const key = sanitizeApiKey(apiKeyInput.value);
+    const provider = providerFromKey(key);
+    const modelProvider = AVAILABLE_MODELS.find((m) => m.id === modelSelect.value)?.provider;
+    const problem = directCallKeyProblem(key);
+    keyProviderHint.textContent = apiKeyInput.value.trim() === "" ? "" : problem ? problem : provider ? `Detected: ${PROVIDER_LABEL[provider]}` + (modelProvider && modelProvider !== provider ? ` — pick one of its models below.` : "") : "Unrecognised key prefix — the model’s provider will be used.";
+  }
+  apiKeyInput.addEventListener("input", paintKeyHint);
+  modelSelect.addEventListener("change", paintKeyHint);
+  async function load() {
+    paintModels();
+    const settings = await getSettings();
+    apiKeyInput.value = settings.apiKey;
+    ensureOption(settings.model);
+    modelSelect.value = settings.model;
+    showOverlays.checked = settings.showOverlays;
+    agentResource.value = settings.agentEngineResource;
+    agentMode.value = settings.agentEngineMode;
+    paintKeyHint();
+  }
+  document.getElementById("btn-save").addEventListener("click", async () => {
+    const current = await getSettings();
+    const settings = {
+      ...current,
+      apiKey: sanitizeApiKey(apiKeyInput.value),
+      model: modelSelect.value,
+      showOverlays: showOverlays.checked,
+      // Accept the "//aiplatform.googleapis.com/projects/…" form the console shows
+      // as well as the bare resource name.
+      agentEngineResource: agentResource.value.trim().replace(/^\/\/[^/]+\//, ""),
+      agentEngineMode: agentMode.value
+    };
+    if (settings.agentEngineResource && !engineBaseUrl(settings.agentEngineResource)) {
+      saveStatus.textContent = "Agent resource must look like projects/…/locations/…/reasoningEngines/…";
+      saveStatus.className = "error";
+      return;
+    }
+    await setSettings(settings);
+    chrome.runtime.sendMessage({ type: "SETTINGS_UPDATED", settings });
+    saveStatus.textContent = "Saved!";
+    saveStatus.className = "";
+    setTimeout(() => {
+      saveStatus.textContent = "";
+    }, 2e3);
+  });
+  load().catch(console.error);
+}
+const SOLID_SAMPLE = 30;
+const MIN_SPOT = 10;
+const MIN_SEAT_HANDS = 30;
+const SEAT_VERDICT_HANDS = 200;
+const STAT_OF = {
+  VPIP: "VPIP",
+  PFR: "PFR",
+  "3B": "3B",
+  F3B: "F3B",
+  Limp: "Limp",
+  CB: "CB",
+  FCB: "FCB",
+  FvB: "FvB",
+  AF: "AGG",
+  WTSD: "WTSD",
+  "W$SD": "W$SD"
+};
+function statBars(hero2, ring) {
+  const out = [];
+  for (const cell of overallCells(hero2)) {
+    const stat = STAT_OF[cell.label];
+    if (!stat) continue;
+    const num = cell.num;
+    const den = cell.label === "AF" ? cell.num + cell.den : cell.den;
+    const typical = typicalRange(stat, ring);
+    const mark = markCell(cell.label, cell.num, cell.den, ring);
+    const value = den > 0 ? num / den * 100 : null;
+    const [lo, hi] = wilson(num, den);
+    const state = den < 5 ? "thin" : mark ? "leak" : den >= SOLID_SAMPLE ? "solid" : "ok";
+    out.push({
+      label: cell.label === "AF" ? "AGG" : cell.label,
+      tip: cell.label === "AF" ? "Aggression after the flop: bets and raises out of bets, raises and calls" : cell.tip,
+      num,
+      den,
+      value,
+      ci: den > 0 ? [lo * 100, hi * 100] : null,
+      typical,
+      mark,
+      state
+    });
+  }
+  return out;
+}
+const emptySpot = () => ({ judged: 0, good: 0, close: 0, looseCalls: 0, tightFolds: 0, evLossBB: 0 });
+function addDecisions(s, h, street) {
+  for (const d of h.decisions) {
+    if (street && d.street !== street) continue;
+    const k = d.verdict?.kind;
+    if (k !== "good" && k !== "close" && k !== "loose-call" && k !== "tight-fold") continue;
+    s.judged++;
+    if (k === "good") s.good++;
+    else if (k === "close") s.close++;
+    else if (k === "loose-call") s.looseCalls++;
+    else s.tightFolds++;
+    if (isQuestionable(d) && h.bb > 0) s.evLossBB += Math.max(0, d.verdict?.evLoss ?? 0) / h.bb;
+  }
+}
+const mistakes = (s) => s.looseCalls + s.tightFolds;
+const cleanRate = (s) => s.judged ? 1 - mistakes(s) / s.judged : 0;
+const STREETS = ["preflop", "flop", "turn", "river"];
+function byStreet(heroHands) {
+  const out = {};
+  for (const st of STREETS) {
+    out[st] = emptySpot();
+    for (const h of heroHands) addDecisions(out[st], h, st);
+  }
+  return out;
+}
+function overall(heroHands) {
+  const s = emptySpot();
+  for (const h of heroHands) addDecisions(s, h);
+  return s;
+}
+const SEAT_ORDER = ["UTG", "UTG+1", "UTG+2", "EP", "LJ", "MP", "HJ", "CO", "BTN", "SB", "BB"];
+function bySeat(heroHands) {
+  const m = /* @__PURE__ */ new Map();
+  for (const h of heroHands) {
+    const pos = h.players.find((p) => p.id === h.heroId)?.pos;
+    if (!pos || h.bb <= 0) continue;
+    const s = m.get(pos) ?? { pos, hands: 0, played: 0, netBB: 0 };
+    s.hands++;
+    if (heroVpip(h)) s.played++;
+    s.netBB += (h.heroNet ?? 0) / h.bb;
+    m.set(pos, s);
+  }
+  const rank = (p) => {
+    const i = SEAT_ORDER.indexOf(p);
+    return i < 0 ? 99 : i;
+  };
+  return [...m.values()].sort((a, b) => rank(a.pos) - rank(b.pos) || a.pos.localeCompare(b.pos));
+}
+const bbPer100 = (s) => s.hands ? s.netBB / s.hands * 100 : 0;
+function dayOf(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function bySession(heroHands) {
+  const m = /* @__PURE__ */ new Map();
+  for (const h of heroHands) {
+    const day = dayOf(h.startedAt);
+    const s = m.get(day) ?? { day, hands: 0, netBB: 0, ...emptySpot() };
+    s.hands++;
+    if (h.bb > 0) s.netBB += (h.heroNet ?? 0) / h.bb;
+    addDecisions(s, h);
+    m.set(day, s);
+  }
+  return [...m.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+function trend(sessions, recent = 3) {
+  const after = sessions.slice(-recent);
+  const before = sessions.slice(0, -recent);
+  const sum = (list) => list.reduce((s, x) => ({ judged: s.judged + x.judged, bad: s.bad + mistakes(x) }), { judged: 0, bad: 0 });
+  const a = sum(after), b = sum(before);
+  if (a.judged < MIN_SPOT || b.judged < MIN_SPOT) return null;
+  return { before: 1 - b.bad / b.judged, after: 1 - a.bad / a.judged };
+}
+const RING_TEXT = { full: "full ring", short: "short-handed", hu: "heads-up" };
+const pct = (x) => `${Math.round(x * 100)}%`;
+const bb = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(1)} BB`;
+const STREET_NAME = { preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River" };
+function renderMyGame(el, hero2, allHands2) {
+  const heroHands = allHands2.filter((h) => h.heroId);
+  if (!hero2 && !heroHands.length) {
+    el.innerHTML = `<div class="card"><h2>Nothing about you yet</h2>
+      <p>Play a few hands at a PokerNow table with the extension on; your own numbers and judged decisions show up here.</p></div>`;
+    return;
+  }
+  const ring = hero2 ? dominantRing(hero2) ?? readRing(hero2) ?? "short" : "short";
+  const bars = hero2 ? statBars(hero2, ring) : [];
+  const streets = byStreet(heroHands);
+  const all = overall(heroHands);
+  const seats = bySeat(heroHands);
+  const sessions = bySession(heroHands);
+  const strengths = [];
+  const leaks = [];
+  for (const b of bars) {
+    if (b.state === "leak" && b.mark && b.value !== null) {
+      leaks.push({
+        text: `${b.label} ${Math.round(b.value)}% — opponents read: “${b.mark.title}”`,
+        detail: `Normal is ${b.mark.typical[0]}–${b.mark.typical[1]}% (${RING_TEXT[ring]}). How they play against it: ${b.mark.advice}` + (b.mark.level === "tendency" ? " Still a lean, not yet sure." : "")
+      });
+    } else if (b.state === "solid" && b.value !== null && b.typical) {
+      strengths.push({ text: `${b.label} ${Math.round(b.value)}% — inside the normal ${b.typical[0]}–${b.typical[1]}%`, detail: `${b.num}/${b.den} chances; nothing to exploit here.` });
+    }
+  }
+  for (const st of STREETS) {
+    const s = streets[st];
+    if (s.judged < MIN_SPOT) continue;
+    const bad = mistakes(s);
+    if (bad / s.judged >= 0.25) {
+      const what = s.looseCalls >= s.tightFolds ? "calls the price did not pay for" : "folds that were good enough to call";
+      leaks.push({ text: `${STREET_NAME[st]}: ${bad} of ${s.judged} decisions off the odds`, detail: `Mostly ${what}; ${bb(-s.evLossBB)} given up.` });
+    } else if (bad / s.judged <= 0.1) {
+      strengths.push({ text: `${STREET_NAME[st]}: ${pct(cleanRate(s))} of ${s.judged} calls and folds fit the odds`, detail: `${bad} clear mistake${bad === 1 ? "" : "s"}.` });
+    }
+  }
+  if (mistakes(all) >= 4) {
+    if (all.looseCalls >= 2 * all.tightFolds) {
+      leaks.push({ text: "You call too much against bets", detail: `${all.looseCalls} loose calls against ${all.tightFolds} tight folds: when the price is wrong, let it go.` });
+    } else if (all.tightFolds >= 2 * all.looseCalls) {
+      leaks.push({ text: "You fold too much against bets", detail: `${all.tightFolds} tight folds against ${all.looseCalls} loose calls: opponents can bluff you off hands the odds say to call.` });
+    }
+  }
+  for (const s of seats) {
+    if (s.hands < SEAT_VERDICT_HANDS) continue;
+    const rate2 = bbPer100(s);
+    if (rate2 <= -20) leaks.push({ text: `${s.pos}: losing ${Math.abs(Math.round(rate2))} BB per 100 hands`, detail: `${s.hands} hands, playing ${pct(s.played / s.hands)} of them.` });
+    else if (rate2 >= 10) strengths.push({ text: `${s.pos}: winning ${Math.round(rate2)} BB per 100 hands`, detail: `${s.hands} hands, playing ${pct(s.played / s.hands)} of them.` });
+  }
+  const tr = trend(sessions);
+  if (tr) {
+    const diff = tr.after - tr.before;
+    const point = { text: `Last 3 sessions: ${pct(tr.after)} clean decisions, before that ${pct(tr.before)}` };
+    if (diff >= 0.05) strengths.push(point);
+    else if (diff <= -0.05) leaks.push(point);
+  }
+  el.innerHTML = [
+    `<p class="muted">From ${hero2 ? `${hero2.handsSeen.toLocaleString("en")} hands of your counted numbers (${RING_TEXT[ring]})` : "no counted numbers"} and ${heroHands.length.toLocaleString("en")} kept hands with ${all.judged} judged calls and folds. Judged by the pot odds alone, apart from how each hand ended; implied odds are not counted.</p>`,
+    '<div class="me-cols">',
+    pointsCard("Strengths", "good", strengths, "Nothing stands out as clearly good yet — it takes a sample."),
+    pointsCard("Leaks", "bad", leaks, "No clear leak in the numbers so far."),
+    "</div>",
+    bars.length ? statsCard(bars, ring) : "",
+    all.judged ? streetsCard(streets, all) : "",
+    seats.length ? seatsCard(seats) : "",
+    sessions.length > 1 ? sessionsCard(sessions) : ""
+  ].join("");
+}
+function pointsCard(title, kind, points, empty) {
+  const items = points.length ? points.map((p) => `<li><b>${esc(p.text)}</b>${p.detail ? `<br><span class="muted">${esc(p.detail)}</span>` : ""}</li>`).join("") : `<li class="muted">${empty}</li>`;
+  return `<div class="card me-points ${kind}"><h2>${title}</h2><ul>${items}</ul></div>`;
+}
+function statsCard(bars, ring) {
+  const rows2 = bars.map((b) => {
+    const band = b.typical ? `<span class="rb-band" style="left:${b.typical[0]}%;width:${b.typical[1] - b.typical[0]}%"></span>` : "";
+    const ci = b.ci ? `<span class="rb-ci" style="left:${b.ci[0]}%;width:${Math.max(0.5, b.ci[1] - b.ci[0])}%"></span>` : "";
+    const dot = b.value !== null ? `<span class="rb-dot ${b.mark ? `mk-${b.mark.dir}` : b.state}" style="left:${b.value}%"></span>` : "";
+    const tip = `${b.tip}. ${b.num}/${b.den} chances.${b.typical ? ` Normal ${b.typical[0]}–${b.typical[1]}%.` : ""}${b.mark ? `
+${b.mark.title}: ${b.mark.advice}` : ""}`;
+    return `<div class="rb-row" title="${esc(tip)}"><span class="rb-label">${b.label}</span><span class="rb-track">${band}${ci}${dot}</span><span class="rb-val">${b.value === null ? "–" : `${Math.round(b.value)}%`}</span><span class="rb-n">${b.num}/${b.den}</span></div>`;
+  }).join("");
+  return `<div class="card wide"><h2>Your numbers against the normal range</h2>
+    <p class="muted small">Green band: normal for ${RING_TEXT[ring]} play. The dot is you, the faint line how sure the number is (90%).
+      Gold = above the range, blue = below, grey = fewer than ${SOLID_SAMPLE} chances.</p>${rows2}</div>`;
+}
+function stackBar(s) {
+  if (!s.judged) return '<span class="sb-track"></span>';
+  const w = (n2) => `${n2 / s.judged * 100}%`;
+  return `<span class="sb-track"><i class="good" style="width:${w(s.good)}"></i><i class="close" style="width:${w(s.close)}"></i><i class="loose" style="width:${w(s.looseCalls)}"></i><i class="tight" style="width:${w(s.tightFolds)}"></i></span>`;
+}
+function streetsCard(streets, all) {
+  const row = (name, s) => `<tr><td>${name}</td><td class="bar-cell">${stackBar(s)}</td><td class="num">${s.judged ? pct(cleanRate(s)) : "–"}</td><td class="num">${s.judged}</td><td class="num">${s.looseCalls}</td><td class="num">${s.tightFolds}</td><td class="num ${s.evLossBB > 0 ? "neg" : ""}">${s.evLossBB ? bb(-s.evLossBB) : "–"}</td></tr>`;
+  return `<div class="card wide"><h2>Calls and folds by street</h2>
+    <p class="muted small"><span class="key good"></span>good <span class="key close"></span>close
+      <span class="key loose"></span>loose call <span class="key tight"></span>tight fold — bets and raises are not judged.</p>
+    <table class="grid me-table"><thead><tr><th></th><th></th><th>Clean</th><th>Judged</th><th>Loose calls</th><th>Tight folds</th><th>Given up</th></tr></thead>
+    <tbody>${STREETS.map((st) => row(STREET_NAME[st], streets[st])).join("")}${row("<b>All</b>", all)}</tbody></table></div>`;
+}
+function seatsCard(seats) {
+  const max = Math.max(20, ...seats.map((s) => Math.abs(bbPer100(s))));
+  const rows2 = seats.map((s) => {
+    const rate2 = bbPer100(s);
+    const w = Math.abs(rate2) / max * 50;
+    const thin = s.hands < MIN_SEAT_HANDS;
+    return `<tr class="${thin ? "thin" : ""}"><td>${s.pos}</td><td class="num">${s.hands}</td><td class="num">${pct(s.played / s.hands)}</td><td class="bar-cell"><span class="dv-track"><i class="${rate2 >= 0 ? "pos" : "neg"}" style="${rate2 >= 0 ? "left:50%" : `left:${50 - w}%`};width:${w}%"></i></span></td><td class="num ${rate2 >= 0 ? "pos" : "neg"}">${rate2 >= 0 ? "+" : "−"}${Math.abs(Math.round(rate2))}</td></tr>`;
+  }).join("");
+  return `<div class="card wide"><h2>By seat</h2>
+    <p class="muted small">Result in big blinds per 100 hands. Seats with fewer than ${MIN_SEAT_HANDS} hands are dimmed. Results swing hard with few hands (one all-in is dozens of BB),
+      so a seat only counts as a strength or leak above ${SEAT_VERDICT_HANDS} hands.</p>
+    <table class="grid me-table"><thead><tr><th>Seat</th><th>Hands</th><th>Played</th><th></th><th>BB/100</th></tr></thead><tbody>${rows2}</tbody></table></div>`;
+}
+function sessionsCard(sessions) {
+  const shown = sessions.slice(-14);
+  const rows2 = shown.map((s) => {
+    const rate2 = cleanRate(s);
+    const enough = s.judged >= 3;
+    return `<tr><td class="nowrap">${s.day}</td><td class="num">${s.hands}</td><td class="bar-cell"><span class="pg-track">${enough ? `<i style="width:${rate2 * 100}%"></i>` : ""}</span></td><td class="num">${enough ? pct(rate2) : "–"}</td><td class="num">${s.judged}</td><td class="num ${s.netBB >= 0 ? "pos" : "neg"}">${bb(s.netBB)}</td></tr>`;
+  }).join("");
+  return `<div class="card wide"><h2>Progress by session</h2>
+    <p class="muted small">Share of judged calls and folds that fit the odds, per day played${sessions.length > shown.length ? ` (last ${shown.length} days)` : ""}.
+      Days with fewer than 3 judged decisions show no bar.</p>
+    <table class="grid me-table"><thead><tr><th>Day</th><th>Hands</th><th>Clean decisions</th><th></th><th>Judged</th><th>Result</th></tr></thead><tbody>${rows2}</tbody></table></div>`;
 }
 const HERO_KEY = "__hero__";
 const NOTE_SAVE_DELAY_MS = 600;
@@ -3155,7 +3489,7 @@ function showTab(tab) {
     b.classList.toggle("on", on);
     b.setAttribute("aria-selected", String(on));
   }
-  for (const id of ["explorer", "hands", "tables", "tags", "data", "help"]) {
+  for (const id of ["explorer", "hands", "tables", "tags", "me", "data", "settings", "help"]) {
     $(`tab-${id}`).hidden = id !== tab;
   }
   if (tab !== "explorer" && drawerPid) closeDrawer();
@@ -3176,6 +3510,11 @@ function renderActive() {
       break;
     case "tags":
       renderTagsTab();
+      break;
+    case "me":
+      void keptHands().then((h) => {
+        if (activeTab === "me") renderMyGame($("tab-me"), hero, h);
+      });
       break;
     case "data":
       void renderStorageUse();
@@ -3208,6 +3547,7 @@ async function init() {
   wireTagsTab();
   wireDataTab();
   initCloudCard();
+  initSettings();
   renderHelp();
   document.querySelector(".tabs").addEventListener("click", (e) => {
     const tab = e.target.closest("[data-tab]")?.dataset.tab;

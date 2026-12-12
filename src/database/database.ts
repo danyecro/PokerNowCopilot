@@ -11,12 +11,14 @@ import { esc, renderPlayerView, type Section } from '../ui/playerView';
 import { getTags, newTagId, normalizeTags, saveTags, type Tag, type TagStore } from '../shared/tags';
 import overlayCss from '../overlay/overlay.css?raw';
 import {
-  closeHandDrawer, handDataForBackup, refreshHandData, renderHandsTab, renderTablesTab, storedHandCount,
+  closeHandDrawer, handDataForBackup, keptHands, refreshHandData, renderHandsTab, renderTablesTab, storedHandCount,
 } from './handsView';
 import { clearHandDb, importHands, putTables, putTournaments, allTables, allTournaments } from '../hands/handDb';
 import { mergeTournament } from '../hands/tournament';
 import type { HandRecord, TableRecord, TournamentRecord } from '../hands/types';
 import { initCloudCard } from './cloudCard';
+import { initSettings } from './settingsTab';
+import { renderMyGame } from './myGame';
 
 // The player database, in its own tab: every player the extension has
 // counted, searchable, filterable by tag, type, sample, table size and when
@@ -843,7 +845,7 @@ function renderHelp(): void {
 
 // ── Tabs, live updates ───────────────────────────────────────────────────────
 
-type TabId = 'explorer' | 'hands' | 'tables' | 'tags' | 'data' | 'help';
+type TabId = 'explorer' | 'hands' | 'tables' | 'tags' | 'me' | 'data' | 'settings' | 'help';
 let activeTab: TabId = 'explorer';
 
 function showTab(tab: TabId): void {
@@ -853,7 +855,7 @@ function showTab(tab: TabId): void {
     b.classList.toggle('on', on);
     b.setAttribute('aria-selected', String(on));
   }
-  for (const id of ['explorer', 'hands', 'tables', 'tags', 'data', 'help'] as TabId[]) {
+  for (const id of ['explorer', 'hands', 'tables', 'tags', 'me', 'data', 'settings', 'help'] as TabId[]) {
     $(`tab-${id}`).hidden = id !== tab;
   }
   if (tab !== 'explorer' && drawerPid) closeDrawer();
@@ -868,7 +870,9 @@ function renderActive(): void {
     case 'hands': void renderHandsTab($('tab-hands'), { stats, hero }); break;
     case 'tables': void renderTablesTab($('tab-tables'), cursors); break;
     case 'tags': renderTagsTab(); break;
+    case 'me': void keptHands().then(h => { if (activeTab === 'me') renderMyGame($('tab-me'), hero, h); }); break;
     case 'data': void renderStorageUse(); break;
+    case 'settings': break;
     case 'help': break;
   }
 }
@@ -905,6 +909,7 @@ async function init(): Promise<void> {
   wireTagsTab();
   wireDataTab();
   initCloudCard();
+  initSettings();
   renderHelp();
   document.querySelector('.tabs')!.addEventListener('click', e => {
     const tab = (e.target as Element).closest<HTMLElement>('[data-tab]')?.dataset.tab as TabId | undefined;

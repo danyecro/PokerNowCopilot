@@ -1,5 +1,4 @@
-import { S as STORAGE_KEYS, M as MANUAL_LOG_PULL_HANDS } from "./chunks/constants.js";
-import { n as normalizeSettings, g as getSettings, s as setSettings } from "./chunks/storage.js";
+import { n as normalizeSettings, g as getSettings, S as STORAGE_KEYS, M as MANUAL_LOG_PULL_HANDS, s as setSettings } from "./chunks/storage.js";
 let audio = null;
 function unlockAudio() {
   try {
@@ -112,7 +111,7 @@ function wire() {
     window.close();
   });
   $("open-options").addEventListener("click", () => {
-    void chrome.runtime.openOptionsPage();
+    void chrome.tabs.create({ url: chrome.runtime.getURL("database.html#settings") });
     window.close();
   });
   const reset = $("reset-layout");

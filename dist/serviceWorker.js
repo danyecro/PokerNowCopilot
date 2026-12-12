@@ -1,8 +1,6 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["chunks/node.browser.js","chunks/storage.js","chunks/constants.js","chunks/agentEngineClient.js","chunks/tournament.js","chunks/node.browser2.js"])))=>i.map(i=>d[i]);
-import { g as getSettings } from "./chunks/storage.js";
-import { d as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, e as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/constants.js";
-import { s as sanitizeApiKey, a as apiKeyProblem, d as directCallKeyProblem, g as getSessionId, b as buildRunRequest, r as resetSession, p as providerFromKey } from "./chunks/agentEngineClient.js";
-import { e as cardToString, d as boardToString, i as getTable, t as saveHand, o as noteHand, g as emptyTable, c as allTournaments, p as putTable, l as inferTournament, r as putTournament, n as mergeTournament, j as getTournament, b as allTables, m as linkFromReferrer } from "./chunks/tournament.js";
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["chunks/node.browser.js","chunks/storage.js","chunks/tournament.js","chunks/node.browser2.js"])))=>i.map(i=>d[i]);
+import { g as getSettings, d as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/storage.js";
+import { g as cardToString, e as boardToString, A as sanitizeApiKey, d as apiKeyProblem, i as directCallKeyProblem, m as getSessionId, f as buildRunRequest, z as resetSession, u as providerFromKey, n as getTable, B as saveHand, t as noteHand, j as emptyTable, c as allTournaments, v as putTable, q as inferTournament, x as putTournament, s as mergeTournament, o as getTournament, b as allTables, r as linkFromReferrer } from "./chunks/tournament.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s2) => s2.isHero);
   const activeOpponents = gameState.seats.filter((s2) => !s2.isHero && s2.isActive);
@@ -8283,7 +8281,7 @@ var WorkItemRun = /* @__PURE__ */ (() => {
       __classPrivateFieldGet$1(this, _WorkItemRun_logger, "f").info("skipping a work item that is not for a session", __classPrivateFieldGet$1(this, _WorkItemRun_logFields, "f"));
       return;
     }
-    const toolset = await __vitePreload(() => import("./chunks/node.browser.js"), true ? __vite__mapDeps([0,1,2,3,4]) : void 0);
+    const toolset = await __vitePreload(() => import("./chunks/node.browser.js"), true ? __vite__mapDeps([0,1,2]) : void 0);
     let cleanupSkills = async () => {
     };
     let memory;
@@ -28446,7 +28444,7 @@ async function checkCredentialsFileSafety(path2, onWarn = (m) => console.warn(`a
   const { fs } = await __vitePreload(async () => {
     const { fs: fs2 } = await import("./chunks/node.browser2.js");
     return { fs: fs2 };
-  }, true ? __vite__mapDeps([5,1,2,3,4]) : void 0);
+  }, true ? __vite__mapDeps([3,1,2]) : void 0);
   let resolved = path2;
   let st2;
   try {
@@ -28470,7 +28468,7 @@ async function writeCredentialsFileAtomic(targetPath, data) {
   const { fs, path: path2 } = await __vitePreload(async () => {
     const { fs: fs2, path: path3 } = await import("./chunks/node.browser2.js");
     return { fs: fs2, path: path3 };
-  }, true ? __vite__mapDeps([5,1,2,3,4]) : void 0);
+  }, true ? __vite__mapDeps([3,1,2]) : void 0);
   const dir = path2.dirname(targetPath);
   await fs.promises.mkdir(dir, { recursive: true, mode: 448 });
   const tmpPath = `${targetPath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
@@ -28690,7 +28688,7 @@ const loadConfigWithSource = async (profile) => {
   const { fs, path: path2 } = await __vitePreload(async () => {
     const { fs: fs2, path: path3 } = await import("./chunks/node.browser2.js");
     return { fs: fs2, path: path3 };
-  }, true ? __vite__mapDeps([5,1,2,3,4]) : void 0);
+  }, true ? __vite__mapDeps([3,1,2]) : void 0);
   const configPath = path2.join(rootConfigPath, "configs", `${profileName}.json`);
   let configRaw;
   try {
@@ -28754,7 +28752,7 @@ const getCredentialsPath = async (config, profile) => {
   const { path: path2 } = await __vitePreload(async () => {
     const { path: path3 } = await import("./chunks/node.browser2.js");
     return { path: path3 };
-  }, true ? __vite__mapDeps([5,1,2,3,4]) : void 0);
+  }, true ? __vite__mapDeps([3,1,2]) : void 0);
   return path2.join(rootConfigPath, "credentials", `${profileName}.json`);
 };
 const getRootConfigPath = async () => {
@@ -28764,7 +28762,7 @@ const getRootConfigPath = async () => {
   const { path: path2 } = await __vitePreload(async () => {
     const { path: path3 } = await import("./chunks/node.browser2.js");
     return { path: path3 };
-  }, true ? __vite__mapDeps([5,1,2,3,4]) : void 0);
+  }, true ? __vite__mapDeps([3,1,2]) : void 0);
   const configDir = readEnv("ANTHROPIC_CONFIG_DIR");
   if (configDir) {
     return configDir;
@@ -28807,7 +28805,7 @@ const getActiveProfileName = async () => {
   const { fs, path: path2 } = await __vitePreload(async () => {
     const { fs: fs2, path: path3 } = await import("./chunks/node.browser2.js");
     return { fs: fs2, path: path3 };
-  }, true ? __vite__mapDeps([5,1,2,3,4]) : void 0);
+  }, true ? __vite__mapDeps([3,1,2]) : void 0);
   const filePath = path2.join(rootConfigPath, "active_config");
   try {
     return (await fs.promises.readFile(filePath, "utf-8")).trim() || "default";
@@ -28826,7 +28824,7 @@ function identityTokenFromFile(path2) {
     const { fs } = await __vitePreload(async () => {
       const { fs: fs2 } = await import("./chunks/node.browser2.js");
       return { fs: fs2 };
-    }, true ? __vite__mapDeps([5,1,2,3,4]) : void 0);
+    }, true ? __vite__mapDeps([3,1,2]) : void 0);
     let content;
     try {
       content = await fs.promises.readFile(path2, "utf-8");
@@ -28913,7 +28911,7 @@ function userOAuthProvider(config) {
     const { fs } = await __vitePreload(async () => {
       const { fs: fs2 } = await import("./chunks/node.browser2.js");
       return { fs: fs2 };
-    }, true ? __vite__mapDeps([5,1,2,3,4]) : void 0);
+    }, true ? __vite__mapDeps([3,1,2]) : void 0);
     await checkCredentialsFileSafety(config.credentialsPath, config.onSafetyWarning);
     let raw;
     try {
@@ -29088,7 +29086,7 @@ function cachedExchangeProvider(exchange, credentialsPath, onCacheWriteError, on
     const { fs } = await __vitePreload(async () => {
       const { fs: fs2 } = await import("./chunks/node.browser2.js");
       return { fs: fs2 };
-    }, true ? __vite__mapDeps([5,1,2,3,4]) : void 0);
+    }, true ? __vite__mapDeps([3,1,2]) : void 0);
     await checkCredentialsFileSafety(credentialsPath, onSafetyWarning);
     let existing;
     try {

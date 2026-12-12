@@ -121,7 +121,7 @@ function wire(): void {
     window.close();
   });
   $('open-options').addEventListener('click', () => {
-    void chrome.runtime.openOptionsPage();
+    void chrome.tabs.create({ url: chrome.runtime.getURL('database.html#settings') });
     window.close();
   });
 
