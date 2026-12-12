@@ -20,8 +20,8 @@ import type { CrewInfo } from './types';
 // being counted twice.
 
 
-const SHARED_KEY = 'copilot_crew_shared';
-const CURSOR_KEY = 'copilot_crew_cursor';
+export const SHARED_KEY = 'copilot_crew_shared';
+export const CURSOR_KEY = 'copilot_crew_cursor';
 const BATCH = 400;
 const PAGE = 300;
 /** No 0/O, 1/I/L: codes are read out loud and typed. */
@@ -121,9 +121,9 @@ export async function shareHands(db: Firestore, uid: string, crewId: string): Pr
 /**
  * Crew hands uploaded since the last pull, other members' only, that are not
  * kept here yet. The cursor moves past every page read, so a hand is looked
- * at once.
+ * at once. `from` holds the uploader's uid; the caller puts in the name.
  */
-export async function pullHands(db: Firestore, uid: string, crewId: string, names: Record<string, string>): Promise<HandRecord[]> {
+export async function pullHands(db: Firestore, uid: string, crewId: string): Promise<HandRecord[]> {
   const stored = (await chrome.storage.local.get(CURSOR_KEY))[CURSOR_KEY] as { crewId: string; uid: string; at: number } | undefined;
   let at = stored?.crewId === crewId && stored.uid === uid ? stored.at : 0;
   const fresh: HandRecord[] = [];
@@ -142,7 +142,7 @@ export async function pullHands(db: Firestore, uid: string, crewId: string, name
       if (typeof rec?.key !== 'string' || !Array.isArray(rec.players)) continue;
       if (await getHand(rec.key)) continue;
       if (fresh.some(h => h.key === rec.key)) continue; // two friends at one table
-      fresh.push({ ...toCrewHand(rec), from: names[String(data.by)] ?? 'crew' });
+      fresh.push({ ...toCrewHand(rec), from: String(data.by) });
     }
     if (page.docs.length) {
       last = page.docs[page.docs.length - 1];

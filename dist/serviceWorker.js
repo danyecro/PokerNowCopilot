@@ -45106,7 +45106,7 @@ async function shareHands(db2, uid, crewId) {
   }
   return todo.length;
 }
-async function pullHands(db2, uid, crewId, names) {
+async function pullHands(db2, uid, crewId) {
   const stored = (await chrome.storage.local.get(CURSOR_KEY))[CURSOR_KEY];
   let at2 = stored?.crewId === crewId && stored.uid === uid ? stored.at : 0;
   const fresh = [];
@@ -45127,7 +45127,7 @@ async function pullHands(db2, uid, crewId, names) {
       if (typeof rec?.key !== "string" || !Array.isArray(rec.players)) continue;
       if (await getHand(rec.key)) continue;
       if (fresh.some((h2) => h2.key === rec.key)) continue;
-      fresh.push({ ...toCrewHand(rec), from: names[String(data.by)] ?? "crew" });
+      fresh.push({ ...toCrewHand(rec), from: String(data.by) });
     }
     if (page.docs.length) {
       last = page.docs[page.docs.length - 1];
@@ -45355,27 +45355,39 @@ async function hasBackedUpHere(uid) {
 }
 const SIGNED_OUT = { signedIn: false, email: null, uid: null, lastBackupAt: null, crew: null, crewId: null, crewSync: null, linked: false };
 const ALARM = "cloud-backup";
-const AFTER_CHANGE_MS = 6e4;
+const SOON = "cloud-soon";
+const CREW_PULL = "crew-pull";
 onAuthStateChanged(auth, () => {
   void announce();
 });
-void chrome.alarms.create(ALARM, { periodInMinutes: 10 });
+function ensureAlarm(name2, info) {
+  void chrome.alarms.get(name2).then((a2) => {
+    if (!a2) void chrome.alarms.create(name2, info);
+  });
+}
+ensureAlarm(ALARM, { periodInMinutes: 10 });
+ensureAlarm(CREW_PULL, { periodInMinutes: 2 });
 chrome.alarms.onAlarm.addListener((a2) => {
-  if (a2.name === ALARM) void runAll();
+  if (a2.name === ALARM || a2.name === SOON) void runAll();
+  if (a2.name === CREW_PULL) void pullWhilePlaying();
 });
 onHandsStored(() => scheduleBackup());
-let changeTimer = null;
+async function pullWhilePlaying() {
+  if ((await chrome.tabs.query({ url: "https://*.pokernow.com/*" })).length) await runCrewSync();
+}
+const QUIET_KEYS = /* @__PURE__ */ new Set([
+  BACKUP_HASH_KEY,
+  STORAGE_KEYS.SETTINGS,
+  STORAGE_KEYS.LAYOUT,
+  STORAGE_KEYS.HAND_CURSORS,
+  SHARED_KEY,
+  CURSOR_KEY
+]);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || changeTimer) return;
-  const relevant = Object.keys(changes).some((k2) => k2 !== BACKUP_HASH_KEY && k2 !== STORAGE_KEYS.SETTINGS && k2 !== STORAGE_KEYS.LAYOUT && k2 !== STORAGE_KEYS.HAND_CURSORS);
-  if (relevant) scheduleBackup();
+  if (area === "local" && Object.keys(changes).some((k2) => !QUIET_KEYS.has(k2))) scheduleBackup();
 });
 function scheduleBackup() {
-  if (changeTimer) return;
-  changeTimer = setTimeout(() => {
-    changeTimer = null;
-    void runAll();
-  }, AFTER_CHANGE_MS);
+  ensureAlarm(SOON, { delayInMinutes: 1 });
 }
 let running = null;
 function report(progress) {
@@ -45424,10 +45436,13 @@ function runCrewSync() {
     const result = { at: Date.now(), shared: 0, pulled: 0 };
     try {
       result.shared = await shareHands(db, status.uid, status.crewId);
-      const info = await crewInfo(db, status.uid, status.crewId);
-      const names = Object.fromEntries(info.members.map((m) => [m.uid, m.name]));
-      const fresh = await pullHands(db, status.uid, status.crewId, names);
-      if (fresh.length) await countCrewHands(fresh);
+      const fresh = await pullHands(db, status.uid, status.crewId);
+      if (fresh.length) {
+        const info = await crewInfo(db, status.uid, status.crewId);
+        const names = new Map(info.members.map((m) => [m.uid, m.name]));
+        for (const h2 of fresh) h2.from = names.get(h2.from ?? "") ?? "crew";
+        await countCrewHands(fresh);
+      }
       result.pulled = fresh.length;
     } catch (e) {
       result.error = describe(e);

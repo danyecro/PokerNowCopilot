@@ -7,7 +7,7 @@ import { FirebaseError } from 'firebase/app';
 import { auth, db } from '../cloud/firebase';
 import type { CloudOp, CloudProgress, CloudReply, CloudStatus, CrewSyncResult } from '../cloud/types';
 import {
-  createCrew, crewInfo, joinCrew, leaveCrew, memberName, pullHands, removeMember, renewCode, shareHands,
+  CURSOR_KEY, SHARED_KEY, createCrew, crewInfo, joinCrew, leaveCrew, memberName, pullHands, removeMember, renewCode, shareHands,
 } from '../cloud/crew';
 import { fromRecord } from '../cloud/convert';
 import { keepHand, onHandsStored } from './handKeeper';
@@ -22,34 +22,53 @@ import { STORAGE_KEYS } from '../shared/constants';
 // every change of who is signed in is announced with CLOUD_STATUS, a running
 // backup with CLOUD_PROGRESS.
 //
-// The backup runs every 10 minutes, a minute after the stored numbers or
-// hands change, right after signing in, and on the Data tab's button.
+// The backup and the crew exchange run every 10 minutes, a minute after
+// the stored numbers or hands change, right after signing in, and on the Data
+// tab's buttons. While a table is open, crew hands are also fetched every two
+// minutes, so a friend's hands arrive while they still matter.
+//
+// Timers are alarms, not setTimeout: an idle service worker is stopped after
+// 30 seconds and a pending setTimeout dies with it.
 
 const SIGNED_OUT: CloudStatus = { signedIn: false, email: null, uid: null, lastBackupAt: null, crew: null, crewId: null, crewSync: null, linked: false };
 
 const ALARM = 'cloud-backup';
-const AFTER_CHANGE_MS = 60_000;
+const SOON = 'cloud-soon';
+const CREW_PULL = 'crew-pull';
 
 onAuthStateChanged(auth, () => { void announce(); });
 
-void chrome.alarms.create(ALARM, { periodInMinutes: 10 });
-chrome.alarms.onAlarm.addListener(a => { if (a.name === ALARM) void runAll(); });
+// Only when missing: creating again restarts the clock, and the worker starts
+// over at every wake-up, so a recreated alarm could be pushed back for ever.
+function ensureAlarm(name: string, info: chrome.alarms.AlarmCreateInfo): void {
+  void chrome.alarms.get(name).then(a => { if (!a) void chrome.alarms.create(name, info); });
+}
+ensureAlarm(ALARM, { periodInMinutes: 10 });
+ensureAlarm(CREW_PULL, { periodInMinutes: 2 });
+chrome.alarms.onAlarm.addListener(a => {
+  if (a.name === ALARM || a.name === SOON) void runAll();
+  if (a.name === CREW_PULL) void pullWhilePlaying();
+});
 onHandsStored(() => scheduleBackup());
 
-// Numbers and notes change at every hand; the first change starts the clock
-// and later ones ride along, so a long session still backs up each minute.
-let changeTimer: ReturnType<typeof setTimeout> | null = null;
+/** Two reads a run; only while a PokerNow tab is open, the 10-minute round covers the rest. */
+async function pullWhilePlaying(): Promise<void> {
+  if ((await chrome.tabs.query({ url: 'https://*.pokernow.com/*' })).length) await runCrewSync();
+}
+
+const QUIET_KEYS = new Set<string>([BACKUP_HASH_KEY, STORAGE_KEYS.SETTINGS, STORAGE_KEYS.LAYOUT,
+  STORAGE_KEYS.HAND_CURSORS, SHARED_KEY, CURSOR_KEY]);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || changeTimer) return;
-  const relevant = Object.keys(changes).some(k => k !== BACKUP_HASH_KEY && k !== STORAGE_KEYS.SETTINGS
-    && k !== STORAGE_KEYS.LAYOUT && k !== STORAGE_KEYS.HAND_CURSORS);
-  if (relevant) scheduleBackup();
+  if (area === 'local' && Object.keys(changes).some(k => !QUIET_KEYS.has(k))) scheduleBackup();
 });
 
-/** Hands live in IndexedDB, which has no change event: the hand keeper calls this. */
+/**
+ * Numbers and hands changed: back up and share in a minute. The first change
+ * sets the alarm and later ones ride along, so a long session still goes out
+ * every minute.
+ */
 export function scheduleBackup(): void {
-  if (changeTimer) return;
-  changeTimer = setTimeout(() => { changeTimer = null; void runAll(); }, AFTER_CHANGE_MS);
+  ensureAlarm(SOON, { delayInMinutes: 1 });
 }
 
 let running: Promise<CloudProgress> | null = null;
@@ -105,10 +124,14 @@ function runCrewSync(): Promise<CrewSyncResult | null> {
     const result: CrewSyncResult = { at: Date.now(), shared: 0, pulled: 0 };
     try {
       result.shared = await shareHands(db, status.uid, status.crewId);
-      const info = await crewInfo(db, status.uid, status.crewId);
-      const names = Object.fromEntries(info.members.map(m => [m.uid, m.name]));
-      const fresh = await pullHands(db, status.uid, status.crewId, names);
-      if (fresh.length) await countCrewHands(fresh);
+      const fresh = await pullHands(db, status.uid, status.crewId);
+      if (fresh.length) {
+        // Member names only when something came in: most runs find nothing.
+        const info = await crewInfo(db, status.uid, status.crewId);
+        const names = new Map(info.members.map(m => [m.uid, m.name]));
+        for (const h of fresh) h.from = names.get(h.from ?? '') ?? 'crew';
+        await countCrewHands(fresh);
+      }
       result.pulled = fresh.length;
     } catch (e) {
       result.error = describe(e);
