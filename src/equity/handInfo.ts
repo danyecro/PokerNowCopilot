@@ -1,6 +1,7 @@
 import type { Card, GameState } from '../shared/types';
 import { calcEquity } from './equityCalc';
 import { currentNuts, type NutsInfo } from './nuts';
+import { preflopEquity } from './preflopTable';
 
 // Everything the hero chips show, worked out from one table snapshot: equity,
 // what a call needs, stack-to-pot ratio and the nuts. Pure apart from the
@@ -39,7 +40,8 @@ export function computeHandInfo(
   const preflop = gs.board.length === 0;
   const active = gs.seats.filter(s => !s.isHero && !s.hasFolded);
   const opponents = preflop ? 1 : Math.max(1, active.length);
-  const equity = equityOf(gs.heroCards, gs.board, opponents);
+  // Before the flop from the fixed table, so the same hand always reads the same.
+  const equity = preflop ? preflopEquity(gs.heroCards) : equityOf(gs.heroCards, gs.board, opponents);
 
   const bets = gs.seats.reduce((sum, s) => sum + (s.currentBet || 0), 0);
   const potTotal = (gs.pot || 0) + bets;
@@ -72,9 +74,9 @@ export interface AlertRules {
 /** Why this hand deserves a ping, or null when it does not. */
 export function goodHandReason(info: HandInfo, rules: AlertRules = { equity: GOOD_EQUITY, pairs: true }): string | null {
   if (info.nuts?.heroHasNuts) return 'you hold the nuts';
-  if (rules.pairs && info.pocketPair && info.preflop) return 'pocket pair';
   if (info.equity >= rules.equity) {
     return `${Math.round(info.equity * 100)}% equity${info.preflop ? '' : ` vs ${info.opponents}`}`;
   }
+  if (rules.pairs && info.pocketPair && info.preflop) return 'pocket pair';
   return null;
 }

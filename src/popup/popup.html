@@ -61,16 +61,17 @@
     <div class="sub" id="alert-opts">
       <div class="row">
         <span class="row-k">Rings from</span>
-        <input type="range" id="alert-equity" min="50" max="85" step="5" />
+        <input type="range" id="alert-equity" min="50" max="80" step="1" />
         <output id="alert-equity-v"></output>
       </div>
-      <label class="inline"><input type="checkbox" id="alert-pairs" /> any pocket pair before the flop</label>
+      <p class="hint" id="alert-equity-hint"></p>
+      <label class="inline"><input type="checkbox" id="alert-pairs" /> also every pocket pair, even below that</label>
       <div class="row">
         <span class="row-k">Volume</span>
         <input type="range" id="alert-volume" min="5" max="100" step="5" />
         <button class="mini" id="alert-test" title="Play the ping">▶</button>
       </div>
-      <p class="hint">The nuts always ring.</p>
+      <p class="hint">After the flop the equity counts against everyone still in. The nuts always ring.</p>
     </div>
     <div class="checks">
       <label><input type="checkbox" id="auto" /> <span>AI auto-analyze <small>on your turn, while the AI window is open</small></span></label>

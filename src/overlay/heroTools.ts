@@ -50,7 +50,7 @@ function apply(s: Partial<Settings> | undefined): void {
   afkOn = (s?.afkMode ?? 'off') !== 'off';
   alertOn = Boolean(s?.goodHandAlert);
   const eq = `${Math.round((s?.alertEquity ?? 0.6) * 100)}% equity`;
-  alertWhat = (s?.alertPairs ?? true) ? `a pocket pair, ${eq} or the nuts` : `${eq} or the nuts`;
+  alertWhat = (s?.alertPairs ?? true) ? `${eq}, any pocket pair or the nuts` : `${eq} or the nuts`;
   paint();
 }
 

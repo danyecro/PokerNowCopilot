@@ -4,6 +4,7 @@ import type { CloudReply, CloudStatus } from '../cloud/types';
 import { MANUAL_LOG_PULL_HANDS, STORAGE_KEYS } from '../shared/constants';
 import { getSettings, normalizeSettings, setSettings } from '../shared/storage';
 import { playPing, unlockAudio } from '../overlay/alerts';
+import { handsFrom } from '../equity/preflopTable';
 
 // The toolbar popup: what the seat badges show, their size and colour, the
 // switches by your seat, and reading the table log by hand. Every change is
@@ -44,7 +45,7 @@ function paint(): void {
   $<HTMLInputElement>('alert').checked = s.goodHandAlert;
   $('alert-opts').classList.toggle('off', !s.goodHandAlert);
   $<HTMLInputElement>('alert-equity').value = String(Math.round(s.alertEquity * 100));
-  $('alert-equity-v').textContent = `${Math.round(s.alertEquity * 100)}%`;
+  paintAlertEquity(Math.round(s.alertEquity * 100));
   $<HTMLInputElement>('alert-pairs').checked = s.alertPairs;
   $<HTMLInputElement>('alert-volume').value = String(Math.round(s.alertVolume * 100));
   $<HTMLInputElement>('auto').checked = s.autoAnalyze;
@@ -97,7 +98,7 @@ function wire(): void {
   $<HTMLInputElement>('alert').addEventListener('change', e =>
     void save({ goodHandAlert: (e.target as HTMLInputElement).checked }));
   $<HTMLInputElement>('alert-equity').addEventListener('input', e => {
-    $('alert-equity-v').textContent = `${(e.target as HTMLInputElement).value}%`;
+    paintAlertEquity(Number((e.target as HTMLInputElement).value));
   });
   $<HTMLInputElement>('alert-equity').addEventListener('change', e =>
     void save({ alertEquity: Number((e.target as HTMLInputElement).value) / 100 }));
@@ -240,6 +241,15 @@ async function paintCloud(): Promise<void> {
   } catch {
     line.textContent = 'Cloud: not reachable';
   }
+}
+
+/** The slider's value and which starting hands it rings for, heads-up before the flop. */
+function paintAlertEquity(pct: number): void {
+  $('alert-equity-v').textContent = `${pct}%`;
+  const { share, weakest } = handsFrom(pct / 100);
+  $('alert-equity-hint').textContent = share
+    ? `Before the flop: the best ${Math.max(1, Math.round(share * 100))}% of hands, down to ${weakest.join(', ')}.`
+    : 'Before the flop: no hand reaches this.';
 }
 
 async function init(): Promise<void> {
