@@ -1,6 +1,6 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["chunks/node.browser.js","chunks/storage.js","chunks/tournament.js","chunks/node.browser2.js"])))=>i.map(i=>d[i]);
 import { g as getSettings, d as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/storage.js";
-import { g as cardToString, e as boardToString, A as sanitizeApiKey, d as apiKeyProblem, i as directCallKeyProblem, m as getSessionId, f as buildRunRequest, z as resetSession, u as providerFromKey, n as getTable, B as saveHand, t as noteHand, j as emptyTable, c as allTournaments, v as putTable, q as inferTournament, x as putTournament, s as mergeTournament, o as getTournament, b as allTables, r as linkFromReferrer } from "./chunks/tournament.js";
+import { f as cardToString, e as boardToString, w as sanitizeApiKey, d as apiKeyProblem, h as directCallKeyProblem, r as providerFromKey, k as getTable, x as saveHand, q as noteHand, i as emptyTable, c as allTournaments, s as putTable, n as inferTournament, u as putTournament, p as mergeTournament, l as getTournament, b as allTables, o as linkFromReferrer } from "./chunks/tournament.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s2) => s2.isHero);
   const activeOpponents = gameState.seats.filter((s2) => !s2.isHero && s2.isActive);
@@ -30345,8 +30345,7 @@ function resolveProvider(apiKey, model) {
 const PROVIDER_NAME = {
   openrouter: "OpenRouter",
   openai: "OpenAI",
-  anthropic: "Anthropic",
-  agentengine: "Agent Engine"
+  anthropic: "Anthropic"
 };
 const KEY_HINT = {
   openrouter: "an OpenRouter key (sk-or-…)",
@@ -30483,12 +30482,7 @@ async function fetchStreamWithRetry(url, body, headers, model, signal, onStatus,
   onError(`Request failed after ${MAX_ATTEMPTS} attempts${lastDetail ? `: ${lastDetail}` : ""}`);
   return null;
 }
-function extractStreamChunk(payload, provider) {
-  if (provider === "agentengine") {
-    const parts = payload?.content?.parts;
-    const text = Array.isArray(parts) ? parts.filter((p2) => p2?.thought !== true).map((p2) => typeof p2?.text === "string" ? p2.text : "").join("") : "";
-    return { text, final: Boolean(payload?.finish_reason) };
-  }
+function extractStreamChunk(payload) {
   const choice = payload?.choices?.[0];
   return {
     text: typeof choice?.delta?.content === "string" ? choice.delta.content : "",
@@ -30497,13 +30491,13 @@ function extractStreamChunk(payload, provider) {
     final: Boolean(choice?.finish_reason)
   };
 }
-async function readSSEStream(body, provider, onChunk, onDone, onError) {
+async function readSSEStream(body, onChunk, onDone, onError) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   const handleLine = (line) => {
     const trimmed = line.trim();
-    const data = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : trimmed.startsWith("{") ? trimmed : "";
+    const data = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : "";
     if (!data) return false;
     if (data === "[DONE]") {
       onDone();
@@ -30519,7 +30513,7 @@ async function readSSEStream(body, provider, onChunk, onDone, onError) {
       onError(payload.error.message ?? `Stream error: ${JSON.stringify(payload.error)}`);
       return true;
     }
-    const { text, final } = extractStreamChunk(payload, provider);
+    const { text, final } = extractStreamChunk(payload);
     if (text) onChunk(text);
     if (final) {
       onDone();
@@ -30566,10 +30560,6 @@ async function run(kind, system, user, maxTokens, temperature, cb) {
     cb.onError(keyProblem);
     return;
   }
-  if (usesAgentEngine(settings, kind)) {
-    await runOnAgentEngine(settings.agentEngineResource, apiKey, user, signal, cb);
-    return;
-  }
   const staleKey = directCallKeyProblem(apiKey);
   if (staleKey) {
     cb.onError(staleKey);
@@ -30610,48 +30600,7 @@ async function run(kind, system, user, maxTokens, temperature, cb) {
       cb.onError("No response body");
       return;
     }
-    await readSSEStream(resp.body, provider, cb.onChunk, cb.onDone, cb.onError);
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") return;
-    cb.onError(err instanceof Error ? err.message : String(err));
-  }
-}
-function usesAgentEngine(settings, kind) {
-  if (!settings.agentEngineResource) return false;
-  return settings.agentEngineMode === "all" || settings.agentEngineMode === "exploit" && kind === "exploit";
-}
-async function runOnAgentEngine(resource, apiKey, message, signal, cb, isRetry = false) {
-  try {
-    cb.onStatus(isRetry ? "🤖 Agent — new session…" : "🤖 Agent…");
-    const sessionId = await getSessionId(resource, apiKey);
-    const request = buildRunRequest(resource, sessionId, message);
-    if (!request) {
-      cb.onError(`Not an Agent Engine resource name: "${resource}"`);
-      return;
-    }
-    const resp = await fetchStreamWithRetry(
-      request.url,
-      request.body,
-      { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-      "agent",
-      signal,
-      cb.onStatus,
-      // Swallow the first failure: it is usually a session that expired, and
-      // the retry below is the fix. Only the second attempt reports.
-      isRetry ? cb.onError : () => {
-      }
-    );
-    if (!resp) {
-      if (isRetry) return;
-      await resetSession();
-      await runOnAgentEngine(resource, apiKey, message, signal, cb, true);
-      return;
-    }
-    if (!resp.body) {
-      cb.onError("No response body");
-      return;
-    }
-    await readSSEStream(resp.body, "agentengine", cb.onChunk, cb.onDone, cb.onError);
+    await readSSEStream(resp.body, cb.onChunk, cb.onDone, cb.onError);
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") return;
     cb.onError(err instanceof Error ? err.message : String(err));

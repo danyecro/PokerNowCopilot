@@ -808,9 +808,7 @@
     alertPairs: true,
     alertVolume: 0.25,
     hud: DEFAULT_HUD,
-    logPullHands: MANUAL_LOG_PULL_HANDS,
-    agentEngineResource: "",
-    agentEngineMode: "exploit"
+    logPullHands: MANUAL_LOG_PULL_HANDS
   };
   function migrateModel(model) {
     if (!model) return DEFAULT_MODEL;

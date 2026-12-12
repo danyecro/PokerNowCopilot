@@ -178,31 +178,6 @@
             a live decision costs about 2–4 cents on Opus and well under 0.1 cent on Haiku.</small>
         </div>
 
-        <div class="field">
-          <label for="agent-resource">Agent Engine (optional)</label>
-          <input type="text" id="agent-resource" autocomplete="off"
-                 placeholder="projects/…/locations/…/reasoningEngines/…" />
-          <small>
-            Resource name of a deployed ADK agent — copy it from the Agent Engine console.
-            The agent is called with the API key above, so for this the key has to be a Google one
-            (<code>AIza…</code> or <code>AQ.…</code>) that allows the <em>Agent Platform API</em>
-            (<code>aiplatform.googleapis.com</code>) — an OpenRouter key does not work here, and a Google
-            key cannot make the direct model calls, so choose “Everything” below. Leave empty to always
-            call the model directly.
-          </small>
-        </div>
-
-        <div class="field">
-          <label for="agent-mode">Send to the agent</label>
-          <select id="agent-mode">
-            <option value="exploit">Player reads only (recommended)</option>
-            <option value="all">Everything, including hand decisions</option>
-            <option value="off">Nothing — keep the direct model call</option>
-          </select>
-          <small>The agent adds a session round trip and can cold-start, which costs
-            seconds a live hand does not have. Player reads are not time-critical.</small>
-        </div>
-
         <!-- Auto-analyze lives in the popup and on the AI window ("Auto") so it can
              be flipped mid-session without leaving the table. -->
         <div class="field toggle-row">

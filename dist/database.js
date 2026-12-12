@@ -1,5 +1,5 @@
 import { S as STORAGE_KEYS, g as getSettings, s as setSettings, A as AVAILABLE_MODELS } from "./chunks/storage.js";
-import { g as cardToString, a as allHands, b as allTables, c as allTournaments, l as fillDeadSmallBlinds, n as getTable, v as putTable, A as sanitizeApiKey, k as engineBaseUrl, u as providerFromKey, i as directCallKeyProblem, h as clearHandDb, p as importHands, y as putTournaments, s as mergeTournament, w as putTables } from "./chunks/tournament.js";
+import { f as cardToString, a as allHands, b as allTables, c as allTournaments, j as fillDeadSmallBlinds, k as getTable, s as putTable, w as sanitizeApiKey, r as providerFromKey, h as directCallKeyProblem, g as clearHandDb, m as importHands, v as putTournaments, p as mergeTournament, t as putTables } from "./chunks/tournament.js";
 function ratio(numerator, denominator) {
   if (denominator === 0) return 0;
   return Math.round(numerator / denominator * 1e3) / 1e3;
@@ -2399,10 +2399,7 @@ function say(text, kind = "") {
 const PROVIDER_LABEL = {
   openrouter: "OpenRouter",
   openai: "OpenAI",
-  anthropic: "Anthropic",
-  // Never inferred from a key — the agent is chosen by its resource name, and
-  // it authenticates with whichever Google key is configured.
-  agentengine: "Agent Engine"
+  anthropic: "Anthropic"
 };
 function initSettings() {
   const apiKeyInput = document.getElementById("api-key");
@@ -2410,8 +2407,6 @@ function initSettings() {
   const showOverlays = document.getElementById("show-overlays");
   const saveStatus = document.getElementById("save-status");
   const keyProviderHint = document.getElementById("key-provider");
-  const agentResource = document.getElementById("agent-resource");
-  const agentMode = document.getElementById("agent-mode");
   function paintModels() {
     const selected = modelSelect.value;
     modelSelect.replaceChildren();
@@ -2452,8 +2447,6 @@ function initSettings() {
     ensureOption(settings.model);
     modelSelect.value = settings.model;
     showOverlays.checked = settings.showOverlays;
-    agentResource.value = settings.agentEngineResource;
-    agentMode.value = settings.agentEngineMode;
     paintKeyHint();
   }
   document.getElementById("btn-save").addEventListener("click", async () => {
@@ -2462,17 +2455,8 @@ function initSettings() {
       ...current,
       apiKey: sanitizeApiKey(apiKeyInput.value),
       model: modelSelect.value,
-      showOverlays: showOverlays.checked,
-      // Accept the "//aiplatform.googleapis.com/projects/…" form the console shows
-      // as well as the bare resource name.
-      agentEngineResource: agentResource.value.trim().replace(/^\/\/[^/]+\//, ""),
-      agentEngineMode: agentMode.value
+      showOverlays: showOverlays.checked
     };
-    if (settings.agentEngineResource && !engineBaseUrl(settings.agentEngineResource)) {
-      saveStatus.textContent = "Agent resource must look like projects/…/locations/…/reasoningEngines/…";
-      saveStatus.className = "error";
-      return;
-    }
     await setSettings(settings);
     chrome.runtime.sendMessage({ type: "SETTINGS_UPDATED", settings });
     saveStatus.textContent = "Saved!";

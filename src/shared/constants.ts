@@ -1,7 +1,7 @@
 export const DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
 
 /** Which upstream a model is routed to. Explicit tag beats guessing from the key. */
-export type Provider = 'openrouter' | 'openai' | 'anthropic' | 'agentengine';
+export type Provider = 'openrouter' | 'openai' | 'anthropic';
 
 type ModelEntry = {
   id: string;
@@ -148,7 +148,6 @@ export const STORAGE_KEYS = {
   SESSION_NAME_MAP: 'copilot_name_map',
   SEEN_HAND_IDS: 'copilot_seen_hand_ids',
   HAND_CURSORS: 'copilot_hand_cursors',
-  AGENT_ENGINE_SESSION: 'copilot_agent_session',
   /** Where the table overlay's badges and windows were put. */
   LAYOUT: 'copilot_layout',
   /** Your own player tags (name, colour) and who carries which. */

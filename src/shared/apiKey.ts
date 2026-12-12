@@ -48,7 +48,7 @@ export function providerFromKey(apiKey: string): Provider | null {
 
 /**
  * Both Google key formats: AI Studio ("AIza…") and Cloud Console ("AQ.…").
- * Only Agent Engine still takes one, through the x-goog-api-key header.
+ * No provider here takes one any more; kept to refuse a stored one.
  */
 export function isGoogleKey(apiKey: string): boolean {
   return apiKey.startsWith('AIza') || apiKey.startsWith('AQ.');
@@ -62,8 +62,8 @@ export function isGoogleKey(apiKey: string): boolean {
  * party and only comes back as a bare 401.
  */
 export function directCallKeyProblem(apiKey: string): string | null {
-  const fix = 'Paste an OpenRouter key (sk-or-…) in the extension settings — free ones are at openrouter.ai/keys.';
-  if (isGoogleKey(apiKey)) return `This is a Google key, but model calls go through OpenRouter now. ${fix}`;
+  const fix = 'Paste an OpenRouter key (sk-or-…) or an Anthropic key (sk-ant-…) in the extension settings — free OpenRouter keys are at openrouter.ai/keys.';
+  if (isGoogleKey(apiKey)) return `Google keys are no longer used. ${fix}`;
   if (apiKey.startsWith('ng-')) return `Naga is no longer supported. ${fix}`;
   if (apiKey.startsWith('sk-ant-admin')) {
     return 'This is an Anthropic Admin key, which cannot call models. Create a normal API key at console.anthropic.com.';

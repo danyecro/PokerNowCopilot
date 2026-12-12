@@ -79,7 +79,6 @@ const STORAGE_KEYS = {
   SESSION_NAME_MAP: "copilot_name_map",
   SEEN_HAND_IDS: "copilot_seen_hand_ids",
   HAND_CURSORS: "copilot_hand_cursors",
-  AGENT_ENGINE_SESSION: "copilot_agent_session",
   /** Where the table overlay's badges and windows were put. */
   LAYOUT: "copilot_layout",
   /** Your own player tags (name, colour) and who carries which. */
@@ -110,9 +109,7 @@ const DEFAULT_SETTINGS = {
   alertPairs: true,
   alertVolume: 0.25,
   hud: DEFAULT_HUD,
-  logPullHands: MANUAL_LOG_PULL_HANDS,
-  agentEngineResource: "",
-  agentEngineMode: "exploit"
+  logPullHands: MANUAL_LOG_PULL_HANDS
 };
 function migrateModel(model) {
   if (!model) return DEFAULT_MODEL;

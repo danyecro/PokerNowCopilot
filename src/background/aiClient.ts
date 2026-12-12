@@ -1,4 +1,4 @@
-﻿import type { GameState, PlayerStats, Settings } from '../shared/types';
+﻿import type { GameState, PlayerStats } from '../shared/types';
 import { getSettings } from '../shared/storage';
 import {
   AVAILABLE_MODELS,
@@ -13,7 +13,6 @@ import {
   type Provider,
 } from '../shared/constants';
 import { apiKeyProblem, directCallKeyProblem, providerFromKey, sanitizeApiKey } from '../shared/apiKey';
-import { buildRunRequest, getSessionId, resetSession } from './agentEngineClient';
 import { buildPrompt, buildExploitPrompt } from './promptBuilder';
 import { streamAnthropic } from './anthropicClient';
 
@@ -37,7 +36,7 @@ function resolveProvider(apiKey: string, model: string): Provider {
 }
 
 const PROVIDER_NAME: Record<Provider, string> = {
-  openrouter: 'OpenRouter', openai: 'OpenAI', anthropic: 'Anthropic', agentengine: 'Agent Engine',
+  openrouter: 'OpenRouter', openai: 'OpenAI', anthropic: 'Anthropic',
 };
 const KEY_HINT: Partial<Record<Provider, string>> = {
   openrouter: 'an OpenRouter key (sk-or-…)',
@@ -253,23 +252,9 @@ async function fetchStreamWithRetry(
  *
  * The OpenAI-shaped providers put it in choices[0].delta.content — a reasoning
  * model streams its trace separately, in delta.reasoning, which is ignored
- * here. Agent Engine sends raw ADK events instead. Returns the text plus
- * whether this event ends the stream.
+ * here. Returns the text plus whether this event ends the stream.
  */
-function extractStreamChunk(payload: any, provider: Provider): { text: string; final: boolean } {
-  if (provider === 'agentengine') {
-    // Raw ADK events in snake_case. Sub-agents answer under their own `author`,
-    // which is fine — their format is the contract for those requests.
-    const parts = payload?.content?.parts;
-    const text = Array.isArray(parts)
-      ? parts
-          .filter((p: any) => p?.thought !== true)   // never surface the trace
-          .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
-          .join('')
-      : '';
-    return { text, final: Boolean(payload?.finish_reason) };
-  }
-
+function extractStreamChunk(payload: any): { text: string; final: boolean } {
   const choice = payload?.choices?.[0];
   return {
     text: typeof choice?.delta?.content === 'string' ? choice.delta.content : '',
@@ -281,7 +266,6 @@ function extractStreamChunk(payload: any, provider: Provider): { text: string; f
 
 async function readSSEStream(
   body: ReadableStream<Uint8Array>,
-  provider: Provider,
   onChunk: StreamCallback,
   onDone: DoneCallback,
   onError: ErrorCallback,
@@ -293,12 +277,9 @@ async function readSSEStream(
   /** Returns true when the stream is finished and the caller should stop. */
   const handleLine = (line: string): boolean => {
     // Some providers omit the space after "data:"; ": keep-alive" comments
-    // and empty lines are skipped. Agent Engine answers `?alt=sse` with bare
-    // newline-delimited JSON and no `data:` framing at all, so accept both.
+    // and empty lines are skipped.
     const trimmed = line.trim();
-    const data = trimmed.startsWith('data:')
-      ? trimmed.slice(5).trim()
-      : trimmed.startsWith('{') ? trimmed : '';
+    const data = trimmed.startsWith('data:') ? trimmed.slice(5).trim() : '';
     if (!data) return false;
     if (data === '[DONE]') { onDone(); return true; }
 
@@ -314,7 +295,7 @@ async function readSSEStream(
       onError(payload.error.message ?? `Stream error: ${JSON.stringify(payload.error)}`);
       return true;
     }
-    const { text, final } = extractStreamChunk(payload, provider);
+    const { text, final } = extractStreamChunk(payload);
     if (text) onChunk(text);
     if (final) { onDone(); return true; }
     return false;
@@ -401,11 +382,6 @@ async function run(
   const keyProblem = apiKeyProblem(apiKey);
   if (keyProblem) { cb.onError(keyProblem); return; }
 
-  if (usesAgentEngine(settings, kind)) {
-    await runOnAgentEngine(settings.agentEngineResource, apiKey, user, signal, cb);
-    return;
-  }
-
   // A key left over from a provider this build no longer calls must not go out
   // on the model request — see directCallKeyProblem.
   const staleKey = directCallKeyProblem(apiKey);
@@ -438,64 +414,7 @@ async function run(
     );
     if (!resp) return;
     if (!resp.body) { cb.onError('No response body'); return; }
-    await readSSEStream(resp.body, provider, cb.onChunk, cb.onDone, cb.onError);
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') return;
-    cb.onError(err instanceof Error ? err.message : String(err));
-  }
-}
-
-function usesAgentEngine(settings: Settings, kind: 'hand' | 'exploit'): boolean {
-  if (!settings.agentEngineResource) return false;
-  return settings.agentEngineMode === 'all'
-      || (settings.agentEngineMode === 'exploit' && kind === 'exploit');
-}
-
-/**
- * Runs the request against the deployed agent.
- *
- * A session has to exist before the agent will answer — the run call fails
- * without one — and it is reused across requests so the agent keeps context
- * between hands. A session that has gone away is recreated once rather than
- * surfaced as an error.
- */
-async function runOnAgentEngine(
-  resource: string,
-  apiKey: string,
-  message: string,
-  signal: AbortSignal,
-  cb: Callbacks,
-  isRetry = false,
-): Promise<void> {
-  try {
-    cb.onStatus(isRetry ? '🤖 Agent — new session…' : '🤖 Agent…');
-    const sessionId = await getSessionId(resource, apiKey);
-    const request = buildRunRequest(resource, sessionId, message);
-    if (!request) {
-      cb.onError(`Not an Agent Engine resource name: "${resource}"`);
-      return;
-    }
-
-    const resp = await fetchStreamWithRetry(
-      request.url,
-      request.body,
-      { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
-      'agent',
-      signal,
-      cb.onStatus,
-      // Swallow the first failure: it is usually a session that expired, and
-      // the retry below is the fix. Only the second attempt reports.
-      isRetry ? cb.onError : () => {},
-    );
-
-    if (!resp) {
-      if (isRetry) return;
-      await resetSession();
-      await runOnAgentEngine(resource, apiKey, message, signal, cb, true);
-      return;
-    }
-    if (!resp.body) { cb.onError('No response body'); return; }
-    await readSSEStream(resp.body, 'agentengine', cb.onChunk, cb.onDone, cb.onError);
+    await readSSEStream(resp.body, cb.onChunk, cb.onDone, cb.onError);
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') return;
     cb.onError(err instanceof Error ? err.message : String(err));

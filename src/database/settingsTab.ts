@@ -1,19 +1,15 @@
 import { getSettings, setSettings } from '../shared/storage';
 import { AVAILABLE_MODELS, type Provider } from '../shared/constants';
 import { directCallKeyProblem, providerFromKey, sanitizeApiKey } from '../shared/apiKey';
-import { engineBaseUrl } from '../background/agentEngineClient';
 import type { Settings } from '../shared/types';
 
-// The settings form: API key, model, agent, overlays. Lives in the player
+// The settings form: API key, model, overlays. Lives in the player
 // database's Settings tab; options.html only forwards there.
 
 const PROVIDER_LABEL: Record<Provider, string> = {
   openrouter: 'OpenRouter',
   openai: 'OpenAI',
   anthropic: 'Anthropic',
-  // Never inferred from a key — the agent is chosen by its resource name, and
-  // it authenticates with whichever Google key is configured.
-  agentengine: 'Agent Engine',
 };
 
 export function initSettings(): void {
@@ -22,8 +18,6 @@ export function initSettings(): void {
   const showOverlays = document.getElementById('show-overlays') as HTMLInputElement;
   const saveStatus = document.getElementById('save-status')!;
   const keyProviderHint = document.getElementById('key-provider')!;
-  const agentResource = document.getElementById('agent-resource') as HTMLInputElement;
-  const agentMode = document.getElementById('agent-mode') as HTMLSelectElement;
 
   // ── Model dropdown ────────────────────────────────────────────────────────────
 
@@ -86,8 +80,6 @@ export function initSettings(): void {
     ensureOption(settings.model);
     modelSelect.value = settings.model;
     showOverlays.checked = settings.showOverlays;
-    agentResource.value = settings.agentEngineResource;
-    agentMode.value = settings.agentEngineMode;
     paintKeyHint();
   }
 
@@ -100,17 +92,7 @@ export function initSettings(): void {
       apiKey: sanitizeApiKey(apiKeyInput.value),
       model: modelSelect.value,
       showOverlays: showOverlays.checked,
-      // Accept the "//aiplatform.googleapis.com/projects/…" form the console shows
-      // as well as the bare resource name.
-      agentEngineResource: agentResource.value.trim().replace(/^\/\/[^/]+\//, ''),
-      agentEngineMode: agentMode.value as Settings['agentEngineMode'],
     };
-
-    if (settings.agentEngineResource && !engineBaseUrl(settings.agentEngineResource)) {
-      saveStatus.textContent = 'Agent resource must look like projects/…/locations/…/reasoningEngines/…';
-      saveStatus.className = 'error';
-      return;
-    }
 
     await setSettings(settings);
 

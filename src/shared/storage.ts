@@ -30,8 +30,6 @@ const DEFAULT_SETTINGS: Settings = {
   alertVolume: 0.25,
   hud: DEFAULT_HUD,
   logPullHands: MANUAL_LOG_PULL_HANDS,
-  agentEngineResource: '',
-  agentEngineMode: 'exploit',
 };
 
 /**

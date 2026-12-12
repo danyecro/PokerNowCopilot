@@ -1,4 +1,3 @@
-import { S as STORAGE_KEYS } from "./storage.js";
 const INVISIBLE = new RegExp(
   "[\\s\\u00A0\\u1680\\u2000-\\u200D\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]",
   "g"
@@ -27,66 +26,13 @@ function isGoogleKey(apiKey) {
   return apiKey.startsWith("AIza") || apiKey.startsWith("AQ.");
 }
 function directCallKeyProblem(apiKey) {
-  const fix = "Paste an OpenRouter key (sk-or-…) in the extension settings — free ones are at openrouter.ai/keys.";
-  if (isGoogleKey(apiKey)) return `This is a Google key, but model calls go through OpenRouter now. ${fix}`;
+  const fix = "Paste an OpenRouter key (sk-or-…) or an Anthropic key (sk-ant-…) in the extension settings — free OpenRouter keys are at openrouter.ai/keys.";
+  if (isGoogleKey(apiKey)) return `Google keys are no longer used. ${fix}`;
   if (apiKey.startsWith("ng-")) return `Naga is no longer supported. ${fix}`;
   if (apiKey.startsWith("sk-ant-admin")) {
     return "This is an Anthropic Admin key, which cannot call models. Create a normal API key at console.anthropic.com.";
   }
   return null;
-}
-function engineBaseUrl(resource) {
-  const location = resource.match(/\/locations\/([a-z0-9-]+)\//)?.[1];
-  if (!location || !/^projects\/[^/]+\/locations\/[^/]+\/reasoningEngines\/[^/]+$/.test(resource)) {
-    return null;
-  }
-  return `https://${location}-aiplatform.googleapis.com/v1beta1/${resource}`;
-}
-const USER_ID = "pokernow-copilot";
-async function getSessionId(resource, apiKey) {
-  const cached = await readCachedSession();
-  if (cached && cached.resource === resource) return cached.sessionId;
-  const sessionId = await createSession(resource, apiKey);
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.AGENT_ENGINE_SESSION]: { resource, sessionId }
-  });
-  return sessionId;
-}
-async function resetSession() {
-  await chrome.storage.local.remove(STORAGE_KEYS.AGENT_ENGINE_SESSION);
-}
-async function readCachedSession() {
-  const stored = await chrome.storage.local.get(STORAGE_KEYS.AGENT_ENGINE_SESSION);
-  const value = stored[STORAGE_KEYS.AGENT_ENGINE_SESSION];
-  return value && typeof value.sessionId === "string" ? value : null;
-}
-async function createSession(resource, apiKey) {
-  const base = engineBaseUrl(resource);
-  if (!base) throw new Error(`Not an Agent Engine resource name: "${resource}"`);
-  const resp = await fetch(`${base}/sessions`, {
-    method: "POST",
-    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ userId: USER_ID })
-  });
-  if (!resp.ok) {
-    throw new Error(`Could not create an agent session (HTTP ${resp.status}): ${await resp.text()}`);
-  }
-  const body = await resp.json();
-  const name = body.response?.name ?? body.name ?? "";
-  const sessionId = name.match(/\/sessions\/(\d+)/)?.[1];
-  if (!sessionId) throw new Error(`No session id in the response: ${JSON.stringify(body).slice(0, 200)}`);
-  return sessionId;
-}
-function buildRunRequest(resource, sessionId, message) {
-  const base = engineBaseUrl(resource);
-  if (!base) return null;
-  return {
-    url: `${base}:streamQuery?alt=sse`,
-    body: {
-      class_method: "async_stream_query",
-      input: { user_id: USER_ID, session_id: sessionId, message }
-    }
-  };
 }
 function cardToString(card) {
   const suitSymbols = { h: "♥", d: "♦", c: "♣", s: "♠" };
@@ -291,33 +237,29 @@ function linkFromReferrer(referrer) {
   }
 }
 export {
-  sanitizeApiKey as A,
-  saveHand as B,
   allHands as a,
   allTables as b,
   allTournaments as c,
   apiKeyProblem as d,
   boardToString as e,
-  buildRunRequest as f,
-  cardToString as g,
-  clearHandDb as h,
-  directCallKeyProblem as i,
-  emptyTable as j,
-  engineBaseUrl as k,
-  fillDeadSmallBlinds as l,
-  getSessionId as m,
-  getTable as n,
-  getTournament as o,
-  importHands as p,
-  inferTournament as q,
-  linkFromReferrer as r,
-  mergeTournament as s,
-  noteHand as t,
-  providerFromKey as u,
-  putTable as v,
-  putTables as w,
-  putTournament as x,
-  putTournaments as y,
-  resetSession as z
+  cardToString as f,
+  clearHandDb as g,
+  directCallKeyProblem as h,
+  emptyTable as i,
+  fillDeadSmallBlinds as j,
+  getTable as k,
+  getTournament as l,
+  importHands as m,
+  inferTournament as n,
+  linkFromReferrer as o,
+  mergeTournament as p,
+  noteHand as q,
+  providerFromKey as r,
+  putTable as s,
+  putTables as t,
+  putTournament as u,
+  putTournaments as v,
+  sanitizeApiKey as w,
+  saveHand as x
 };
 //# sourceMappingURL=tournament.js.map

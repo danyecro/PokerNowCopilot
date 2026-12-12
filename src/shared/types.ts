@@ -246,18 +246,6 @@ export interface PlayerNote {
  */
 export type AfkMode = 'off' | 'check-fold' | 'fold' | 'auto';
 
-/**
- * Which requests go to a configured Agent Engine.
- *  - 'off'     — none; the direct model call is always used
- *  - 'exploit' — only player reads. The hand decision stays direct because the
- *                agent adds a session round trip and a possible cold start to a
- *                decision measured in seconds.
- *  - 'all'     — every request goes to the agent
- */
-export type AgentEngineMode = 'off' | 'exploit' | 'all';
-
-
-
 /** What the seat badges on the table look like and show; set in the popup. */
 export interface HudSettings {
   /** Badge size, 1 = normal. */
@@ -282,8 +270,7 @@ export interface HudSettings {
 
 export interface Settings {
   /**
-   * OpenRouter key (sk-or-…) for model calls. A Google key (AIza…, AQ.…) is
-   * kept only for Agent Engine, which authenticates with it.
+   * OpenRouter (sk-or-…) or Anthropic (sk-ant-…) key for model calls.
    */
   apiKey: string;
   model: string;
@@ -301,11 +288,4 @@ export interface Settings {
   hud: HudSettings;
   /** Hands a manual log pull reads — the popup's Table log dropdown. */
   logPullHands: number;
-  /**
-   * Deployed ADK agent, as `projects/{p}/locations/{l}/reasoningEngines/{id}`.
-   * Empty means no agent is configured and every request goes straight to the
-   * model.
-   */
-  agentEngineResource: string;
-  agentEngineMode: AgentEngineMode;
 }
