@@ -2327,6 +2327,14 @@ button {
   font: inherit;
 }
 .pp-notes textarea:focus { outline: none; border-color: var(--line); }
+.pp-notes label small { text-transform: none; letter-spacing: 0; }
+.pp-notes .cn-tags {
+  box-sizing: border-box; width: 100%; margin-top: 4px;
+  background: rgba(0, 0, 0, 0.3); color: var(--text);
+  border: 1px solid var(--line-soft); border-radius: 6px; padding: 4px 6px; font: inherit;
+}
+.pp-notes .cn-tags:focus { outline: none; border-color: var(--line); }
+.pp-notes .cn-msg { color: var(--muted); font-size: 10px; min-height: 12px; }
 
 details { border-top: 1px solid var(--line-soft); margin-top: 6px; }
 summary {
@@ -2516,7 +2524,7 @@ summary small { color: var(--muted); font-weight: 400; }
     const host = document.getElementById(HOST_ID);
     if (host) host.style.display = on ? "" : "none";
   }
-  const SAVE_DELAY_MS = 400;
+  const SAVE_DELAY_MS$1 = 400;
   let layout = { widgets: {}, seats: {}, anchors: {} };
   let saveTimer = null;
   function isFiniteNumber(v) {
@@ -2542,7 +2550,7 @@ summary small { color: var(--muted); font-weight: 400; }
     saveTimer = setTimeout(() => {
       saveTimer = null;
       void chrome.storage.local.set({ [STORAGE_KEYS.LAYOUT]: layout });
-    }, SAVE_DELAY_MS);
+    }, SAVE_DELAY_MS$1);
   }
   function getWidgetLayout(id) {
     const w = layout.widgets[id];
@@ -3747,7 +3755,7 @@ ${mark.advice}`;
     }).join("") + "</div>";
   }
   let current = normalizeSettings(void 0);
-  const listeners = [];
+  const listeners$1 = [];
   async function loadPrefs() {
     current = await getSettings();
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -3755,14 +3763,14 @@ ${mark.advice}`;
       if (!change) return;
       const prev = current;
       current = normalizeSettings(change.newValue);
-      for (const fn of listeners) fn(current, prev);
+      for (const fn of listeners$1) fn(current, prev);
     });
   }
   function prefs() {
     return current;
   }
   function onPrefsChange(fn) {
-    listeners.push(fn);
+    listeners$1.push(fn);
   }
   const NO_RAISE = { max: 0, raise: null };
   function preflopOrder(label) {
@@ -4526,12 +4534,117 @@ ${shownText(r.shown)}` : ""}`)}"><span class="rg-k">${k}</span><span class="rg-p
       });
     }
   }
+  const CREW_NOTES_KEY = "copilot_crew_notes";
+  const CREW_NOTE_MAX = 2e3;
+  const CREW_TAGS_MAX = 10;
+  const CREW_TAG_LEN = 24;
+  function parseCrewTags(raw) {
+    const seen = /* @__PURE__ */ new Set();
+    const out2 = [];
+    for (const part of raw.split(",")) {
+      const tag = part.trim().replace(/\s+/g, " ").slice(0, CREW_TAG_LEN);
+      if (!tag || seen.has(tag.toLowerCase())) continue;
+      seen.add(tag.toLowerCase());
+      out2.push(tag);
+    }
+    return out2.slice(0, CREW_TAGS_MAX);
+  }
+  let store = null;
+  let loaded = null;
+  const listeners = [];
+  function watchCrewNotes(changed) {
+    listeners.push(changed);
+    loaded ??= (async () => {
+      store = (await chrome.storage.local.get(CREW_NOTES_KEY))[CREW_NOTES_KEY] ?? null;
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !(CREW_NOTES_KEY in changes)) return;
+        store = changes[CREW_NOTES_KEY].newValue ?? null;
+        for (const fn of listeners) fn();
+      });
+    })();
+    return loaded;
+  }
+  function inCrew() {
+    return store !== null;
+  }
+  function crewNoteOf(playerId) {
+    return store?.notes[playerId] ?? null;
+  }
+  function ago(t) {
+    const m = Math.round((Date.now() - t) / 6e4);
+    if (m < 1) return "just now";
+    if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60);
+    if (h < 48) return `${h} h ago`;
+    return `${Math.round(h / 24)} days ago`;
+  }
+  const SAVE_DELAY_MS = 800;
+  class CrewNoteBox {
+    constructor(box) {
+      this.box = box;
+      box.innerHTML = `<label>Crew note <small class="cn-meta"></small></label><textarea class="cn-text" spellcheck="false" maxlength="${CREW_NOTE_MAX}" placeholder="What the crew should know about this player…"></textarea><input class="cn-tags" spellcheck="false" placeholder="Crew tags, comma separated: reg, alt?, tilts" /><div class="cn-msg"></div>`;
+      this.text = box.querySelector(".cn-text");
+      this.tags = box.querySelector(".cn-tags");
+      this.meta = box.querySelector(".cn-meta");
+      this.msg = box.querySelector(".cn-msg");
+      box.hidden = true;
+      const edited = () => {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.flush(), SAVE_DELAY_MS);
+      };
+      this.text.addEventListener("input", edited);
+      this.tags.addEventListener("input", edited);
+      void watchCrewNotes(() => {
+        if (!this.timer) this.fill();
+      });
+    }
+    text;
+    tags;
+    meta;
+    msg;
+    pid = null;
+    name = "";
+    timer = null;
+    /** Shows this player's crew note; null (or hero) hides the box. */
+    show(pid, name) {
+      this.flush();
+      this.pid = pid;
+      this.name = name;
+      this.msg.textContent = "";
+      void watchCrewNotes(() => {
+      }).then(() => this.fill());
+    }
+    /** Saves an edit still waiting on its delay. */
+    flush() {
+      if (!this.timer || !this.pid) return;
+      clearTimeout(this.timer);
+      this.timer = null;
+      const note = { playerId: this.pid, name: this.name, text: this.text.value.trim(), tags: parseCrewTags(this.tags.value) };
+      this.msg.textContent = "Saving…";
+      void chrome.runtime.sendMessage({ type: "CLOUD", op: "crewNote", note }).then((r) => {
+        this.msg.textContent = r.error ? `Not saved: ${r.error}` : "";
+      }).catch(() => {
+        this.msg.textContent = "Not saved: the extension did not answer.";
+      });
+    }
+    fill() {
+      this.box.hidden = !this.pid || !inCrew();
+      if (this.box.hidden || !this.pid) return;
+      const note = crewNoteOf(this.pid);
+      const text = note?.text ?? "";
+      const tags = note?.tags.join(", ") ?? "";
+      if (this.text.value.trim() !== text) this.text.value = text;
+      if (parseCrewTags(this.tags.value).join(", ") !== tags) this.tags.value = tags;
+      this.meta.textContent = note ? `· ${note.byName}, ${ago(note.at)}` : "";
+    }
+  }
   const NOTE_SAVE_DELAY_MS = 600;
   let widget$1 = null;
   let deps$1;
   let content;
   let notesBox;
   let notesField;
+  let crewBox;
   let currentPid = null;
   let ring;
   let lastHtml = "";
@@ -4552,10 +4665,12 @@ ${shownText(r.shown)}` : ""}`)}"><span class="rg-k">${k}</span><span class="rg-p
     <div class="pp-notes">
       <label>Your notes</label>
       <textarea spellcheck="false" placeholder="What you noticed about this player…"></textarea>
-    </div>`;
+    </div>
+    <div class="pp-notes pp-crew"></div>`;
     content = widget$1.body.querySelector(".pp-content");
     notesBox = widget$1.body.querySelector(".pp-notes");
     notesField = notesBox.querySelector("textarea");
+    crewBox = new CrewNoteBox(widget$1.body.querySelector(".pp-crew"));
     widget$1.body.addEventListener("click", (e) => {
       const el = e.target;
       const chip2 = el.closest(".ring-chip[data-ring]");
@@ -4599,6 +4714,7 @@ ${shownText(r.shown)}` : ""}`)}"><span class="rg-k">${k}</span><span class="rg-p
   }
   function select(pid) {
     flushNote();
+    if (!pid) crewBox.show(null, "");
     if (pid !== currentPid) ring = void 0;
     currentPid = pid;
     lastHtml = "";
@@ -4606,6 +4722,7 @@ ${shownText(r.shown)}` : ""}`)}"><span class="rg-k">${k}</span><span class="rg-p
     if (!pid) return;
     render();
     void loadNote(pid);
+    crewBox.show(pid === HERO_PID ? null : pid, deps$1.statsOf(pid)?.displayName ?? "");
   }
   async function loadNote(pid) {
     notesBox.hidden = pid === HERO_PID;
@@ -5485,8 +5602,8 @@ Drag to move.`;
     hero = heroStats2;
     updateSeatHud(stats, heroStats2);
     refreshPlayerPanel();
-    void ensureNotes(seatedPlayerIds()).then((loaded) => {
-      if (loaded) refreshBadges();
+    void ensureNotes(seatedPlayerIds()).then((loaded2) => {
+      if (loaded2) refreshBadges();
     });
   }
   function updateOverlayGame(gs) {

@@ -141,6 +141,12 @@ td small { color: var(--dim); }
   background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: 6px;
 }
 .d-block textarea:focus { outline: none; border-color: rgba(96, 165, 250, 0.5); }
+.crew-note label { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
+.crew-note label small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.crew-note .cn-tags { box-sizing: border-box; width: 100%; margin-top: 4px; padding: 5px 8px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: 6px; color: inherit; font: inherit; font-size: 12px; }
+.crew-note .cn-tags:focus { outline: none; border-color: rgba(96, 165, 250, 0.5); }
+.crew-note .cn-msg { color: var(--muted); font-size: 11px; min-height: 14px; }
+.crew-tag { display: inline-block; margin: 2px 4px 0 0; padding: 0 6px; border-radius: 8px; background: rgba(167, 139, 250, 0.18); color: #c4b5fd; font-size: 10px; }
 .d-danger { display: flex; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .icon { background: none; border: none; font-size: 20px; line-height: 1; color: var(--muted); padding: 0 4px; }
 .icon:hover { color: var(--text); }

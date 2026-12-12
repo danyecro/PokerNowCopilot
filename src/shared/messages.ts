@@ -3,6 +3,7 @@ import type { GameState, PlayerStats, Settings } from './types';
 import type { ActionOption } from './types';
 import type { HandRecord, TournamentRecord } from '../hands/types';
 import type { CloudOp, CloudProgress, CloudStatus } from '../cloud/types';
+import type { CrewNoteInput } from './crewNotes';
 
 export type MessageType =
   | 'GAME_STATE_UPDATE'
@@ -128,6 +129,8 @@ export interface CloudMessage {
   force?: boolean;
   /** The crew ops' one argument: crew name, invite code or member uid. */
   arg?: string;
+  /** 'crewNote': the note to save. */
+  note?: CrewNoteInput;
 }
 
 /** Who is signed in changed; sent to open pages. */

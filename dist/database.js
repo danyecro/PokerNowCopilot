@@ -1,5 +1,5 @@
 import { S as STORAGE_KEYS, j as getSettings, p as setSettings, A as AVAILABLE_MODELS } from "./chunks/storage.js";
-import { g as cardToString, a as allHands, b as allTables, c as allTournaments, l as fillDeadSmallBlinds, n as getTable, y as putTable, C as sanitizeApiKey, x as providerFromKey, j as directCallKeyProblem, v as normalizeStats, h as clearHandDb, p as importHands, B as putTournaments, u as mergeTournament, z as putTables } from "./chunks/metrics.js";
+import { j as cardToString, d as allHands, e as allTables, f as allTournaments, p as fillDeadSmallBlinds, r as getTable, F as putTable, J as sanitizeApiKey, E as providerFromKey, n as directCallKeyProblem, a as CREW_NOTE_MAX, L as watchCrewNotes, D as parseCrewTags, u as inCrew, m as crewNoteOf, b as ago$1, A as normalizeStats, k as clearHandDb, c as allCrewNotes, t as importHands, I as putTournaments, z as mergeTournament, G as putTables } from "./chunks/metrics.js";
 const MIN_HANDS_FOR_TYPE = 20;
 const MIN_POSTFLOP_ACTIONS = 10;
 const TYPE_INFO = {
@@ -1368,6 +1368,14 @@ button {
   font: inherit;
 }
 .pp-notes textarea:focus { outline: none; border-color: var(--line); }
+.pp-notes label small { text-transform: none; letter-spacing: 0; }
+.pp-notes .cn-tags {
+  box-sizing: border-box; width: 100%; margin-top: 4px;
+  background: rgba(0, 0, 0, 0.3); color: var(--text);
+  border: 1px solid var(--line-soft); border-radius: 6px; padding: 4px 6px; font: inherit;
+}
+.pp-notes .cn-tags:focus { outline: none; border-color: var(--line); }
+.pp-notes .cn-msg { color: var(--muted); font-size: 10px; min-height: 12px; }
 
 details { border-top: 1px solid var(--line-soft); margin-top: 6px; }
 summary {
@@ -2336,7 +2344,7 @@ function paintCrew() {
 }
 function paintSync() {
   const r = status?.crewSync;
-  $$2("crew-sync-line").textContent = !r ? "Exchanges hands by itself with every backup." : r.error ? `Last exchange ${new Date(r.at).toLocaleTimeString()} failed: ${r.error}` : `Last exchange ${new Date(r.at).toLocaleTimeString()}: ${r.shared} shared, ${r.pulled} new from the crew.`;
+  $$2("crew-sync-line").textContent = !r ? "Exchanges hands by itself with every backup." : r.error ? `Last exchange ${new Date(r.at).toLocaleTimeString()} failed: ${r.error}` : `Last exchange ${new Date(r.at).toLocaleTimeString()}: ${r.shared} shared, ${r.pulled} new from the crew` + (r.notes ? `, ${r.notes} note${r.notes === 1 ? "" : "s"} updated.` : ".");
 }
 function busy$1(on) {
   for (const b of document.querySelectorAll("#crew-card button")) b.disabled = on;
@@ -2744,6 +2752,66 @@ function sessionsCard(sessions) {
       Days with fewer than 3 judged decisions show no bar.</p>
     <table class="grid me-table"><thead><tr><th>Day</th><th>Hands</th><th>Clean decisions</th><th></th><th>Judged</th><th>Result</th></tr></thead><tbody>${rows2}</tbody></table></div>`;
 }
+const SAVE_DELAY_MS = 800;
+class CrewNoteBox {
+  constructor(box) {
+    this.box = box;
+    box.innerHTML = `<label>Crew note <small class="cn-meta"></small></label><textarea class="cn-text" spellcheck="false" maxlength="${CREW_NOTE_MAX}" placeholder="What the crew should know about this player…"></textarea><input class="cn-tags" spellcheck="false" placeholder="Crew tags, comma separated: reg, alt?, tilts" /><div class="cn-msg"></div>`;
+    this.text = box.querySelector(".cn-text");
+    this.tags = box.querySelector(".cn-tags");
+    this.meta = box.querySelector(".cn-meta");
+    this.msg = box.querySelector(".cn-msg");
+    box.hidden = true;
+    const edited = () => {
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.flush(), SAVE_DELAY_MS);
+    };
+    this.text.addEventListener("input", edited);
+    this.tags.addEventListener("input", edited);
+    void watchCrewNotes(() => {
+      if (!this.timer) this.fill();
+    });
+  }
+  text;
+  tags;
+  meta;
+  msg;
+  pid = null;
+  name = "";
+  timer = null;
+  /** Shows this player's crew note; null (or hero) hides the box. */
+  show(pid, name) {
+    this.flush();
+    this.pid = pid;
+    this.name = name;
+    this.msg.textContent = "";
+    void watchCrewNotes(() => {
+    }).then(() => this.fill());
+  }
+  /** Saves an edit still waiting on its delay. */
+  flush() {
+    if (!this.timer || !this.pid) return;
+    clearTimeout(this.timer);
+    this.timer = null;
+    const note = { playerId: this.pid, name: this.name, text: this.text.value.trim(), tags: parseCrewTags(this.tags.value) };
+    this.msg.textContent = "Saving…";
+    void chrome.runtime.sendMessage({ type: "CLOUD", op: "crewNote", note }).then((r) => {
+      this.msg.textContent = r.error ? `Not saved: ${r.error}` : "";
+    }).catch(() => {
+      this.msg.textContent = "Not saved: the extension did not answer.";
+    });
+  }
+  fill() {
+    this.box.hidden = !this.pid || !inCrew();
+    if (this.box.hidden || !this.pid) return;
+    const note = crewNoteOf(this.pid);
+    const text = note?.text ?? "";
+    const tags2 = note?.tags.join(", ") ?? "";
+    if (this.text.value.trim() !== text) this.text.value = text;
+    if (parseCrewTags(this.tags.value).join(", ") !== tags2) this.tags.value = tags2;
+    this.meta.textContent = note ? `· ${note.byName}, ${ago$1(note.at)}` : "";
+  }
+}
 const HERO_KEY = "__hero__";
 const NOTE_SAVE_DELAY_MS = 600;
 const LIVE_REFRESH_MS = 1500;
@@ -2765,6 +2833,8 @@ const view = {
   ring: "",
   marks: "",
   withNote: false,
+  /** '' = all, '__note' = has a crew note or crew tags, else a crew tag. */
+  crew: "",
   cols: "overview",
   sortKey: "hands",
   sortDir: -1
@@ -2791,6 +2861,7 @@ function buildRows() {
     if (!aliasesOf.has(id)) aliasesOf.set(id, []);
     aliasesOf.get(id).push(name);
   }
+  const crew2 = allCrewNotes();
   const make = (pid, s, isHero) => {
     const ring = readRing(s);
     const reads = ring ? computeReads(s, ring) : [];
@@ -2809,7 +2880,9 @@ function buildRows() {
       notable: sum.notable,
       tendency: sum.tendency,
       tags: isHero ? [] : tags.assigned[pid] ?? [],
-      note: isHero ? "" : notes[pid]?.text?.trim() ?? ""
+      note: isHero ? "" : notes[pid]?.text?.trim() ?? "",
+      crewNote: isHero ? "" : crew2[pid]?.text ?? "",
+      crewTags: isHero ? [] : crew2[pid]?.tags ?? []
     };
   };
   rows = Object.entries(stats).map(([pid, s]) => make(pid, s, false));
@@ -2846,7 +2919,7 @@ const COL_PLAYER = {
   get: () => null,
   cell: (r) => {
     const tagDots = r.tags.map((id) => tags.tags.find((t) => t.id === id)).filter((t) => Boolean(t)).map((t) => `<span class="tag-dot" style="background:${t.color}" title="${esc(t.name)}"></span>`).join("");
-    return `<div class="p-name">${esc(r.name)}${r.note ? ' <span class="note-ico" title="You have a note">✎</span>' : ""}${tagDots}</div>` + (r.aliases.length ? `<div class="p-alias">also ${esc(r.aliases.slice(0, 3).join(", "))}${r.aliases.length > 3 ? " …" : ""}</div>` : "") + (r.type ? `<span class="type t-${r.type.toLowerCase()}">${r.type}</span>` : "");
+    return `<div class="p-name">${esc(r.name)}${r.note ? ' <span class="note-ico" title="You have a note">✎</span>' : ""}${r.crewNote ? ` <span class="note-ico" title="${esc(`Crew note: ${r.crewNote}`)}">👥</span>` : ""}${tagDots}</div>` + (r.crewTags.length ? `<div>${r.crewTags.map((t) => `<span class="crew-tag">${esc(t)}</span>`).join("")}</div>` : "") + (r.aliases.length ? `<div class="p-alias">also ${esc(r.aliases.slice(0, 3).join(", "))}${r.aliases.length > 3 ? " …" : ""}</div>` : "") + (r.type ? `<span class="type t-${r.type.toLowerCase()}">${r.type}</span>` : "");
   }
 };
 const COL_HANDS = count("hands", "Hands", "Hands they were dealt in, at every table", (r) => r.s.handsSeen);
@@ -2943,7 +3016,7 @@ function filtered() {
   const q = view.search.trim().toLowerCase();
   const now = Date.now();
   return rows.filter((r) => {
-    if (q && !(r.name.toLowerCase().includes(q) || r.pid.toLowerCase().includes(q) || r.aliases.some((a) => a.toLowerCase().includes(q)))) return false;
+    if (q && !(r.name.toLowerCase().includes(q) || r.pid.toLowerCase().includes(q) || r.aliases.some((a) => a.toLowerCase().includes(q)) || r.crewTags.some((t) => t.toLowerCase().includes(q)))) return false;
     if (view.tag === "__none" ? r.tags.length > 0 : view.tag && !r.tags.includes(view.tag)) return false;
     if (view.type === "none" ? r.type !== null : view.type && r.type !== view.type) return false;
     if (r.s.handsSeen < view.minHands) return false;
@@ -2952,6 +3025,7 @@ function filtered() {
     if (view.marks === "sure" && r.notable === 0) return false;
     if (view.marks === "any" && r.notable + r.tendency === 0) return false;
     if (view.withNote && !r.note) return false;
+    if (view.crew === "__note" ? !r.crewNote && !r.crewTags.length : view.crew && !r.crewTags.some((t) => t.toLowerCase() === view.crew)) return false;
     return true;
   });
 }
@@ -2963,8 +3037,18 @@ function renderTagChips() {
   $("tag-chips").innerHTML = chip("", "All") + TYPES.map(typeChip).join("") + ownTags.map((t) => chip(t.id, t.name, t.color, countOf(t.id))).join("") + chip("__none", "No tag");
 }
 const TYPES = ["Fish", "Station", "Maniac", "LAG", "TAG", "Rock", "Nit"];
+function renderCrewFilter() {
+  $("f-crew-wrap").hidden = !inCrew();
+  const inUse = /* @__PURE__ */ new Map();
+  for (const r of rows) for (const t of r.crewTags) if (!inUse.has(t.toLowerCase())) inUse.set(t.toLowerCase(), t);
+  const sel = $("f-crew");
+  if (view.crew && view.crew !== "__note" && !inUse.has(view.crew)) view.crew = "";
+  sel.innerHTML = '<option value="">any</option><option value="__note">has a crew note</option>' + [...inUse].sort((a, b) => a[0].localeCompare(b[0])).map(([key, t]) => `<option value="${esc(key)}">tag: ${esc(t)}</option>`).join("");
+  sel.value = view.crew;
+}
 function renderExplorer() {
   renderTagChips();
+  renderCrewFilter();
   for (const b of document.querySelectorAll("#coltabs button")) {
     b.classList.toggle("on", b.dataset.cols === view.cols);
   }
@@ -3031,6 +3115,9 @@ function wireExplorer() {
   sel("f-marks", (v) => {
     view.marks = v;
   });
+  sel("f-crew", (v) => {
+    view.crew = v;
+  });
   $("f-note").addEventListener("change", (e) => {
     view.withNote = e.target.checked;
     renderExplorer();
@@ -3066,7 +3153,9 @@ const drawerOpen = /* @__PURE__ */ new Set(["rng"]);
 let viewRoot;
 let viewBody;
 let noteTimer = null;
+let crewBox;
 function initDrawer() {
+  crewBox = new CrewNoteBox($("d-crew"));
   const host = $("d-view");
   viewRoot = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -3121,11 +3210,13 @@ function openDrawer(pid) {
   $("drawer").hidden = false;
   document.body.classList.add("with-drawer");
   $("d-note").value = notes[pid]?.text ?? "";
+  crewBox.show(pid === HERO_KEY ? null : pid, rows.find((x) => x.pid === pid)?.s.displayName ?? "");
   renderDrawer();
   renderExplorer();
 }
 function closeDrawer() {
   flushNote();
+  crewBox.show(null, "");
   drawerPid = null;
   $("drawer").hidden = true;
   document.body.classList.remove("with-drawer");
@@ -3572,6 +3663,10 @@ function watchStorage() {
   });
 }
 async function init() {
+  await watchCrewNotes(() => {
+    buildRows();
+    if (activeTab === "explorer") renderActive();
+  });
   await loadAll();
   wireExplorer();
   initDrawer();

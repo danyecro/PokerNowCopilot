@@ -7,7 +7,7 @@ import { FirebaseError } from 'firebase/app';
 import { auth, db } from '../cloud/firebase';
 import type { CloudOp, CloudProgress, CloudReply, CloudStatus, CrewSyncResult } from '../cloud/types';
 import {
-  CURSOR_KEY, SHARED_KEY, createCrew, crewInfo, joinCrew, leaveCrew, memberName, pullHands, removeMember, renewCode, shareHands,
+  CURSOR_KEY, SHARED_KEY, createCrew, crewInfo, pullNotes, saveCrewNote, joinCrew, leaveCrew, memberName, pullHands, removeMember, renewCode, shareHands,
 } from '../cloud/crew';
 import { fromRecord } from '../cloud/convert';
 import { keepHand, onHandsStored } from './handKeeper';
@@ -15,6 +15,7 @@ import { getAllStats, getHeroStatsSnapshot, ingestHand, reloadFromStorage } from
 import { saveAllPlayerStats, saveHeroStats } from '../shared/storage';
 import type { ExtMessage } from '../shared/messages';
 import type { HandRecord } from '../hands/types';
+import { CREW_NOTES_KEY, type CrewNoteInput } from '../shared/crewNotes';
 import { BACKUP_HASH_KEY, backUp, download, hasBackedUpHere } from '../cloud/backup';
 import { STORAGE_KEYS } from '../shared/constants';
 
@@ -57,7 +58,7 @@ async function pullWhilePlaying(): Promise<void> {
 }
 
 const QUIET_KEYS = new Set<string>([BACKUP_HASH_KEY, STORAGE_KEYS.SETTINGS, STORAGE_KEYS.LAYOUT,
-  STORAGE_KEYS.HAND_CURSORS, SHARED_KEY, CURSOR_KEY]);
+  STORAGE_KEYS.HAND_CURSORS, SHARED_KEY, CURSOR_KEY, CREW_NOTES_KEY]);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && Object.keys(changes).some(k => !QUIET_KEYS.has(k))) scheduleBackup();
 });
@@ -132,14 +133,16 @@ function runCrewSync(): Promise<CrewSyncResult | null> {
         for (const h of fresh) h.from = names.get(h.from ?? '') ?? 'crew';
         await countCrewHands(fresh);
       }
+      // After the hands: a crew without the notes rules still exchanges hands.
+      result.notes = await pullNotes(db, status.crewId);
       result.pulled = fresh.length;
     } catch (e) {
       result.error = describe(e);
       console.warn('[Copilot] Crew sync stopped:', e);
     }
     lastCrewSync = result;
-    if (result.shared || result.pulled || result.error) {
-      console.log(`[Copilot] Crew: ${result.shared} shared, ${result.pulled} new from the crew${result.error ? ` — ${result.error}` : ''}`);
+    if (result.shared || result.pulled || result.notes || result.error) {
+      console.log(`[Copilot] Crew: ${result.shared} shared, ${result.pulled} new from the crew, ${result.notes ?? 0} notes${result.error ? ` — ${result.error}` : ''}`);
     }
     void announce();
     return result;
@@ -192,7 +195,7 @@ export async function cloudStatus(): Promise<CloudStatus> {
   };
 }
 
-export async function handleCloud(op: CloudOp, email = '', password = '', force = false, arg = ''): Promise<CloudReply> {
+export async function handleCloud(op: CloudOp, email = '', password = '', force = false, arg = '', note?: CrewNoteInput): Promise<CloudReply> {
   try {
     switch (op) {
       case 'signIn': {
@@ -230,6 +233,13 @@ export async function handleCloud(op: CloudOp, email = '', password = '', force 
         void runCrewSync();
         return { status: await cloudStatus(), crew: await crewInfo(db, u.uid, crewId),
           note: op === 'crewCreate' ? 'Crew created. Give friends the invite code.' : 'Joined. Your hands are shared, the crew\'s are coming in.' };
+      }
+      case 'crewNote': {
+        const status = await cloudStatus();
+        if (!status.uid || !status.crewId) return { status, error: 'Not in a crew.' };
+        if (!note?.playerId) return { status, error: 'No player.' };
+        await saveCrewNote(db, status.uid, status.crewId, memberName(status.email), note);
+        return { status };
       }
       case 'crewInfo':
       case 'crewLeave':

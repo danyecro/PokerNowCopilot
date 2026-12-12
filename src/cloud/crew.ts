@@ -6,6 +6,9 @@ import type { HandRecord } from '../hands/types';
 import { allHands, getHand } from '../hands/handDb';
 import { toCrewHand } from './convert';
 import type { CrewInfo } from './types';
+import {
+  CREW_NOTES_KEY, CREW_NOTE_MAX, parseCrewTags, type CrewNoteInput, type CrewNoteStore,
+} from '../shared/crewNotes';
 
 // The crew: friends who pool the hands they see. Service worker only.
 //
@@ -64,7 +67,7 @@ export async function joinCrew(db: Firestore, uid: string, code: string, me: str
 export async function leaveCrew(db: Firestore, uid: string, crewId: string): Promise<void> {
   await deleteDoc(doc(db, 'crews', crewId, 'members', uid));
   await setDoc(doc(db, 'users', uid), { crewId: deleteField(), crewName: deleteField() }, { merge: true });
-  await chrome.storage.local.remove([SHARED_KEY, CURSOR_KEY]);
+  await chrome.storage.local.remove([SHARED_KEY, CURSOR_KEY, CREW_NOTES_KEY]);
 }
 
 export async function crewInfo(db: Firestore, uid: string, crewId: string): Promise<CrewInfo> {
@@ -154,4 +157,61 @@ export async function pullHands(db: Firestore, uid: string, crewId: string): Pro
     await chrome.storage.local.set({ [CURSOR_KEY]: { crewId, uid, at } });
   }
   return fresh;
+}
+
+// ── Notes ────────────────────────────────────────────────────────────────────
+//
+//   crews/{c}/notes/{playerId}   text, tags, name, by, byName, updatedAt
+//
+// Anyone in the crew writes; the last write wins. An emptied note stays as an
+// empty doc, so the others see it was cleared.
+
+async function noteStore(crewId: string): Promise<CrewNoteStore> {
+  const s = (await chrome.storage.local.get(CREW_NOTES_KEY))[CREW_NOTES_KEY] as CrewNoteStore | undefined;
+  return s?.crewId === crewId ? s : { crewId, cursor: 0, notes: {} };
+}
+
+function putNote(s: CrewNoteStore, pid: string, n: { text: string; tags: string[]; name: string; byName: string; at: number }): void {
+  if (n.text || n.tags.length) s.notes[pid] = n;
+  else delete s.notes[pid];
+}
+
+export async function saveCrewNote(db: Firestore, uid: string, crewId: string, byName: string, n: CrewNoteInput): Promise<void> {
+  const text = String(n.text ?? '').trim().slice(0, CREW_NOTE_MAX);
+  const tags = parseCrewTags((n.tags ?? []).join(','));
+  const name = String(n.name ?? '').slice(0, 60);
+  await setDoc(doc(db, 'crews', crewId, 'notes', encodeURIComponent(n.playerId)),
+    { text, tags, name, by: uid, byName, updatedAt: serverTimestamp() });
+  const s = await noteStore(crewId);
+  putNote(s, n.playerId, { text, tags, name, byName, at: Date.now() });
+  await chrome.storage.local.set({ [CREW_NOTES_KEY]: s });
+}
+
+/** Notes changed since the last pull; the first pull also creates the local copy. Returns how many came in. */
+export async function pullNotes(db: Firestore, crewId: string): Promise<number> {
+  const s = await noteStore(crewId);
+  const isNew = !(await chrome.storage.local.get(CREW_NOTES_KEY))[CREW_NOTES_KEY];
+  let changed = 0;
+  let last: QueryDocumentSnapshot | null = null;
+  for (;;) {
+    const base = collection(db, 'crews', crewId, 'notes');
+    const since = where('updatedAt', '>', Timestamp.fromMillis(s.cursor));
+    const q: Query = last
+      ? query(base, since, orderBy('updatedAt'), startAfter(last), limit(PAGE))
+      : query(base, since, orderBy('updatedAt'), limit(PAGE));
+    const page: QuerySnapshot = await getDocs(q);
+    for (const d of page.docs) {
+      const x = d.data();
+      putNote(s, decodeURIComponent(d.id), {
+        text: String(x.text ?? ''), tags: Array.isArray(x.tags) ? x.tags.map(String) : [],
+        name: String(x.name ?? ''), byName: String(x.byName ?? ''), at: ms(x.updatedAt) ?? Date.now(),
+      });
+      changed++;
+    }
+    if (page.docs.length) last = page.docs[page.docs.length - 1];
+    if (page.docs.length < PAGE) break;
+  }
+  if (last) s.cursor = ms(last.data().updatedAt) ?? s.cursor;
+  if (last || isNew) await chrome.storage.local.set({ [CREW_NOTES_KEY]: s });
+  return changed;
 }

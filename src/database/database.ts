@@ -19,6 +19,8 @@ import type { HandRecord, TableRecord, TournamentRecord } from '../hands/types';
 import { cloudRestored, initCloudCard } from './cloudCard';
 import { initSettings } from './settingsTab';
 import { renderMyGame } from './myGame';
+import { CrewNoteBox } from '../ui/crewNoteBox';
+import { allCrewNotes, inCrew, watchCrewNotes } from '../shared/crewNotes';
 
 // The player database, in its own tab: every player the extension has
 // counted, searchable, filterable by tag, type, sample, table size and when
@@ -47,6 +49,8 @@ interface Row {
   tendency: number;
   tags: string[];
   note: string;
+  crewNote: string;
+  crewTags: string[];
 }
 
 // ── State ────────────────────────────────────────────────────────────────────
@@ -70,6 +74,8 @@ const view = {
   ring: '' as '' | RingSize,
   marks: '' as '' | 'sure' | 'any',
   withNote: false,
+  /** '' = all, '__note' = has a crew note or crew tags, else a crew tag. */
+  crew: '',
   cols: 'overview' as ColSet,
   sortKey: 'hands',
   sortDir: -1 as 1 | -1,
@@ -101,6 +107,7 @@ function buildRows(): void {
     if (!aliasesOf.has(id)) aliasesOf.set(id, []);
     aliasesOf.get(id)!.push(name);
   }
+  const crew = allCrewNotes();
   const make = (pid: string, s: PlayerStats, isHero: boolean): Row => {
     const ring = readRing(s);
     const reads = ring ? computeReads(s, ring) : [];
@@ -119,6 +126,8 @@ function buildRows(): void {
       tendency: sum.tendency,
       tags: isHero ? [] : tags.assigned[pid] ?? [],
       note: isHero ? '' : notes[pid]?.text?.trim() ?? '',
+      crewNote: isHero ? '' : crew[pid]?.text ?? '',
+      crewTags: isHero ? [] : crew[pid]?.tags ?? [],
     };
   };
   rows = Object.entries(stats).map(([pid, s]) => make(pid, s, false));
@@ -169,7 +178,9 @@ const COL_PLAYER: Col = {
   cell: r => {
     const tagDots = r.tags.map(id => tags.tags.find(t => t.id === id)).filter((t): t is Tag => Boolean(t))
       .map(t => `<span class="tag-dot" style="background:${t.color}" title="${esc(t.name)}"></span>`).join('');
-    return `<div class="p-name">${esc(r.name)}${r.note ? ' <span class="note-ico" title="You have a note">✎</span>' : ''}${tagDots}</div>`
+    return `<div class="p-name">${esc(r.name)}${r.note ? ' <span class="note-ico" title="You have a note">✎</span>' : ''}`
+      + `${r.crewNote ? ` <span class="note-ico" title="${esc(`Crew note: ${r.crewNote}`)}">👥</span>` : ''}${tagDots}</div>`
+      + (r.crewTags.length ? `<div>${r.crewTags.map(t => `<span class="crew-tag">${esc(t)}</span>`).join('')}</div>` : '')
       + (r.aliases.length ? `<div class="p-alias">also ${esc(r.aliases.slice(0, 3).join(', '))}${r.aliases.length > 3 ? ' …' : ''}</div>` : '')
       + (r.type ? `<span class="type t-${r.type.toLowerCase()}">${r.type}</span>` : '');
   },
@@ -255,7 +266,7 @@ function filtered(): Row[] {
   const now = Date.now();
   return rows.filter(r => {
     if (q && !(r.name.toLowerCase().includes(q) || r.pid.toLowerCase().includes(q)
-      || r.aliases.some(a => a.toLowerCase().includes(q)))) return false;
+      || r.aliases.some(a => a.toLowerCase().includes(q)) || r.crewTags.some(t => t.toLowerCase().includes(q)))) return false;
     if (view.tag === '__none' ? r.tags.length > 0 : view.tag && !r.tags.includes(view.tag)) return false;
     if (view.type === 'none' ? r.type !== null : view.type && r.type !== view.type) return false;
     if (r.s.handsSeen < view.minHands) return false;
@@ -264,6 +275,8 @@ function filtered(): Row[] {
     if (view.marks === 'sure' && r.notable === 0) return false;
     if (view.marks === 'any' && r.notable + r.tendency === 0) return false;
     if (view.withNote && !r.note) return false;
+    if (view.crew === '__note' ? !r.crewNote && !r.crewTags.length
+      : view.crew && !r.crewTags.some(t => t.toLowerCase() === view.crew)) return false;
     return true;
   });
 }
@@ -286,8 +299,22 @@ function renderTagChips(): void {
 
 const TYPES = ['Fish', 'Station', 'Maniac', 'LAG', 'TAG', 'Rock', 'Nit'] as const satisfies readonly PlayerType[];
 
+/** The crew filter: shown in a crew, with every crew tag in use. */
+function renderCrewFilter(): void {
+  $('f-crew-wrap').hidden = !inCrew();
+  const inUse = new Map<string, string>();
+  for (const r of rows) for (const t of r.crewTags) if (!inUse.has(t.toLowerCase())) inUse.set(t.toLowerCase(), t);
+  const sel = $<HTMLSelectElement>('f-crew');
+  if (view.crew && view.crew !== '__note' && !inUse.has(view.crew)) view.crew = '';
+  sel.innerHTML = '<option value="">any</option><option value="__note">has a crew note</option>'
+    + [...inUse].sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([key, t]) => `<option value="${esc(key)}">tag: ${esc(t)}</option>`).join('');
+  sel.value = view.crew;
+}
+
 function renderExplorer(): void {
   renderTagChips();
+  renderCrewFilter();
   for (const b of document.querySelectorAll<HTMLButtonElement>('#coltabs button')) {
     b.classList.toggle('on', b.dataset.cols === view.cols);
   }
@@ -345,6 +372,7 @@ function wireExplorer(): void {
   sel('f-seen', v => { view.seenDays = Number(v); });
   sel('f-ring', v => { view.ring = v as '' | RingSize; });
   sel('f-marks', v => { view.marks = v as '' | 'sure' | 'any'; });
+  sel('f-crew', v => { view.crew = v; });
   $<HTMLInputElement>('f-note').addEventListener('change', e => { view.withNote = (e.target as HTMLInputElement).checked; renderExplorer(); });
   $('coltabs').addEventListener('click', e => {
     const cols = (e.target as Element).closest<HTMLElement>('[data-cols]')?.dataset.cols as ColSet | undefined;
@@ -374,8 +402,10 @@ const drawerOpen = new Set<Section>(['rng']);
 let viewRoot: ShadowRoot;
 let viewBody: HTMLElement;
 let noteTimer: ReturnType<typeof setTimeout> | null = null;
+let crewBox: CrewNoteBox;
 
 function initDrawer(): void {
+  crewBox = new CrewNoteBox($('d-crew'));
   const host = $('d-view');
   viewRoot = host.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
@@ -422,12 +452,14 @@ function openDrawer(pid: string): void {
   $('drawer').hidden = false;
   document.body.classList.add('with-drawer');
   $<HTMLTextAreaElement>('d-note').value = notes[pid]?.text ?? '';
+  crewBox.show(pid === HERO_KEY ? null : pid, rows.find(x => x.pid === pid)?.s.displayName ?? '');
   renderDrawer();
   renderExplorer();
 }
 
 function closeDrawer(): void {
   flushNote();
+  crewBox.show(null, '');
   drawerPid = null;
   $('drawer').hidden = true;
   document.body.classList.remove('with-drawer');
@@ -919,6 +951,11 @@ function watchStorage(): void {
 }
 
 async function init(): Promise<void> {
+  // Before the first rows: they carry the crew's notes and tags.
+  await watchCrewNotes(() => {
+    buildRows();
+    if (activeTab === 'explorer') renderActive();
+  });
   await loadAll();
   wireExplorer();
   initDrawer();

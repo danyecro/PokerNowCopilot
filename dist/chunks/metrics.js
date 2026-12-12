@@ -80,17 +80,17 @@ function done(req) {
     req.onerror = () => reject(req.error);
   });
 }
-async function store(name, mode) {
+async function store$1(name, mode) {
   return (await openHandDb()).transaction(name, mode).objectStore(name);
 }
 async function getOne(name, key) {
-  return done((await store(name, "readonly")).get(key));
+  return done((await store$1(name, "readonly")).get(key));
 }
 async function getAll(name) {
-  return done((await store(name, "readonly")).getAll());
+  return done((await store$1(name, "readonly")).getAll());
 }
 async function putOne(name, value) {
-  await done((await store(name, "readwrite")).put(value));
+  await done((await store$1(name, "readwrite")).put(value));
 }
 async function putMany(name, values) {
   if (!values.length) return;
@@ -236,6 +236,53 @@ function linkFromReferrer(referrer) {
   } catch {
     return {};
   }
+}
+const CREW_NOTES_KEY = "copilot_crew_notes";
+const CREW_NOTE_MAX = 2e3;
+const CREW_TAGS_MAX = 10;
+const CREW_TAG_LEN = 24;
+function parseCrewTags(raw) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const part of raw.split(",")) {
+    const tag = part.trim().replace(/\s+/g, " ").slice(0, CREW_TAG_LEN);
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    out.push(tag);
+  }
+  return out.slice(0, CREW_TAGS_MAX);
+}
+let store = null;
+let loaded = null;
+const listeners = [];
+function watchCrewNotes(changed) {
+  listeners.push(changed);
+  loaded ??= (async () => {
+    store = (await chrome.storage.local.get(CREW_NOTES_KEY))[CREW_NOTES_KEY] ?? null;
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !(CREW_NOTES_KEY in changes)) return;
+      store = changes[CREW_NOTES_KEY].newValue ?? null;
+      for (const fn of listeners) fn();
+    });
+  })();
+  return loaded;
+}
+function inCrew() {
+  return store !== null;
+}
+function crewNoteOf(playerId) {
+  return store?.notes[playerId] ?? null;
+}
+function allCrewNotes() {
+  return store?.notes ?? {};
+}
+function ago(t) {
+  const m = Math.round((Date.now() - t) / 6e4);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h} h ago`;
+  return `${Math.round(h / 24)} days ago`;
 }
 function ringSize(playersDealt) {
   if (playersDealt <= 2) return "hu";
@@ -727,35 +774,43 @@ function ingestHandForPlayer(player, hand, current, facts = analyzeHand(hand)) {
   return recomputeRatios(stats);
 }
 export {
-  putTournament as A,
-  putTournaments as B,
-  sanitizeApiKey as C,
-  saveHand as D,
-  allHands as a,
-  allTables as b,
-  allTournaments as c,
-  analyzeHand as d,
-  apiKeyProblem as e,
-  boardToString as f,
-  cardToString as g,
-  clearHandDb as h,
-  createEmptyStats as i,
-  directCallKeyProblem as j,
-  emptyTable as k,
-  fillDeadSmallBlinds as l,
-  getHand as m,
-  getTable as n,
-  getTournament as o,
-  importHands as p,
-  inferTournament as q,
-  ingestHandForPlayer as r,
-  linkFromReferrer as s,
-  mergeStats as t,
-  mergeTournament as u,
-  normalizeStats as v,
-  noteHand as w,
-  providerFromKey as x,
-  putTable as y,
-  putTables as z
+  normalizeStats as A,
+  noteHand as B,
+  CREW_NOTES_KEY as C,
+  parseCrewTags as D,
+  providerFromKey as E,
+  putTable as F,
+  putTables as G,
+  putTournament as H,
+  putTournaments as I,
+  sanitizeApiKey as J,
+  saveHand as K,
+  watchCrewNotes as L,
+  CREW_NOTE_MAX as a,
+  ago as b,
+  allCrewNotes as c,
+  allHands as d,
+  allTables as e,
+  allTournaments as f,
+  analyzeHand as g,
+  apiKeyProblem as h,
+  boardToString as i,
+  cardToString as j,
+  clearHandDb as k,
+  createEmptyStats as l,
+  crewNoteOf as m,
+  directCallKeyProblem as n,
+  emptyTable as o,
+  fillDeadSmallBlinds as p,
+  getHand as q,
+  getTable as r,
+  getTournament as s,
+  importHands as t,
+  inCrew as u,
+  inferTournament as v,
+  ingestHandForPlayer as w,
+  linkFromReferrer as x,
+  mergeStats as y,
+  mergeTournament as z
 };
 //# sourceMappingURL=metrics.js.map

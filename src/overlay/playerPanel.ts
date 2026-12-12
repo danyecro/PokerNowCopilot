@@ -3,6 +3,7 @@ import { esc, renderPlayerView, type Section } from '../ui/playerView';
 import { Widget } from './widget';
 import { HERO_PID, currentTableRing } from './seatHud';
 import { ensureNotes, noteText, saveNote } from './notes';
+import { CrewNoteBox } from '../ui/crewNoteBox';
 
 // The player panel: one player's numbers over all seats at the top, what
 // stands out about them at one table size, the split tables (by seat, in/out
@@ -23,6 +24,7 @@ let deps: PanelDeps;
 let content: HTMLElement;
 let notesBox: HTMLElement;
 let notesField: HTMLTextAreaElement;
+let crewBox: CrewNoteBox;
 
 let currentPid: string | null = null;
 let ring: RingSize | undefined;
@@ -45,10 +47,12 @@ export function initPlayerPanel(root: ShadowRoot, panelDeps: PanelDeps): void {
     <div class="pp-notes">
       <label>Your notes</label>
       <textarea spellcheck="false" placeholder="What you noticed about this player…"></textarea>
-    </div>`;
+    </div>
+    <div class="pp-notes pp-crew"></div>`;
   content = widget.body.querySelector('.pp-content') as HTMLElement;
   notesBox = widget.body.querySelector('.pp-notes') as HTMLElement;
   notesField = notesBox.querySelector('textarea') as HTMLTextAreaElement;
+  crewBox = new CrewNoteBox(widget.body.querySelector('.pp-crew') as HTMLElement);
 
   widget.body.addEventListener('click', e => {
     const el = e.target as Element;
@@ -96,6 +100,7 @@ export function refreshPlayerPanel(): void {
 
 function select(pid: string | null): void {
   flushNote();
+  if (!pid) crewBox.show(null, '');
   if (pid !== currentPid) ring = undefined;
   currentPid = pid;
   lastHtml = '';
@@ -103,6 +108,7 @@ function select(pid: string | null): void {
   if (!pid) return;
   render();
   void loadNote(pid);
+  crewBox.show(pid === HERO_PID ? null : pid, deps.statsOf(pid)?.displayName ?? '');
 }
 
 async function loadNote(pid: string): Promise<void> {

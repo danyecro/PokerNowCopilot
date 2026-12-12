@@ -5,6 +5,7 @@
 // file changes (each cloud stage says so in its commit).
 //
 // F1/F2: your own account data. F3: crews, invites and shared hands.
+// F4: crew notes.
 // Anything not listed here is closed.
 
 rules_version = '2';
@@ -68,6 +69,21 @@ service cloud.firestore {
           && request.resource.data.uploadedAt == request.time
           && request.resource.data.j is string && request.resource.data.j.size() < 200000;
         allow delete: if signedIn() && (resource.data.by == me() || isOwner(c));
+      }
+
+      // One shared note per player. Any member writes, under their own name;
+      // the last write wins. Cleared notes stay as empty docs.
+      match /notes/{p} {
+        allow read: if signedIn() && isMember(c);
+        allow create, update: if signedIn() && isMember(c)
+          && request.resource.data.keys().hasOnly(['text', 'tags', 'name', 'by', 'byName', 'updatedAt'])
+          && request.resource.data.by == me()
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+          && request.resource.data.tags is list && request.resource.data.tags.size() <= 10
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60
+          && request.resource.data.byName is string && request.resource.data.byName.size() <= 40;
+        allow delete: if false;
       }
     }
   }

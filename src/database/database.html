@@ -62,6 +62,9 @@
           </select>
         </label>
         <label class="check"><input type="checkbox" id="f-note" /> has a note</label>
+        <label id="f-crew-wrap" hidden>Crew
+          <select id="f-crew"><option value="">any</option></select>
+        </label>
       </div>
       <div class="toolbar">
         <div class="coltabs" id="coltabs" role="tablist">
@@ -248,6 +251,7 @@
         <div class="d-label">Your notes</div>
         <textarea id="d-note" spellcheck="false" placeholder="What you noticed about this player…"></textarea>
       </div>
+      <div class="d-block crew-note" id="d-crew"></div>
       <div id="d-view"></div>
       <div class="d-block d-danger">
         <button id="d-copy">Copy id</button>

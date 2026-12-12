@@ -1,6 +1,6 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["chunks/node.browser.js","chunks/storage.js","chunks/metrics.js","chunks/node.browser2.js"])))=>i.map(i=>d[i]);
 import { j as getSettings, e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, k as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS, d as MIN_HANDS_FOR_TAGS, m as saveSeenHandIds, l as saveHeroStats, s as saveAllPlayerStats, g as getAllPlayerStats, f as getHeroStats, i as getSessionNameMap, h as getSeenHandIds, o as setSessionNameMap, S as STORAGE_KEYS } from "./chunks/storage.js";
-import { g as cardToString, f as boardToString, C as sanitizeApiKey, e as apiKeyProblem, j as directCallKeyProblem, x as providerFromKey, n as getTable, k as emptyTable, s as linkFromReferrer, y as putTable, A as putTournament, u as mergeTournament, o as getTournament, c as allTournaments, b as allTables, q as inferTournament, D as saveHand, w as noteHand, a as allHands, m as getHand, d as analyzeHand$1, r as ingestHandForPlayer, i as createEmptyStats, v as normalizeStats, t as mergeStats } from "./chunks/metrics.js";
+import { j as cardToString, i as boardToString, J as sanitizeApiKey, h as apiKeyProblem, n as directCallKeyProblem, E as providerFromKey, r as getTable, o as emptyTable, x as linkFromReferrer, F as putTable, H as putTournament, z as mergeTournament, s as getTournament, f as allTournaments, e as allTables, v as inferTournament, K as saveHand, B as noteHand, d as allHands, q as getHand, C as CREW_NOTES_KEY, a as CREW_NOTE_MAX, D as parseCrewTags, g as analyzeHand$1, w as ingestHandForPlayer, l as createEmptyStats, A as normalizeStats, y as mergeStats } from "./chunks/metrics.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s2) => s2.isHero);
   const activeOpponents = gameState.seats.filter((s2) => !s2.isHero && s2.isActive);
@@ -45067,7 +45067,7 @@ async function joinCrew(db2, uid, code, me) {
 async function leaveCrew(db2, uid, crewId) {
   await deleteDoc(se(db2, "crews", crewId, "members", uid));
   await setDoc(se(db2, "users", uid), { crewId: deleteField(), crewName: deleteField() }, { merge: true });
-  await chrome.storage.local.remove([SHARED_KEY, CURSOR_KEY]);
+  await chrome.storage.local.remove([SHARED_KEY, CURSOR_KEY, CREW_NOTES_KEY]);
 }
 async function crewInfo(db2, uid, crewId) {
   const crew = (await getDoc(se(db2, "crews", crewId))).data();
@@ -45139,6 +45139,54 @@ async function pullHands(db2, uid, crewId) {
     await chrome.storage.local.set({ [CURSOR_KEY]: { crewId, uid, at: at2 } });
   }
   return fresh;
+}
+async function noteStore(crewId) {
+  const s2 = (await chrome.storage.local.get(CREW_NOTES_KEY))[CREW_NOTES_KEY];
+  return s2?.crewId === crewId ? s2 : { crewId, cursor: 0, notes: {} };
+}
+function putNote(s2, pid, n2) {
+  if (n2.text || n2.tags.length) s2.notes[pid] = n2;
+  else delete s2.notes[pid];
+}
+async function saveCrewNote(db2, uid, crewId, byName, n2) {
+  const text = String(n2.text ?? "").trim().slice(0, CREW_NOTE_MAX);
+  const tags = parseCrewTags((n2.tags ?? []).join(","));
+  const name2 = String(n2.name ?? "").slice(0, 60);
+  await setDoc(
+    se(db2, "crews", crewId, "notes", encodeURIComponent(n2.playerId)),
+    { text, tags, name: name2, by: uid, byName, updatedAt: serverTimestamp() }
+  );
+  const s2 = await noteStore(crewId);
+  putNote(s2, n2.playerId, { text, tags, name: name2, byName, at: Date.now() });
+  await chrome.storage.local.set({ [CREW_NOTES_KEY]: s2 });
+}
+async function pullNotes(db2, crewId) {
+  const s2 = await noteStore(crewId);
+  const isNew = !(await chrome.storage.local.get(CREW_NOTES_KEY))[CREW_NOTES_KEY];
+  let changed = 0;
+  let last = null;
+  for (; ; ) {
+    const base = collection(db2, "crews", crewId, "notes");
+    const since = where("updatedAt", ">", Timestamp.fromMillis(s2.cursor));
+    const q2 = last ? query(base, since, orderBy("updatedAt"), startAfter(last), limit(PAGE)) : query(base, since, orderBy("updatedAt"), limit(PAGE));
+    const page = await getDocs(q2);
+    for (const d2 of page.docs) {
+      const x2 = d2.data();
+      putNote(s2, decodeURIComponent(d2.id), {
+        text: String(x2.text ?? ""),
+        tags: Array.isArray(x2.tags) ? x2.tags.map(String) : [],
+        name: String(x2.name ?? ""),
+        byName: String(x2.byName ?? ""),
+        at: ms(x2.updatedAt) ?? Date.now()
+      });
+      changed++;
+    }
+    if (page.docs.length) last = page.docs[page.docs.length - 1];
+    if (page.docs.length < PAGE) break;
+  }
+  if (last) s2.cursor = ms(last.data().updatedAt) ?? s2.cursor;
+  if (last || isNew) await chrome.storage.local.set({ [CREW_NOTES_KEY]: s2 });
+  return changed;
 }
 function computeTags(stats) {
   if (stats.handsSeen < MIN_HANDS_FOR_TAGS) return [];
@@ -45381,7 +45429,8 @@ const QUIET_KEYS = /* @__PURE__ */ new Set([
   STORAGE_KEYS.LAYOUT,
   STORAGE_KEYS.HAND_CURSORS,
   SHARED_KEY,
-  CURSOR_KEY
+  CURSOR_KEY,
+  CREW_NOTES_KEY
 ]);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && Object.keys(changes).some((k2) => !QUIET_KEYS.has(k2))) scheduleBackup();
@@ -45443,14 +45492,15 @@ function runCrewSync() {
         for (const h2 of fresh) h2.from = names.get(h2.from ?? "") ?? "crew";
         await countCrewHands(fresh);
       }
+      result.notes = await pullNotes(db, status.crewId);
       result.pulled = fresh.length;
     } catch (e) {
       result.error = describe(e);
       console.warn("[Copilot] Crew sync stopped:", e);
     }
     lastCrewSync = result;
-    if (result.shared || result.pulled || result.error) {
-      console.log(`[Copilot] Crew: ${result.shared} shared, ${result.pulled} new from the crew${result.error ? ` — ${result.error}` : ""}`);
+    if (result.shared || result.pulled || result.notes || result.error) {
+      console.log(`[Copilot] Crew: ${result.shared} shared, ${result.pulled} new from the crew, ${result.notes ?? 0} notes${result.error ? ` — ${result.error}` : ""}`);
     }
     void announce();
     return result;
@@ -45495,20 +45545,20 @@ async function cloudStatus() {
     linked: await hasBackedUpHere(u2.uid)
   };
 }
-async function handleCloud(op, email = "", password = "", force = false, arg = "") {
+async function handleCloud(op, email = "", password = "", force = false, arg = "", note) {
   try {
     switch (op) {
       case "signIn": {
         const { user } = await signInWithEmailAndPassword(auth, email.trim(), password);
-        const note = await touchProfile(user);
+        const note2 = await touchProfile(user);
         void runBackup();
-        return { status: await cloudStatus(), note };
+        return { status: await cloudStatus(), note: note2 };
       }
       case "signUp": {
         const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        const note = await touchProfile(user);
+        const note2 = await touchProfile(user);
         void runBackup();
-        return { status: await cloudStatus(), note };
+        return { status: await cloudStatus(), note: note2 };
       }
       case "backup": {
         const p2 = await runBackup(force);
@@ -45535,6 +45585,13 @@ async function handleCloud(op, email = "", password = "", force = false, arg = "
           note: op === "crewCreate" ? "Crew created. Give friends the invite code." : "Joined. Your hands are shared, the crew's are coming in."
         };
       }
+      case "crewNote": {
+        const status = await cloudStatus();
+        if (!status.uid || !status.crewId) return { status, error: "Not in a crew." };
+        if (!note?.playerId) return { status, error: "No player." };
+        await saveCrewNote(db, status.uid, status.crewId, memberName(status.email), note);
+        return { status };
+      }
       case "crewInfo":
       case "crewLeave":
       case "crewRemove":
@@ -45548,21 +45605,21 @@ async function handleCloud(op, email = "", password = "", force = false, arg = "
           await leaveCrew(db, status.uid, status.crewId);
           return { status: await cloudStatus(), note: "You left the crew. Hands already counted stay." };
         }
-        let note;
+        let note2;
         if (op === "crewRemove") {
           await removeMember(db, status.crewId, arg);
-          note = "Removed.";
+          note2 = "Removed.";
         }
         if (op === "crewCode") {
           await renewCode(db, status.crewId);
-          note = "New code; the old one no longer works.";
+          note2 = "New code; the old one no longer works.";
         }
         if (op === "crewSync") {
           const r2 = await runCrewSync();
           if (r2?.error) return { status: await cloudStatus(), error: r2.error };
-          note = r2 ? `Shared ${r2.shared} hand${r2.shared === 1 ? "" : "s"}, ${r2.pulled} new from the crew.` : void 0;
+          note2 = r2 ? `Shared ${r2.shared} hand${r2.shared === 1 ? "" : "s"}, ${r2.pulled} new from the crew.` : void 0;
         }
-        return { status: await cloudStatus(), crew: await crewInfo(db, status.uid, status.crewId), note };
+        return { status: await cloudStatus(), crew: await crewInfo(db, status.uid, status.crewId), note: note2 };
       }
       case "signOut":
         await signOut(auth);
@@ -45635,7 +45692,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg.type === "CLOUD") {
-    void handleCloud(msg.op, msg.email, msg.password, msg.force, msg.arg).then(sendResponse);
+    void handleCloud(msg.op, msg.email, msg.password, msg.force, msg.arg, msg.note).then(sendResponse);
     return true;
   }
   handleMessage(msg).catch(console.error);

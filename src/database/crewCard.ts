@@ -93,7 +93,8 @@ function paintSync(): void {
     ? 'Exchanges hands by itself with every backup.'
     : r.error
       ? `Last exchange ${new Date(r.at).toLocaleTimeString()} failed: ${r.error}`
-      : `Last exchange ${new Date(r.at).toLocaleTimeString()}: ${r.shared} shared, ${r.pulled} new from the crew.`;
+      : `Last exchange ${new Date(r.at).toLocaleTimeString()}: ${r.shared} shared, ${r.pulled} new from the crew`
+        + (r.notes ? `, ${r.notes} note${r.notes === 1 ? '' : 's'} updated.` : '.');
 }
 
 function busy(on: boolean): void {

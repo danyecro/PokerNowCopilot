@@ -157,6 +157,14 @@ button {
   font: inherit;
 }
 .pp-notes textarea:focus { outline: none; border-color: var(--line); }
+.pp-notes label small { text-transform: none; letter-spacing: 0; }
+.pp-notes .cn-tags {
+  box-sizing: border-box; width: 100%; margin-top: 4px;
+  background: rgba(0, 0, 0, 0.3); color: var(--text);
+  border: 1px solid var(--line-soft); border-radius: 6px; padding: 4px 6px; font: inherit;
+}
+.pp-notes .cn-tags:focus { outline: none; border-color: var(--line); }
+.pp-notes .cn-msg { color: var(--muted); font-size: 10px; min-height: 12px; }
 
 details { border-top: 1px solid var(--line-soft); margin-top: 6px; }
 summary {

@@ -21,7 +21,7 @@ export interface CloudStatus {
 }
 
 export type CloudOp = 'status' | 'signIn' | 'signUp' | 'signOut' | 'resetPassword' | 'backup' | 'download'
-  | 'crewCreate' | 'crewJoin' | 'crewLeave' | 'crewInfo' | 'crewRemove' | 'crewCode' | 'crewSync';
+  | 'crewCreate' | 'crewJoin' | 'crewLeave' | 'crewInfo' | 'crewRemove' | 'crewCode' | 'crewSync' | 'crewNote';
 
 export interface CrewSyncResult {
   at: number;
@@ -29,6 +29,8 @@ export interface CrewSyncResult {
   shared: number;
   /** Crew hands that were new here and are now counted. */
   pulled: number;
+  /** Crew notes that changed. */
+  notes?: number;
   error?: string;
 }
 
