@@ -15,6 +15,7 @@ import {
 import { apiKeyProblem, directCallKeyProblem, providerFromKey, sanitizeApiKey } from '../shared/apiKey';
 import { buildRunRequest, getSessionId, resetSession } from './agentEngineClient';
 import { buildPrompt, buildExploitPrompt } from './promptBuilder';
+import { streamAnthropic } from './anthropicClient';
 
 let currentAbortController: AbortController | null = null;
 
@@ -35,16 +36,23 @@ function resolveProvider(apiKey: string, model: string): Provider {
       ?? 'openrouter';
 }
 
+const PROVIDER_NAME: Record<Provider, string> = {
+  openrouter: 'OpenRouter', openai: 'OpenAI', anthropic: 'Anthropic', agentengine: 'Agent Engine',
+};
+const KEY_HINT: Partial<Record<Provider, string>> = {
+  openrouter: 'an OpenRouter key (sk-or-…)',
+  anthropic: 'an Anthropic key (sk-ant-…)',
+};
+
 /**
  * Catches a saved key that cannot reach the selected model — otherwise the user
- * just gets a bare 404. Every catalog model is served through OpenRouter, so an
- * OpenAI key (the only other kind providerFromKey names) is always a mismatch.
+ * just gets a bare 404 or 401.
  */
 function modelProviderMismatch(provider: Provider, model: string): string | null {
   const known = AVAILABLE_MODELS.find(m => m.id === model);
   if (!known || known.provider === provider) return null;
-  return `Model "${model}" is served through OpenRouter, but the saved API key is a ${provider} key. `
-       + `Paste an OpenRouter key (sk-or-…) in the extension settings.`;
+  return `Model "${model}" runs on ${PROVIDER_NAME[known.provider]}, but the saved API key is a ${PROVIDER_NAME[provider]} key. `
+       + `Paste ${KEY_HINT[known.provider] ?? 'a matching key'} in the extension settings, or pick one of the ${PROVIDER_NAME[provider]} models.`;
 }
 
 function resolveEndpointAndHeaders(apiKey: string, model: string): {
@@ -406,6 +414,17 @@ async function run(
   const { provider, url, headers, modelId } = resolveEndpointAndHeaders(apiKey, settings.model);
   const mismatch = modelProviderMismatch(provider, settings.model);
   if (mismatch) { cb.onError(mismatch); return; }
+
+  if (provider === 'anthropic') {
+    // Current Claude models reject a non-default temperature; effort steers
+    // instead: quick on a live decision, more thought for a player read.
+    await streamAnthropic({
+      apiKey, model: modelId, system, user, signal,
+      effort: kind === 'hand' ? 'low' : 'medium',
+      onChunk: cb.onChunk, onDone: cb.onDone, onError: cb.onError,
+    });
+    return;
+  }
 
   try {
     const resp = await fetchStreamWithRetry(

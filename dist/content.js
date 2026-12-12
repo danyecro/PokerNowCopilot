@@ -115,7 +115,11 @@
     // Sonnet 5 reasons by default but accepts reasoning off, so it gets the same
     // switch-off as the free models above.
     { id: "anthropic/claude-sonnet-5", label: "Claude Sonnet 5 (Paid)", provider: "openrouter", reasoningDefaultOn: true },
-    { id: "openai/gpt-4o", label: "GPT-4o via OpenRouter (Paid)", provider: "openrouter" }
+    { id: "openai/gpt-4o", label: "GPT-4o via OpenRouter (Paid)", provider: "openrouter" },
+    // ── Anthropic API directly (key: sk-ant-api…) — $ per 1M tokens in / out ──
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5 — Anthropic ($4 / $20)", provider: "anthropic" },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 — Anthropic ($2 / $10)", provider: "anthropic" },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 — Anthropic, fastest ($0.10 / $0.50)", provider: "anthropic" }
   ];
   const RETIRED_MODELS = {
     // OpenRouter free ids that left the catalog — confirmed absent from

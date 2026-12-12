@@ -19,6 +19,7 @@ function apiKeyProblem(key) {
 }
 function providerFromKey(apiKey) {
   if (apiKey.startsWith("sk-or-")) return "openrouter";
+  if (apiKey.startsWith("sk-ant-")) return "anthropic";
   if (apiKey.startsWith("sk-")) return "openai";
   return null;
 }
@@ -29,6 +30,9 @@ function directCallKeyProblem(apiKey) {
   const fix = "Paste an OpenRouter key (sk-or-…) in the extension settings — free ones are at openrouter.ai/keys.";
   if (isGoogleKey(apiKey)) return `This is a Google key, but model calls go through OpenRouter now. ${fix}`;
   if (apiKey.startsWith("ng-")) return `Naga is no longer supported. ${fix}`;
+  if (apiKey.startsWith("sk-ant-admin")) {
+    return "This is an Anthropic Admin key, which cannot call models. Create a normal API key at console.anthropic.com.";
+  }
   return null;
 }
 function engineBaseUrl(resource) {

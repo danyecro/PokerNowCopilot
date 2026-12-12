@@ -1,7 +1,7 @@
 export const DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
 
 /** Which upstream a model is routed to. Explicit tag beats guessing from the key. */
-export type Provider = 'openrouter' | 'openai' | 'agentengine';
+export type Provider = 'openrouter' | 'openai' | 'anthropic' | 'agentengine';
 
 type ModelEntry = {
   id: string;
@@ -56,6 +56,10 @@ export const AVAILABLE_MODELS = [
   // switch-off as the free models above.
   { id: 'anthropic/claude-sonnet-5',                          label: 'Claude Sonnet 5 (Paid)',                    provider: 'openrouter', reasoningDefaultOn: true },
   { id: 'openai/gpt-4o',                                      label: 'GPT-4o via OpenRouter (Paid)',              provider: 'openrouter' },
+  // ── Anthropic API directly (key: sk-ant-api…) — $ per 1M tokens in / out ──
+  { id: 'claude-opus-5-5',                                    label: 'Claude Opus 5.5 — Anthropic ($4 / $20)',      provider: 'anthropic' },
+  { id: 'claude-sonnet-5-5',                                  label: 'Claude Sonnet 5.5 — Anthropic ($2 / $10)',    provider: 'anthropic' },
+  { id: 'claude-haiku-5-5',                                   label: 'Claude Haiku 5.5 — Anthropic, fastest ($0.10 / $0.50)', provider: 'anthropic' },
 ] as const satisfies ReadonlyArray<ModelEntry>;
 
 /**

@@ -11,6 +11,7 @@ const agentMode = document.getElementById("agent-mode");
 const PROVIDER_LABEL = {
   openrouter: "OpenRouter",
   openai: "OpenAI",
+  anthropic: "Anthropic",
   // Never inferred from a key — the agent is chosen by its resource name, and
   // it authenticates with whichever Google key is configured.
   agentengine: "Agent Engine"
@@ -42,9 +43,12 @@ function ensureOption(id) {
 function paintKeyHint() {
   const key = sanitizeApiKey(apiKeyInput.value);
   const provider = providerFromKey(key);
-  keyProviderHint.textContent = apiKeyInput.value.trim() === "" ? "" : provider ? `Detected: ${PROVIDER_LABEL[provider]}` : directCallKeyProblem(key) ?? "Unrecognised key prefix — the model’s provider will be used.";
+  const modelProvider = AVAILABLE_MODELS.find((m) => m.id === modelSelect.value)?.provider;
+  const problem = directCallKeyProblem(key);
+  keyProviderHint.textContent = apiKeyInput.value.trim() === "" ? "" : problem ? problem : provider ? `Detected: ${PROVIDER_LABEL[provider]}` + (modelProvider && modelProvider !== provider ? ` — pick one of its models below.` : "") : "Unrecognised key prefix — the model’s provider will be used.";
 }
 apiKeyInput.addEventListener("input", paintKeyHint);
+modelSelect.addEventListener("change", paintKeyHint);
 async function load() {
   paintModels();
   const settings = await getSettings();
