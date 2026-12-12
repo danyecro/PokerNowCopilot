@@ -30,9 +30,11 @@ function resolveProvider(apiKey: string, model: string): Provider {
   // matter which model is selected. Fall back to the catalog tag for unknown
   // prefixes, then to OpenRouter — the one upstream a vendor-prefixed slug that
   // is not in the catalog can still belong to.
-  return providerFromKey(apiKey)
-      ?? AVAILABLE_MODELS.find(m => m.id === model)?.provider
-      ?? 'openrouter';
+  const fromKey = providerFromKey(apiKey);
+  const fromModel = AVAILABLE_MODELS.find(m => m.id === model)?.provider;
+  // Claude goes through api.oneprovider.dev, whose keys look like OpenAI's (sk-…).
+  if (fromModel === 'anthropic' && fromKey === 'openai') return 'anthropic';
+  return fromKey ?? fromModel ?? 'openrouter';
 }
 
 const PROVIDER_NAME: Record<Provider, string> = {

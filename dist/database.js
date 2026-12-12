@@ -2640,7 +2640,7 @@ function initSettings() {
     const provider = providerFromKey(key);
     const modelProvider = AVAILABLE_MODELS.find((m) => m.id === modelSelect.value)?.provider;
     const problem = directCallKeyProblem(key);
-    keyProviderHint.textContent = apiKeyInput.value.trim() === "" ? "" : problem ? problem : provider ? `Detected: ${PROVIDER_LABEL[provider]}` + (modelProvider && modelProvider !== provider ? ` — pick one of its models below.` : "") : "Unrecognised key prefix — the model’s provider will be used.";
+    keyProviderHint.textContent = apiKeyInput.value.trim() === "" ? "" : problem ? problem : provider === "openai" && modelProvider === "anthropic" ? "Used for Claude through api.oneprovider.dev." : provider ? `Detected: ${PROVIDER_LABEL[provider]}` + (modelProvider && modelProvider !== provider ? ` — pick one of its models below.` : "") : "Unrecognised key prefix — the model’s provider will be used.";
   }
   apiKeyInput.addEventListener("input", paintKeyHint);
   modelSelect.addEventListener("change", paintKeyHint);

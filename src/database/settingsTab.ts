@@ -62,6 +62,8 @@ export function initSettings(): void {
       ? ''
       : problem
         ? problem
+        : provider === 'openai' && modelProvider === 'anthropic'
+          ? 'Used for Claude through api.oneprovider.dev.'
         : provider
           ? `Detected: ${PROVIDER_LABEL[provider]}`
             + (modelProvider && modelProvider !== provider ? ` — pick one of its models below.` : '')

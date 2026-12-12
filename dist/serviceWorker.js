@@ -30341,7 +30341,10 @@ function describe$1(err) {
 }
 let currentAbortController = null;
 function resolveProvider(apiKey, model) {
-  return providerFromKey(apiKey) ?? AVAILABLE_MODELS.find((m) => m.id === model)?.provider ?? "openrouter";
+  const fromKey = providerFromKey(apiKey);
+  const fromModel = AVAILABLE_MODELS.find((m) => m.id === model)?.provider;
+  if (fromModel === "anthropic" && fromKey === "openai") return "anthropic";
+  return fromKey ?? fromModel ?? "openrouter";
 }
 const PROVIDER_NAME = {
   openrouter: "OpenRouter",
