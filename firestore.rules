@@ -1,0 +1,19 @@
+// Firestore security rules for the PokerNow Copilot project.
+//
+// To publish: Firebase console → Build → Firestore Database → Rules, replace
+// everything there with this file, then "Publish". Re-publish whenever this
+// file changes (each cloud stage says so in its commit).
+//
+// Stage F1: your own account data only. Crew collections come with F3;
+// until then anything not listed here is closed.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // users/{uid} and everything below it: only that signed-in user.
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

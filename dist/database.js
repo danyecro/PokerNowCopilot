@@ -2334,6 +2334,64 @@ async function refreshHandData() {
   }
   if (tablesEl && !tablesEl.hidden) await renderTablesTab(tablesEl, lastCursors);
 }
+const $$1 = (id) => document.getElementById(id);
+function initCloudCard() {
+  const form = $$1("cloud-form");
+  const email = $$1("cloud-email");
+  const password = $$1("cloud-password");
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void run("signIn", email.value, password.value);
+  });
+  $$1("cloud-signup").addEventListener("click", () => {
+    if (!form.reportValidity()) return;
+    void run("signUp", email.value, password.value);
+  });
+  $$1("cloud-reset").addEventListener("click", () => {
+    if (!email.reportValidity() || !email.value) {
+      say("Enter your email first.", "error");
+      return;
+    }
+    void run("resetPassword", email.value);
+  });
+  $$1("cloud-signout").addEventListener("click", () => void run("signOut"));
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.type === "CLOUD_STATUS") paint(msg.status);
+  });
+  void run("status");
+}
+async function run(op, email, password) {
+  busy(true);
+  if (op !== "status") say(op === "signOut" ? "Signing out…" : "Talking to Firebase…");
+  try {
+    const reply = await chrome.runtime.sendMessage({ type: "CLOUD", op, email, password });
+    paint(reply.status);
+    if (reply.error) say(reply.error, "error");
+    else if (reply.note) say(reply.note);
+    else if (op !== "status") say("");
+    if (reply.status.signedIn) $$1("cloud-password").value = "";
+  } catch (e) {
+    say(`The extension did not answer: ${e instanceof Error ? e.message : String(e)}`, "error");
+  } finally {
+    busy(false);
+  }
+}
+function paint(s) {
+  $$1("cloud-out").hidden = s.signedIn;
+  $$1("cloud-in").hidden = !s.signedIn;
+  if (!s.signedIn) return;
+  $$1("cloud-who").textContent = s.email ?? s.uid ?? "";
+  $$1("cloud-backup").textContent = s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : "not yet";
+  $$1("cloud-crew").textContent = s.crew ?? "none yet";
+}
+function busy(on) {
+  for (const b of document.querySelectorAll("#cloud-card button")) b.disabled = on;
+}
+function say(text, kind = "") {
+  const el = $$1("cloud-msg");
+  el.textContent = text;
+  el.classList.toggle("neg", kind === "error");
+}
 const HERO_KEY = "__hero__";
 const NOTE_SAVE_DELAY_MS = 600;
 const LIVE_REFRESH_MS = 1500;
@@ -2982,17 +3040,17 @@ function wireDataTab() {
       status.textContent = `Cannot read this file: ${err instanceof Error ? err.message : String(err)}`;
     }
   });
-  const run = async (fn) => {
+  const run2 = async (fn) => {
     if (!pendingImport) return;
     status.textContent = await fn(pendingImport);
     await reloadTables();
     await loadAll();
     renderAll();
   };
-  $("import-add").addEventListener("click", () => void run(importAdd));
+  $("import-add").addEventListener("click", () => void run2(importAdd));
   $("import-restore").addEventListener("click", () => {
     if (!confirm("Replace every player's numbers, your notes and tags here with the file's? What is here now and not in the file is lost.")) return;
-    void run(importRestore);
+    void run2(importRestore);
   });
   $("wipe-hands").addEventListener("click", () => {
     if (!confirm("Delete every kept hand, with your decisions, and the tables and tournaments read? The players' numbers stay. This cannot be undone.")) return;
@@ -3082,11 +3140,12 @@ function renderHelp() {
       (the hand, the numbers of the players at the table), and only when you ask for an analysis or switch on auto-analyze.
       Export a backup in the Data tab before you change computers.</p>
 
-    <h2>Sharing with friends (coming)</h2>
+    <h2>Cloud and sharing with friends</h2>
     <p>The plan is a crew: friends each bring the hands from their own tables, and everyone sees the combined numbers.
       Hands are the unit that is shared, keyed by table and hand number, so a hand two friends both watched counts once.
       Similar playing patterns and similar names will be listed as possible second accounts, as a hint to look into, never automatically.
-      This needs a Firebase project of your own (free tier): create it, switch on Firestore and Google sign-in, and paste its web configuration into the settings.</p>`;
+      Signing in (Data tab → Cloud) is the first step: an email and password account in the copilot's Firebase project.
+      The backup of your own data and the crew follow in the next updates.</p>`;
 }
 let activeTab = "explorer";
 function showTab(tab) {
@@ -3148,6 +3207,7 @@ async function init() {
   initDrawer();
   wireTagsTab();
   wireDataTab();
+  initCloudCard();
   renderHelp();
   document.querySelector(".tabs").addEventListener("click", (e) => {
     const tab = e.target.closest("[data-tab]")?.dataset.tab;

@@ -3,6 +3,7 @@ import type { GameState, PlayerStats } from '../shared/types';
 import { analyzeHand, analyzeExploit, cancelAnalysis } from './aiClient';
 import { parseRecommendedKind } from '../content/actionReader';
 import { keepHand, keepTournament, noteTableSeen } from './handKeeper';
+import { handleCloud } from './cloudSync';
 
 /** The AI windows on open tables; each content script opens one. */
 const overlayPorts = new Set<chrome.runtime.Port>();
@@ -24,6 +25,10 @@ chrome.runtime.onMessage.addListener((msg: ExtMessage, _sender, sendResponse) =>
     noteTableSeen(msg.gameId, msg.referrer)
       .then(tournament => sendResponse({ tournament }))
       .catch(() => sendResponse({ tournament: null }));
+    return true;
+  }
+  if (msg.type === 'CLOUD') {
+    void handleCloud(msg.op, msg.email, msg.password).then(sendResponse);
     return true;
   }
   handleMessage(msg).catch(console.error);

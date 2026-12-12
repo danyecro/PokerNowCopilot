@@ -154,6 +154,11 @@ td small { color: var(--dim); }
 .card h2 { margin: 0 0 6px; font-size: 14px; }
 .card p { margin: 0 0 10px; color: #cbd5e1; }
 .row { display: flex; gap: 8px; margin-top: 8px; }
+.cloud-form { display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+.cloud-form input { padding: 6px 9px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: 6px; color: inherit; font: inherit; }
+.cloud-form input:focus { outline: none; border-color: rgba(96, 165, 250, 0.5); }
+#cloud-msg { margin: 8px 0 0; min-height: 16px; }
+#cloud-msg.neg { color: #f87171; }
 main button:not(.chip):not(.icon):not([data-tab]):not([data-cols]):not([data-sort]),
 .drawer button:not(.chip):not(.icon) {
   padding: 6px 12px; border-radius: 6px;

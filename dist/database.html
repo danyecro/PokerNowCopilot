@@ -116,9 +116,27 @@
         </div>
         <p id="import-status" class="muted"></p>
       </div>
-      <div class="card">
-        <h2>Crew sharing</h2>
-        <p id="crew-status">Not connected. Sharing hands with friends needs a Firebase project of your own; see How it works.</p>
+      <div class="card" id="cloud-card">
+        <h2>Cloud</h2>
+        <div id="cloud-out">
+          <p>Sign in to keep a copy of everything in your own cloud account, and later to share hands with your crew.
+            Your API key never leaves this browser.</p>
+          <form id="cloud-form" class="cloud-form">
+            <input type="email" id="cloud-email" placeholder="Email" autocomplete="username" required />
+            <input type="password" id="cloud-password" placeholder="Password" autocomplete="current-password" minlength="6" required />
+            <div class="row">
+              <button type="submit">Sign in</button>
+              <button type="button" id="cloud-signup">Create account</button>
+              <button type="button" id="cloud-reset">Forgot password</button>
+            </div>
+          </form>
+        </div>
+        <div id="cloud-in" hidden>
+          <p>Signed in as <b id="cloud-who"></b></p>
+          <p class="muted">Last backup: <span id="cloud-backup"></span> · Crew: <span id="cloud-crew"></span></p>
+          <button id="cloud-signout">Sign out</button>
+        </div>
+        <p id="cloud-msg" class="muted small"></p>
       </div>
       <div class="card">
         <h2>Storage</h2>

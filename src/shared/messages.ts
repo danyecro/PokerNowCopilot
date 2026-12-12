@@ -2,6 +2,7 @@ import type { GameState, PlayerStats, Settings } from './types';
 
 import type { ActionOption } from './types';
 import type { HandRecord, TournamentRecord } from '../hands/types';
+import type { CloudOp, CloudStatus } from '../cloud/types';
 
 export type MessageType =
   | 'GAME_STATE_UPDATE'
@@ -20,7 +21,9 @@ export type MessageType =
   | 'HAND_RECORD'
   | 'TOURNAMENT_INFO'
   | 'TABLE_SEEN'
-  | 'HANDS_CHANGED';
+  | 'HANDS_CHANGED'
+  | 'CLOUD'
+  | 'CLOUD_STATUS';
 
 /** The table now; the worker keeps the last one for the 🎯 exploit read. */
 export interface GameStateUpdateMessage {
@@ -114,6 +117,20 @@ export interface HandsChangedMessage {
   type: 'HANDS_CHANGED';
 }
 
+/** A page asks the worker to sign in, out, … — answered with a CloudReply. */
+export interface CloudMessage {
+  type: 'CLOUD';
+  op: CloudOp;
+  email?: string;
+  password?: string;
+}
+
+/** Who is signed in changed; sent to open pages. */
+export interface CloudStatusMessage {
+  type: 'CLOUD_STATUS';
+  status: CloudStatus;
+}
+
 export type ExtMessage =
   | GameStateUpdateMessage
   | AiAnalyzeRequestMessage
@@ -131,4 +148,6 @@ export type ExtMessage =
   | HandRecordMessage
   | TournamentInfoMessage
   | TableSeenMessage
-  | HandsChangedMessage;
+  | HandsChangedMessage
+  | CloudMessage
+  | CloudStatusMessage;

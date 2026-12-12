@@ -1,5 +1,6 @@
 import type { HudSettings, Settings } from '../shared/types';
 import type { ExtMessage } from '../shared/messages';
+import type { CloudReply, CloudStatus } from '../cloud/types';
 import { MANUAL_LOG_PULL_HANDS, STORAGE_KEYS } from '../shared/constants';
 import { getSettings, normalizeSettings, setSettings } from '../shared/storage';
 import { playPing, unlockAudio } from '../overlay/alerts';
@@ -212,10 +213,40 @@ async function startLogPull(): Promise<void> {
   }, 10_000 + hands * 700);
 }
 
+// ── Cloud line ───────────────────────────────────────────────────────────────
+
+function cloudText(s: CloudStatus): string {
+  if (!s.signedIn) return 'Cloud: signed out — sign in under Player database → Data';
+  const backup = s.lastBackupAt ? ` · backup ${ago(s.lastBackupAt)}` : '';
+  return `Cloud: ${s.email ?? 'signed in'}${backup}${s.crew ? ` · crew ${s.crew}` : ''}`;
+}
+
+function ago(ms: number): string {
+  const min = Math.round((Date.now() - ms) / 60_000);
+  return min < 1 ? 'just now' : min < 60 ? `${min} min ago` : min < 1440 ? `${Math.round(min / 60)} h ago` : `${Math.round(min / 1440)} d ago`;
+}
+
+async function paintCloud(): Promise<void> {
+  const line = $<HTMLAnchorElement>('cloud-line');
+  line.addEventListener('click', e => {
+    e.preventDefault();
+    void chrome.tabs.create({ url: chrome.runtime.getURL('database.html#data') });
+    window.close();
+  });
+  try {
+    const reply = await chrome.runtime.sendMessage({ type: 'CLOUD', op: 'status' } as ExtMessage) as CloudReply;
+    line.textContent = cloudText(reply.status);
+    line.classList.toggle('on', reply.status.signedIn);
+  } catch {
+    line.textContent = 'Cloud: not reachable';
+  }
+}
+
 async function init(): Promise<void> {
   settings = await getSettings();
   wire();
   wireLogPull();
+  void paintCloud();
   paint();
 }
 

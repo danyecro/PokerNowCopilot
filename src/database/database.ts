@@ -16,6 +16,7 @@ import {
 import { clearHandDb, importHands, putTables, putTournaments, allTables, allTournaments } from '../hands/handDb';
 import { mergeTournament } from '../hands/tournament';
 import type { HandRecord, TableRecord, TournamentRecord } from '../hands/types';
+import { initCloudCard } from './cloudCard';
 
 // The player database, in its own tab: every player the extension has
 // counted, searchable, filterable by tag, type, sample, table size and when
@@ -832,11 +833,12 @@ function renderHelp(): void {
       (the hand, the numbers of the players at the table), and only when you ask for an analysis or switch on auto-analyze.
       Export a backup in the Data tab before you change computers.</p>
 
-    <h2>Sharing with friends (coming)</h2>
+    <h2>Cloud and sharing with friends</h2>
     <p>The plan is a crew: friends each bring the hands from their own tables, and everyone sees the combined numbers.
       Hands are the unit that is shared, keyed by table and hand number, so a hand two friends both watched counts once.
       Similar playing patterns and similar names will be listed as possible second accounts, as a hint to look into, never automatically.
-      This needs a Firebase project of your own (free tier): create it, switch on Firestore and Google sign-in, and paste its web configuration into the settings.</p>`;
+      Signing in (Data tab → Cloud) is the first step: an email and password account in the copilot's Firebase project.
+      The backup of your own data and the crew follow in the next updates.</p>`;
 }
 
 // ── Tabs, live updates ───────────────────────────────────────────────────────
@@ -902,6 +904,7 @@ async function init(): Promise<void> {
   initDrawer();
   wireTagsTab();
   wireDataTab();
+  initCloudCard();
   renderHelp();
   document.querySelector('.tabs')!.addEventListener('click', e => {
     const tab = (e.target as Element).closest<HTMLElement>('[data-tab]')?.dataset.tab as TabId | undefined;

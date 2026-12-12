@@ -190,10 +190,35 @@ async function startLogPull() {
     logStatus("No answer from the table — is the PokerNow tab still open?", "error");
   }, 1e4 + hands * 700);
 }
+function cloudText(s) {
+  if (!s.signedIn) return "Cloud: signed out — sign in under Player database → Data";
+  const backup = s.lastBackupAt ? ` · backup ${ago(s.lastBackupAt)}` : "";
+  return `Cloud: ${s.email ?? "signed in"}${backup}${s.crew ? ` · crew ${s.crew}` : ""}`;
+}
+function ago(ms) {
+  const min = Math.round((Date.now() - ms) / 6e4);
+  return min < 1 ? "just now" : min < 60 ? `${min} min ago` : min < 1440 ? `${Math.round(min / 60)} h ago` : `${Math.round(min / 1440)} d ago`;
+}
+async function paintCloud() {
+  const line = $("cloud-line");
+  line.addEventListener("click", (e) => {
+    e.preventDefault();
+    void chrome.tabs.create({ url: chrome.runtime.getURL("database.html#data") });
+    window.close();
+  });
+  try {
+    const reply = await chrome.runtime.sendMessage({ type: "CLOUD", op: "status" });
+    line.textContent = cloudText(reply.status);
+    line.classList.toggle("on", reply.status.signedIn);
+  } catch {
+    line.textContent = "Cloud: not reachable";
+  }
+}
 async function init() {
   settings = await getSettings();
   wire();
   wireLogPull();
+  void paintCloud();
   paint();
 }
 void init();
