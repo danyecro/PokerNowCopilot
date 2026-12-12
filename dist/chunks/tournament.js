@@ -123,6 +123,30 @@ function mergeTournament(old, next) {
 function emptyTable(gameId, now) {
   return { gameId, firstSeen: now, lastSeen: now, hands: 0, levels: [] };
 }
+function fillDeadSmallBlinds(hands, tables) {
+  const sbAt = /* @__PURE__ */ new Map();
+  for (const h of hands) if (h.sb > 0) sbAt.set(`${h.gameId}:${h.bb}`, h.sb);
+  for (const t of tables) for (const l of t.levels) if (l.sb > 0) sbAt.set(`${t.gameId}:${l.bb}`, l.sb);
+  const fixedHands = hands.map((h) => {
+    const sb = h.sb > 0 ? void 0 : sbAt.get(`${h.gameId}:${h.bb}`);
+    return sb ? { ...h, sb } : h;
+  });
+  const fixedTables = tables.map((t) => {
+    if (!t.levels.some((l) => !l.sb)) return t;
+    const levels = [];
+    for (const l of [...t.levels].sort((a, b) => a.first - b.first)) {
+      const sb = l.sb || sbAt.get(`${t.gameId}:${l.bb}`) || 0;
+      const same = levels.find((x) => x.bb === l.bb && x.sb === sb);
+      if (same) {
+        same.first = Math.min(same.first, l.first);
+        same.last = Math.max(same.last, l.last);
+        same.hands += l.hands;
+      } else levels.push({ ...l, sb });
+    }
+    return { ...t, levels: levels.sort((a, b) => a.first - b.first) };
+  });
+  return { hands: fixedHands, tables: fixedTables };
+}
 function noteHand(table, rec, isNew) {
   const t = { ...table, levels: table.levels.map((l) => ({ ...l })) };
   const at = rec.startedAt;
@@ -132,8 +156,9 @@ function noteHand(table, rec, isNew) {
   if (rec.heroId) t.heroId = rec.heroId;
   if (rec.handNumber === 1 && rec.players.length) t.startStack = Math.max(...rec.players.map((p) => p.stack));
   if (rec.bb > 0) {
-    const same = t.levels.find((l) => l.sb === rec.sb && l.bb === rec.bb);
+    const same = t.levels.find((l) => l.bb === rec.bb && (l.sb === rec.sb || !l.sb || !rec.sb));
     if (same) {
+      if (!same.sb) same.sb = rec.sb;
       same.first = Math.min(same.first, at);
       same.last = Math.max(same.last, at);
       if (isNew) same.hands++;
@@ -148,7 +173,7 @@ function inferTournament(table, tournaments) {
   const fits = [];
   for (const t of tournaments) {
     if (t.scheduledStart && (table.lastSeen < t.scheduledStart - 36e5 || table.firstSeen > t.scheduledStart + 24 * 36e5)) continue;
-    const inSchedule = (sb, bb) => t.levels.some((l) => l.sb === sb && l.bb === bb);
+    const inSchedule = (sb, bb) => t.levels.some((l) => l.bb === bb && (!sb || l.sb === sb));
     const levelsFit = table.levels.length >= 2 && table.levels.every((l) => inSchedule(l.sb, l.bb));
     const first = table.levels[0];
     const startFits = table.startStack === t.startingStack && first !== void 0 && first.sb === t.levels[0].sb && first.bb === t.levels[0].bb;
@@ -174,17 +199,18 @@ export {
   allTournaments as c,
   clearHandDb as d,
   emptyTable as e,
-  getTournament as f,
+  fillDeadSmallBlinds as f,
   getTable as g,
-  inferTournament as h,
+  getTournament as h,
   importHands as i,
-  putTables as j,
-  putTournament as k,
+  inferTournament as j,
+  putTables as k,
   linkFromReferrer as l,
   mergeTournament as m,
   noteHand as n,
-  putTournaments as o,
+  putTournament as o,
   putTable as p,
+  putTournaments as q,
   saveHand as s
 };
 //# sourceMappingURL=tournament.js.map

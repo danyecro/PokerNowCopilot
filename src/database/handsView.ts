@@ -1,7 +1,8 @@
 import type { Card, PlayerStats } from '../shared/types';
 import type { BlindLevel, DecisionRec, HandRecord, TableRecord, TournamentRecord } from '../hands/types';
 import { allHands, allTables, allTournaments, getTable, putTable } from '../hands/handDb';
-import { evLossOf, heroResult, isQuestionable, judgedEquity, type HeroResult } from '../hands/record';
+import { evLossOf, heroResult, isQuestionable, judgedEquity, rejudged, type HeroResult } from '../hands/record';
+import { fillDeadSmallBlinds } from '../hands/tournament';
 import { handsTotals, levelSummaries, type LevelSummary } from '../hands/analysis';
 import {
   SPEED_TEXT, ZONE_TEXT, inferredLevels, levelOf, levelStartAt, minutesText, spotPressure, structurePressure,
@@ -28,7 +29,9 @@ let loadedAt = 0;
 
 async function loadHandData(): Promise<void> {
   try {
-    const [h, t, tr] = await Promise.all([allHands(), allTables(), allTournaments()]);
+    const [h0, t0, tr] = await Promise.all([allHands(), allTables(), allTournaments()]);
+    // Read as today's code would have stored them; the stored records stay as they are.
+    const { hands: h, tables: t } = fillDeadSmallBlinds(h0.map(rejudged), t0);
     hands = h.sort((a, b) => b.startedAt - a.startedAt);
     tables = new Map(t.map(x => [x.gameId, x]));
     tournaments = new Map(tr.map(x => [x.slug, x]));
@@ -407,7 +410,7 @@ function renderDecision(d: DecisionRec, h: HandRecord): string {
   ].filter(Boolean).join(' · ');
   const range = d.vsRange
     ? `<div class="small">Facing ${esc(d.vsRange.name)}'s ${esc(d.vsRange.kind.toLowerCase())}: likely ≈${Math.round(d.vsRange.share * 100)}% `
-      + `<span class="rng">${esc(d.vsRange.text)}</span> <span class="dim">(from ${esc(d.vsRange.basis)}, ${d.vsRange.sample} chances)</span></div>` : '';
+      + `<span class="rng">${esc(d.vsRange.text)}</span> <span class="dim">(${d.vsRange.sample ? `from ${esc(d.vsRange.basis)}, ${d.vsRange.sample} chances` : esc(d.vsRange.basis)})</span></div>` : '';
   const reads = d.reads.length
     ? `<div class="small reads">${d.reads.map(r => `<span><b>${esc(r.name)}</b> ${r.type ? `<span class="type t-${esc(r.type.toLowerCase())}">${esc(r.type)}</span> ` : ''}`
       + `<span class="dim">${Math.round(r.vpip * 100)}/${Math.round(r.pfr * 100)} · ${r.n}h</span>${r.read ? ` · ${esc(r.read)}` : ''}</span>`).join('')}</div>` : '';

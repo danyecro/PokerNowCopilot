@@ -10,7 +10,7 @@ import {
 import type { OpponentSeen, RangeSeen } from '../hands/types';
 import { readValue, summarizeReads } from '../stats/reads';
 import { playerType } from '../stats/playerType';
-import { raiseRange, topHands } from '../stats/ranges';
+import { raiseRangeOrTypical } from '../stats/ranges';
 import { positionBucket } from '../parser/positions';
 import { calcEquityVsRange } from '../equity/equityCalc';
 import { initPlayerPanel, refreshPlayerPanel, togglePlayer } from './playerPanel';
@@ -118,9 +118,9 @@ export function decisionContext(gs: GameState, info: HandInfo): { vsRange?: Rang
   if (!info.preflop || info.toCall <= 0 || !r || r.pid === HERO_PID) return { reads };
   const s = opponents[r.pid];
   if (!s) return { reads };
-  const est = raiseRange(s, r.raises, currentTableRing(), r.label ? positionBucket(r.label) : undefined);
-  const hands = est ? topHands(est.share) : [];
-  if (!est || !hands.length) return { reads };
+  const est = raiseRangeOrTypical(s, r.raises, currentTableRing(), r.label ? positionBucket(r.label) : undefined);
+  const hands = est.hands;
+  if (!hands.length) return { reads };
   return {
     reads,
     vsRange: {

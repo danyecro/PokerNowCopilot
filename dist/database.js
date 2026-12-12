@@ -1,6 +1,6 @@
 import { S as STORAGE_KEYS } from "./chunks/constants.js";
 import { T as THIN, e as ringsWithData, p as positionalHands, R as RING_LABEL, b as renderSeatTables, a as renderPostflopTables, c as renderShowdownTable, P as POSITION_LEGEND } from "./chunks/positionTable.js";
-import { a as allHands, b as allTables, c as allTournaments, g as getTable, p as putTable, d as clearHandDb, i as importHands, o as putTournaments, m as mergeTournament, j as putTables } from "./chunks/tournament.js";
+import { a as allHands, b as allTables, c as allTournaments, f as fillDeadSmallBlinds, g as getTable, p as putTable, d as clearHandDb, i as importHands, q as putTournaments, m as mergeTournament, k as putTables } from "./chunks/tournament.js";
 import "./chunks/cardUtils.js";
 function ratio(numerator, denominator) {
   if (denominator === 0) return 0;
@@ -243,7 +243,7 @@ const TENDENCY_MARGIN = 2;
 const SELF_MIN = 8;
 const SELF_MARGIN = 0.1;
 const n$2 = (v) => v ?? 0;
-const pct$1 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
+const pct$2 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
 function wilson(num, den) {
   if (den <= 0) return [0, 1];
   const p = num / den;
@@ -364,7 +364,7 @@ function selfReads(t) {
         scope: `from ${seat}`,
         num: n$2(c.vpip),
         den: n$2(c.hands),
-        detail: `${pct$1(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$1(restVpip, restHands)}% elsewhere`,
+        detail: `${pct$2(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
         title: `Looser from ${seat} than from later seats`,
         advice: `Their ${seat} hands are weaker than an ${seat} range should be: isolate and value-bet them there.`,
         edge: `Isolate their ${seat} entries`
@@ -379,7 +379,7 @@ function selfReads(t) {
         scope: `from ${seat}`,
         num: n$2(c.vpip),
         den: n$2(c.hands),
-        detail: `${pct$1(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$1(restVpip, restHands)}% elsewhere`,
+        detail: `${pct$2(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
         title: `Tighter from ${seat} than from earlier seats`,
         advice: `They do not use position: when they play from ${seat}, give them credit.`,
         edge: `Respect their ${seat} entries`
@@ -398,7 +398,7 @@ function selfReads(t) {
         scope: "in vs out of position",
         num: a,
         den: an,
-        detail: `${pct$1(a, an)}% in position vs ${pct$1(b, bn)}% out of position`,
+        detail: `${pct$2(a, an)}% in position vs ${pct$2(b, bn)}% out of position`,
         title: "Folds to bets far more in position",
         advice: "Lead into them when you are out of position; they let go when they act last.",
         edge: "Lead into them"
@@ -412,7 +412,7 @@ function selfReads(t) {
         scope: "out of vs in position",
         num: b,
         den: bn,
-        detail: `${pct$1(b, bn)}% out of position vs ${pct$1(a, an)}% in position`,
+        detail: `${pct$2(b, bn)}% out of position vs ${pct$2(a, an)}% in position`,
         title: "Folds to bets far more out of position",
         advice: "Bet when you have position on them.",
         edge: "Bet in position on them"
@@ -429,7 +429,7 @@ function comboReads(t) {
   const actions = t.post.aggr + t.post.calls;
   const aggr = actions > 0 ? t.post.aggr / actions : 0;
   const vpipSure = wilson(t.vpip, t.hands)[0];
-  const fvbText = `FvB ${pct$1(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
+  const fvbText = `FvB ${pct$2(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
   if (t.hands >= 15 && vpip >= 0.4 && raiseShare < 0.35 && t.post.facing >= MIN_TENDENCY && fvb >= 0.5) {
     out.push({
       id: "combo:loose-folder",
@@ -437,7 +437,7 @@ function comboReads(t) {
       level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[0] >= 0.4 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct$1(t.vpip, t.hands)}%, PFR ${pct$1(t.pfr, t.hands)}%, ${fvbText}`,
+      detail: `VPIP ${pct$2(t.vpip, t.hands)}%, PFR ${pct$2(t.pfr, t.hands)}%, ${fvbText}`,
       title: "Calls a lot before the flop, then folds to bets",
       advice: "C-bet and bet when they check; do not slowplay against them.",
       edge: "Bet when they check"
@@ -450,7 +450,7 @@ function comboReads(t) {
       level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[1] <= 0.4 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct$1(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$1(t.post.aggr, actions)}%`,
+      detail: `VPIP ${pct$2(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$2(t.post.aggr, actions)}%`,
       title: "Calls a lot and rarely folds to a bet",
       advice: "Value-bet thin over several streets; never bluff them.",
       edge: "Thin value, no bluffs"
@@ -463,7 +463,7 @@ function comboReads(t) {
       level: wilson(t.post.aggr, actions)[0] >= 0.65 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct$1(t.vpip, t.hands)}%, aggression ${pct$1(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
+      detail: `VPIP ${pct$2(t.vpip, t.hands)}%, aggression ${pct$2(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
       title: "Plays many hands and bets or raises most of them",
       advice: "Call down lighter and trap with strong hands; do not bluff into them.",
       edge: "Trap, call down light"
@@ -480,7 +480,7 @@ function comboReads(t) {
       scope: `from ${seat}`,
       num: played,
       den: hands2,
-      detail: `VPIP ${pct$1(played, hands2)}% (${played}/${hands2}), PFR ${pct$1(raised, hands2)}% from ${seat}`,
+      detail: `VPIP ${pct$2(played, hands2)}% (${played}/${hands2}), PFR ${pct$2(raised, hands2)}% from ${seat}`,
       title: `Plays almost every hand from ${seat}, rarely with a raise`,
       advice: `Raise to isolate them when they limp or call from ${seat}; that range is wide and weak.`,
       edge: `Isolate their ${seat} limps`
@@ -495,7 +495,7 @@ function comboReads(t) {
       level: wilson(t.vs3betFold, t.vs3betOpp)[0] >= 0.55 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `RFI ${pct$1(t.rfi, t.rfiOpp)}%, F3B ${pct$1(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
+      detail: `RFI ${pct$2(t.rfi, t.rfiOpp)}%, F3B ${pct$2(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
       title: "Opens wide but gives up to 3-bets",
       advice: "3-bet their opens, light too.",
       edge: "3-bet their opens"
@@ -587,7 +587,7 @@ function summarizeReads(reads) {
 }
 function readValue(r) {
   if (r.kind !== "stat" || r.num === void 0 || !r.den) return r.detail ?? "";
-  return `${pct$1(r.num, r.den)}% (${r.num}/${r.den})`;
+  return `${pct$2(r.num, r.den)}% (${r.num}/${r.den})`;
 }
 const GRID_STAT = {
   VPIP: "VPIP",
@@ -788,6 +788,7 @@ const HAND_ORDER = [
 ];
 const RANKS = "AKQJT98765432";
 const combos = (h) => h.length === 2 ? 6 : h[2] === "s" ? 4 : 12;
+const rankAt = (r) => RANKS.indexOf(r);
 function topHands(share) {
   const want = Math.max(0, Math.min(1, share)) * 1326;
   const out = [];
@@ -832,32 +833,51 @@ function runs(items, fmt) {
   return out;
 }
 const MIN_RANGE_SAMPLE = 8;
+function estimate(stats2, entry, share, sample, basis, seat) {
+  const top = topHands(share);
+  const inTop = new Set(top);
+  const shown = (stats2.showdowns ?? []).filter((r) => r.entry === entry && r.cards.length === 2 && (!seat || r.pos === seat)).map((r) => {
+    const cls = handClass(r.cards[0].rank, r.cards[1].rank, r.cards[0].suit === r.cards[1].suit);
+    return { cls, pos: r.pos, handNum: r.handNum, inside: inTop.has(cls) };
+  });
+  const outside2 = [...new Set(shown.filter((s) => !s.inside).map((s) => s.cls))];
+  const hands2 = [...top, ...outside2];
+  const guess = top.length ? rangeText(top) : "";
+  const text = outside2.length ? `${guess ? `${guess} + ` : ""}shown ${outside2.join(", ")}` : guess || "—";
+  return { share, sample, basis, hands: hands2, text, shown };
+}
+function shownText(shown) {
+  const outside2 = [...new Set(shown.filter((s) => !s.inside).map((s) => s.cls))];
+  const n2 = `${shown.length} shown hand${shown.length === 1 ? "" : "s"}`;
+  if (!outside2.length) return `${n2}, all inside the guess`;
+  return `${n2} (${outside2.join(", ")} outside the guess: ${outside2.length * 2 > shown.length ? "they raise other hands than their numbers say" : "a little wider than their numbers say"})`;
+}
 function openingRange(stats2, ring, seat) {
   const cell = ring && seat ? stats2.positional?.[`${ring}:${seat}`] : void 0;
   if (cell && cell.rfiOpp >= MIN_RANGE_SAMPLE) {
-    const share = cell.rfi / cell.rfiOpp;
-    return { share, sample: cell.rfiOpp, basis: `open from ${seat}`, text: rangeText(topHands(share)) };
+    return estimate(stats2, "open", cell.rfi / cell.rfiOpp, cell.rfiOpp, `open from ${seat}`, seat);
   }
   const c = stats2.counters;
   if (c.pfrOpp >= MIN_RANGE_SAMPLE) {
-    const share = c.pfrAct / c.pfrOpp;
-    return { share, sample: c.pfrOpp, basis: "raise before the flop", text: rangeText(topHands(share)) };
+    return estimate(stats2, "open", c.pfrAct / c.pfrOpp, c.pfrOpp, "raise before the flop");
   }
   return null;
 }
 function threeBetRange(stats2) {
   const c = stats2.counters;
   if (c.threeBetOpp < MIN_RANGE_SAMPLE) return null;
-  const share = c.threeBetAct / c.threeBetOpp;
-  return { share, sample: c.threeBetOpp, basis: "3-bet", text: rangeText(topHands(share)) };
+  return estimate(stats2, "3bet", c.threeBetAct / c.threeBetOpp, c.threeBetOpp, "3-bet");
 }
 function fourBetRange(stats2, ring, seat) {
   const c = stats2.counters;
   const opp = c.fourBetOpp ?? 0;
   const open = openingRange(stats2, ring, seat);
   if (opp < MIN_RANGE_SAMPLE || !open) return null;
-  const share = open.share * ((c.fourBetAct ?? 0) / opp);
-  return { share, sample: opp, basis: "4-bet", text: rangeText(topHands(share)) };
+  return estimate(stats2, "4bet", open.share * ((c.fourBetAct ?? 0) / opp), opp, "4-bet");
+}
+function handClass(r1, r2, suited) {
+  const [a, b] = rankAt(r1) <= rankAt(r2) ? [r1, r2] : [r2, r1];
+  return a === b ? a + b : a + b + (suited ? "s" : "o");
 }
 const n$1 = (v) => v ?? 0;
 function foldToBet(stats2) {
@@ -1012,15 +1032,15 @@ function renderPlayerView(stats2, opts) {
   if (ring) {
     const chips = rings.map((r) => `<button class="ring-chip" data-ring="${r.ring}"${r.ring === ring ? " data-on" : ""}>${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join("");
     const sd = (stats2.showdowns ?? []).filter((r) => r.ring === ring).length;
-    split = `<div class="pp-rings">${chips}</div>` + renderReads(computeReads(stats2, ring), isHero, opts.open) + fold(opts.open, "rng", "Likely ranges", renderRanges(stats2, ring)) + fold(opts.open, "seat", "By seat", renderSeatTables(stats2, ring)) + fold(opts.open, "pos", "In / out of position", renderPostflopTables(stats2, ring)) + fold(opts.open, "sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats2, ring)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
+    split = `<div class="pp-rings">${chips}</div>` + renderReads(computeReads(stats2, ring), ring, isHero, opts.open) + fold(opts.open, "rng", "Likely ranges", renderRanges(stats2, ring)) + fold(opts.open, "seat", "By seat", renderSeatTables(stats2, ring)) + fold(opts.open, "pos", "In / out of position", renderPostflopTables(stats2, ring)) + fold(opts.open, "sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats2, ring)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
   } else {
     split = '<p class="placeholder">No seat data yet: it fills in as hands finish.</p>';
   }
   const html = head + `<div class="pp-sub">All seats and table sizes · ${stats2.handsSeen} hands` + (bySeat < stats2.handsSeen ? ` · ${bySeat} split by seat` : "") + (gridRing ? ` · colours against ${RING_LABEL[gridRing].toLowerCase()} norms` : "") + "</div>" + renderStatGrid(cells, marks) + actions + split;
   return { html, ring };
 }
-function renderReads(reads, isHero, open) {
-  const head = '<div class="rd-head">Stand-out numbers <small>● sure · ○ leaning</small></div>';
+function renderReads(reads, ring, isHero, open) {
+  const head = `<div class="rd-head">Stand-out numbers <small>at ${RING_LABEL[ring].toLowerCase()} tables only · ● sure · ○ leaning</small></div>`;
   if (reads.length === 0) {
     return head + '<p class="placeholder">Nothing stands out at this table size yet. A number is only called out once the hands back it.</p>';
   }
@@ -1038,7 +1058,8 @@ function renderReads(reads, isHero, open) {
 const OPEN_SEATS = ["EP", "MP", "CO", "BTN", "SB"];
 function renderRanges(stats2, ring) {
   const row = (k, r) => r ? `<div class="rg" title="${esc(`${r.text}
-${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class="rg-p">≈${Math.round(r.share * 100)}%</span><span class="rg-t">${esc(r.text)}</span></div>` : "";
+${r.sample} chances to ${r.basis}${r.shown.length ? `
+${shownText(r.shown)}` : ""}`)}"><span class="rg-k">${k}</span><span class="rg-p">≈${Math.round(r.share * 100)}%</span><span class="rg-t">${esc(r.text)}${r.shown.length ? `<br><small>${esc(shownText(r.shown))}</small>` : ""}</span></div>` : "";
   const rows2 = [row("Preflop raise", openingRange(stats2))];
   for (const seat of OPEN_SEATS) {
     const cell = stats2.positional?.[`${ring}:${seat}`];
@@ -1046,7 +1067,7 @@ ${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class=
   }
   rows2.push(row("3-bet", threeBetRange(stats2)), row("4-bet", fourBetRange(stats2)));
   const body = rows2.join("");
-  return body ? body + `<div class="pp-sub">A first guess: the strongest hands that make up how often they raise (from ${MIN_RANGE_SAMPLE} chances). Shown on their badge when they raise before the flop.</div>` : "";
+  return body ? body + `<div class="pp-sub">A guess: the strongest hands that make up how often they raise (from ${MIN_RANGE_SAMPLE} chances), plus every hand they showed down after the same raise. Shown on their badge when they raise before the flop.</div>` : "";
 }
 function fold(openSet, sec, title, inner) {
   const open = openSet.has(sec) ? " open" : "";
@@ -1300,6 +1321,7 @@ summary small { color: var(--muted); font-weight: 400; }
 .rg-k { font-size: 11px; color: var(--muted); }
 .rg-p { font-weight: 700; font-variant-numeric: tabular-nums; color: #ddd6fe; }
 .rg-t { font-size: 11px; color: #c4b5fd; overflow-wrap: anywhere; }
+.rg-t small { color: #94a3b8; }
 .rd-tendency .rd-adv { color: #b8b09a; }
 
 /* ── Split tables (shared with the side panel's look) ────────────────────── */
@@ -1410,8 +1432,67 @@ summary small { color: var(--muted); font-weight: 400; }
 }
 .cw.busy .cw-title::after { content: ' ●'; color: #60a5fa; }
 `;
+const VERDICT_MARGIN = 0.05;
+const pct$1 = (x) => `${Math.round(x * 100)}%`;
 function judgedEquity(d) {
   return d.vsRange ? d.vsRange.equity : d.equity;
+}
+function basisText(d) {
+  if (d.vsRange) return `against ${d.vsRange.name}'s likely ${d.vsRange.kind.toLowerCase()} range (${d.vsRange.text})`;
+  if (d.street === "preflop") return "against a random hand";
+  return `against ${d.opponents} random hand${d.opponents === 1 ? "" : "s"}`;
+}
+function judgeDecision(d) {
+  if (!d.action) return void 0;
+  const eq = judgedEquity(d);
+  const basis = basisText(d);
+  if (d.street === "preflop" && d.toCall > 0 && !d.vsRange && (d.action === "call" || d.action === "fold")) {
+    return {
+      kind: "info",
+      text: `${d.action === "call" ? "Called" : "Folded"} with ${pct$1(eq)} against a random hand; not judged, because before the flop only a raiser's range says what that is worth.`
+    };
+  }
+  if (d.toCall > 0) {
+    const needed = d.toCall / (d.potTotal + d.toCall);
+    const evCall = eq * (d.potTotal + d.toCall) - d.toCall;
+    if (d.action === "call") {
+      if (eq < needed - VERDICT_MARGIN) {
+        return { kind: "loose-call", text: `Called with ${pct$1(eq)} ${basis}; the price needed ${pct$1(needed)}.`, evLoss: -evCall };
+      }
+      if (eq < needed) return { kind: "close", text: `Called with ${pct$1(eq)}, just under the ${pct$1(needed)} the price needed.`, evLoss: -evCall };
+      return { kind: "good", text: `Called with ${pct$1(eq)} ${basis}; the price needed ${pct$1(needed)}.` };
+    }
+    if (d.action === "fold") {
+      if (eq > needed + VERDICT_MARGIN) {
+        return { kind: "tight-fold", text: `Folded ${pct$1(eq)} ${basis}; a call needed only ${pct$1(needed)}.`, evLoss: evCall };
+      }
+      if (eq > needed) return { kind: "close", text: `Folded ${pct$1(eq)}, a little over the ${pct$1(needed)} a call needed.`, evLoss: evCall };
+      return { kind: "good", text: `Folded ${pct$1(eq)} ${basis}; a call needed ${pct$1(needed)}.` };
+    }
+    return {
+      kind: "info",
+      text: eq >= needed ? `Raised with ${pct$1(eq)} ${basis}; a call alone needed ${pct$1(needed)}.` : `Raised with ${pct$1(eq)} ${basis}, less than the ${pct$1(needed)} a call needed: a bluff that needs folds.`
+    };
+  }
+  if (d.action === "fold") {
+    return { kind: "tight-fold", text: `Folded when checking was free, giving up ${pct$1(eq)} of the pot.`, evLoss: eq * d.potTotal };
+  }
+  if (d.action === "check") {
+    return { kind: "info", text: eq >= 0.7 ? `Checked ${pct$1(eq)} ${basis}: strong enough to bet for value, unless trapping.` : `Checked with ${pct$1(eq)} ${basis}.` };
+  }
+  const what = eq >= 0.6 ? "for value" : eq >= 0.4 ? "thin" : "as a bluff";
+  return { kind: "info", text: `Bet ${what} with ${pct$1(eq)} ${basis}.` };
+}
+function rejudged(rec) {
+  if (!rec.decisions.length) return rec;
+  return {
+    ...rec,
+    decisions: rec.decisions.map((d) => {
+      const { verdict: _old, ...rest } = d;
+      const verdict = judgeDecision(rest);
+      return verdict ? { ...rest, verdict } : rest;
+    })
+  };
 }
 const isQuestionable = (d) => d.verdict?.kind === "loose-call" || d.verdict?.kind === "tight-fold";
 function evLossOf(rec) {
@@ -1614,7 +1695,8 @@ let tournaments = /* @__PURE__ */ new Map();
 let loadedAt = 0;
 async function loadHandData() {
   try {
-    const [h, t, tr] = await Promise.all([allHands(), allTables(), allTournaments()]);
+    const [h0, t0, tr] = await Promise.all([allHands(), allTables(), allTournaments()]);
+    const { hands: h, tables: t } = fillDeadSmallBlinds(h0.map(rejudged), t0);
     hands = h.sort((a, b) => b.startedAt - a.startedAt);
     tables = new Map(t.map((x) => [x.gameId, x]));
     tournaments = new Map(tr.map((x) => [x.slug, x]));
@@ -1943,7 +2025,7 @@ function renderDecision(d, h) {
     sp ? `stack ${sp.bbDepth.toFixed(0)} BB, M ${sp.m.toFixed(1)}` : "",
     d.spr !== void 0 ? `SPR ${d.spr < 10 ? d.spr.toFixed(1) : Math.round(d.spr)}` : ""
   ].filter(Boolean).join(" · ");
-  const range = d.vsRange ? `<div class="small">Facing ${esc(d.vsRange.name)}'s ${esc(d.vsRange.kind.toLowerCase())}: likely ≈${Math.round(d.vsRange.share * 100)}% <span class="rng">${esc(d.vsRange.text)}</span> <span class="dim">(from ${esc(d.vsRange.basis)}, ${d.vsRange.sample} chances)</span></div>` : "";
+  const range = d.vsRange ? `<div class="small">Facing ${esc(d.vsRange.name)}'s ${esc(d.vsRange.kind.toLowerCase())}: likely ≈${Math.round(d.vsRange.share * 100)}% <span class="rng">${esc(d.vsRange.text)}</span> <span class="dim">(${d.vsRange.sample ? `from ${esc(d.vsRange.basis)}, ${d.vsRange.sample} chances` : esc(d.vsRange.basis)})</span></div>` : "";
   const reads = d.reads.length ? `<div class="small reads">${d.reads.map((r) => `<span><b>${esc(r.name)}</b> ${r.type ? `<span class="type t-${esc(r.type.toLowerCase())}">${esc(r.type)}</span> ` : ""}<span class="dim">${Math.round(r.vpip * 100)}/${Math.round(r.pfr * 100)} · ${r.n}h</span>${r.read ? ` · ${esc(r.read)}` : ""}</span>`).join("")}</div>` : "";
   return `<div class="decision dk-${kind}">
     <div class="dec-head"><span class="dec-street">${esc(d.street)}</span> ${cardsHtml(d.board)} <b>${esc(actionText(d))}</b>
@@ -2285,8 +2367,11 @@ function filtered() {
 function renderTagChips() {
   const countOf = (id) => rows.filter((r) => r.tags.includes(id)).length;
   const chip = (id, label, color, num) => `<button class="chip${view.tag === id ? " on" : ""}" data-tag="${esc(id)}"${color ? ` style="--c:${color}"` : ""}>` + (color ? '<span class="tag-dot"></span>' : "") + esc(label) + (num !== void 0 ? ` <small>${num}</small>` : "") + "</button>";
-  $("tag-chips").innerHTML = chip("", "All") + tags.tags.map((t) => chip(t.id, t.name, t.color, countOf(t.id))).join("") + chip("__none", "No tag");
+  const typeChip = (t) => `<button class="chip${view.type === t ? " on" : ""}" data-type="${t}">${t} <small>${rows.filter((r) => r.type === t).length}</small></button>`;
+  const ownTags = tags.tags.filter((t) => countOf(t.id) > 0 || !TYPES.includes(t.name));
+  $("tag-chips").innerHTML = chip("", "All") + TYPES.map(typeChip).join("") + ownTags.map((t) => chip(t.id, t.name, t.color, countOf(t.id))).join("") + chip("__none", "No tag");
 }
+const TYPES = ["Fish", "Station", "Maniac", "LAG", "TAG", "Rock", "Nit"];
 function renderExplorer() {
   renderTagChips();
   for (const b of document.querySelectorAll("#coltabs button")) {
@@ -2320,9 +2405,18 @@ function wireExplorer() {
     renderExplorer();
   });
   $("tag-chips").addEventListener("click", (e) => {
-    const id = e.target.closest("[data-tag]")?.dataset.tag;
-    if (id === void 0) return;
-    view.tag = id;
+    const btn = e.target.closest("[data-tag],[data-type]");
+    if (!btn) return;
+    if (btn.dataset.type !== void 0) {
+      view.type = view.type === btn.dataset.type ? "" : btn.dataset.type;
+      $("f-type").value = view.type;
+    } else {
+      view.tag = btn.dataset.tag ?? "";
+      if (view.tag === "") {
+        view.type = "";
+        $("f-type").value = "";
+      }
+    }
     renderExplorer();
   });
   const sel = (id, set) => {

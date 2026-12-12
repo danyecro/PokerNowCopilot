@@ -92,6 +92,36 @@ export function emptyTable(gameId: string, now: number): TableRecord {
   return { gameId, firstSeen: now, lastSeen: now, hands: 0, levels: [] };
 }
 
+/**
+ * Hands and tables kept before dead small blinds were understood carry sb 0
+ * and a level "0/bb" of their own: give those hands the small blind seen at the
+ * same big blind on the same table, and fold the 0-levels into theirs.
+ */
+export function fillDeadSmallBlinds(hands: HandRecord[], tables: TableRecord[]): { hands: HandRecord[]; tables: TableRecord[] } {
+  const sbAt = new Map<string, number>();
+  for (const h of hands) if (h.sb > 0) sbAt.set(`${h.gameId}:${h.bb}`, h.sb);
+  for (const t of tables) for (const l of t.levels) if (l.sb > 0) sbAt.set(`${t.gameId}:${l.bb}`, l.sb);
+  const fixedHands = hands.map(h => {
+    const sb = h.sb > 0 ? undefined : sbAt.get(`${h.gameId}:${h.bb}`);
+    return sb ? { ...h, sb } : h;
+  });
+  const fixedTables = tables.map(t => {
+    if (!t.levels.some(l => !l.sb)) return t;
+    const levels: TableRecord['levels'] = [];
+    for (const l of [...t.levels].sort((a, b) => a.first - b.first)) {
+      const sb = l.sb || sbAt.get(`${t.gameId}:${l.bb}`) || 0;
+      const same = levels.find(x => x.bb === l.bb && x.sb === sb);
+      if (same) {
+        same.first = Math.min(same.first, l.first);
+        same.last = Math.max(same.last, l.last);
+        same.hands += l.hands;
+      } else levels.push({ ...l, sb });
+    }
+    return { ...t, levels: levels.sort((a, b) => a.first - b.first) };
+  });
+  return { hands: fixedHands, tables: fixedTables };
+}
+
 /** Folds a stored hand into its table: count, blind levels in time order, starting stack. */
 export function noteHand(table: TableRecord, rec: HandRecord, isNew: boolean): TableRecord {
   const t: TableRecord = { ...table, levels: table.levels.map(l => ({ ...l })) };
@@ -103,8 +133,10 @@ export function noteHand(table: TableRecord, rec: HandRecord, isNew: boolean): T
   if (rec.handNumber === 1 && rec.players.length) t.startStack = Math.max(...rec.players.map(p => p.stack));
 
   if (rec.bb > 0) {
-    const same = t.levels.find(l => l.sb === rec.sb && l.bb === rec.bb);
+    // sb 0 = nobody posted the small blind (dead after a bust), not a level of its own.
+    const same = t.levels.find(l => l.bb === rec.bb && (l.sb === rec.sb || !l.sb || !rec.sb));
     if (same) {
+      if (!same.sb) same.sb = rec.sb;
       same.first = Math.min(same.first, at);
       same.last = Math.max(same.last, at);
       if (isNew) same.hands++;
@@ -126,7 +158,7 @@ export function inferTournament(table: TableRecord, tournaments: TournamentRecor
   const fits: string[] = [];
   for (const t of tournaments) {
     if (t.scheduledStart && (table.lastSeen < t.scheduledStart - 3_600_000 || table.firstSeen > t.scheduledStart + 24 * 3_600_000)) continue;
-    const inSchedule = (sb: number, bb: number) => t.levels.some(l => l.sb === sb && l.bb === bb);
+    const inSchedule = (sb: number, bb: number) => t.levels.some(l => l.bb === bb && (!sb || l.sb === sb));
     const levelsFit = table.levels.length >= 2 && table.levels.every(l => inSchedule(l.sb, l.bb));
     const first = table.levels[0];
     const startFits = table.startStack === t.startingStack && first !== undefined

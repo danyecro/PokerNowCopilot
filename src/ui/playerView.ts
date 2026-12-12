@@ -6,7 +6,7 @@ import {
   POSITION_LEGEND, RING_LABEL, positionalHands, renderPostflopTables,
   renderSeatTables, renderShowdownTable, ringsWithData,
 } from './positionTable';
-import { MIN_RANGE_SAMPLE, openingRange, threeBetRange, fourBetRange, type RangeEstimate } from '../stats/ranges';
+import { MIN_RANGE_SAMPLE, openingRange, shownText, threeBetRange, fourBetRange, type RangeEstimate } from '../stats/ranges';
 
 // One player's numbers, as the table's player panel and the player database
 // both show them. Pure: stats in, HTML out. The caller keeps which fold-outs
@@ -80,7 +80,7 @@ export function renderPlayerView(stats: PlayerStats, opts: ViewOptions): { html:
       + `${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join('');
     const sd = (stats.showdowns ?? []).filter(r => r.ring === ring).length;
     split = `<div class="pp-rings">${chips}</div>`
-      + renderReads(computeReads(stats, ring), isHero, opts.open)
+      + renderReads(computeReads(stats, ring), ring, isHero, opts.open)
       + fold(opts.open, 'rng', 'Likely ranges', renderRanges(stats, ring))
       + fold(opts.open, 'seat', 'By seat', renderSeatTables(stats, ring))
       + fold(opts.open, 'pos', 'In / out of position', renderPostflopTables(stats, ring))
@@ -101,8 +101,9 @@ export function renderPlayerView(stats: PlayerStats, opts: ViewOptions): { html:
 }
 
 /** What stands out at the chosen table size, strongest first. */
-function renderReads(reads: StatRead[], isHero: boolean, open: Set<Section>): string {
-  const head = '<div class="rd-head">Stand-out numbers <small>● sure · ○ leaning</small></div>';
+function renderReads(reads: StatRead[], ring: RingSize, isHero: boolean, open: Set<Section>): string {
+  // Counted at this table size only (showdowns excepted), unlike the grid above.
+  const head = `<div class="rd-head">Stand-out numbers <small>at ${RING_LABEL[ring].toLowerCase()} tables only · ● sure · ○ leaning</small></div>`;
   if (reads.length === 0) {
     return head + '<p class="placeholder">Nothing stands out at this table size yet. '
       + 'A number is only called out once the hands back it.</p>';
@@ -137,9 +138,9 @@ const OPEN_SEATS: PositionBucket[] = ['EP', 'MP', 'CO', 'BTN', 'SB'];
 function renderRanges(stats: PlayerStats, ring: RingSize): string {
   const row = (k: string, r: RangeEstimate | null): string => (r
     ? `<div class="rg" title="${esc(`${r.text}
-${r.sample} chances to ${r.basis}`)}">`
+${r.sample} chances to ${r.basis}${r.shown.length ? `\n${shownText(r.shown)}` : ''}`)}">`
       + `<span class="rg-k">${k}</span><span class="rg-p">≈${Math.round(r.share * 100)}%</span>`
-      + `<span class="rg-t">${esc(r.text)}</span></div>`
+      + `<span class="rg-t">${esc(r.text)}${r.shown.length ? `<br><small>${esc(shownText(r.shown))}</small>` : ''}</span></div>`
     : '');
   const rows = [row('Preflop raise', openingRange(stats))];
   for (const seat of OPEN_SEATS) {
@@ -149,8 +150,8 @@ ${r.sample} chances to ${r.basis}`)}">`
   rows.push(row('3-bet', threeBetRange(stats)), row('4-bet', fourBetRange(stats)));
   const body = rows.join('');
   return body
-    ? body + `<div class="pp-sub">A first guess: the strongest hands that make up how often they raise (from ${MIN_RANGE_SAMPLE} chances). `
-      + 'Shown on their badge when they raise before the flop.</div>'
+    ? body + `<div class="pp-sub">A guess: the strongest hands that make up how often they raise (from ${MIN_RANGE_SAMPLE} chances), `
+      + 'plus every hand they showed down after the same raise. Shown on their badge when they raise before the flop.</div>'
     : '';
 }
 

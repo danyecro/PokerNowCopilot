@@ -4,7 +4,7 @@ import { readSeatIdentity } from '../content/gameStateReader';
 import { MIN_HANDS_FOR_STATS } from '../shared/constants';
 import { playerType, TYPE_INFO } from '../stats/playerType';
 import { computeReads, readRing, readValue, summarizeReads, vulnerableSpot, type StatRead } from '../stats/reads';
-import { raiseRange } from '../stats/ranges';
+import { raiseRange, shownText, type ShownHand } from '../stats/ranges';
 import { foldToBet } from '../ui/statGrid';
 import { positionBucket, ringSize } from '../parser/positions';
 import { getSeatOffset, setSeatOffset } from './layoutStore';
@@ -219,7 +219,8 @@ function paint(entry: Entry, stats: PlayerStats | null | undefined, isHero: bool
     ? `\nEasiest to exploit: ${spot.where} (${spot.read.title}, ${readValue(spot.read)}) → ${spot.read.edge}` : '';
   const rangeLine = range
     ? `\n${range.kind} range ≈ ${Math.round(range.share * 100)}% of hands, from how often they ${range.basis} `
-      + `(${range.sample} chances): ${range.text}. A guess from their frequency, not their cards.` : '';
+      + `(${range.sample} chances): ${range.text}. A guess from their frequency`
+      + (range.shown.length ? `, checked against ${shownText(range.shown)}.` : ', no cards of theirs seen after this raise yet.') : '';
   badge.title = `${name}${typeLine}\n${hands} hands · ${nums?.tip ?? 'VPIP/PFR'}${note ? ' · you have a note' : ''}`
     + (readLines ? `\n${readLines}` : '') + spotLine + rangeLine
     + '\nClick for details, drag to move.';
@@ -259,7 +260,7 @@ function streetNumbers(stats: PlayerStats, s: Street): StreetNumbers {
   };
 }
 
-interface RangeLine { kind: string; share: number; sample: number; basis: string; text: string }
+interface RangeLine { kind: string; share: number; sample: number; basis: string; text: string; shown: ShownHand[] }
 
 /** The range behind this seat's raise, when it made the last raise before the flop. */
 function rangeFor(entry: Entry, stats: PlayerStats): RangeLine | null {

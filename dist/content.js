@@ -2377,6 +2377,7 @@ summary small { color: var(--muted); font-weight: 400; }
 .rg-k { font-size: 11px; color: var(--muted); }
 .rg-p { font-weight: 700; font-variant-numeric: tabular-nums; color: #ddd6fe; }
 .rg-t { font-size: 11px; color: #c4b5fd; overflow-wrap: anywhere; }
+.rg-t small { color: #94a3b8; }
 .rd-tendency .rd-adv { color: #b8b09a; }
 
 /* ── Split tables (shared with the side panel's look) ────────────────────── */
@@ -3332,6 +3333,7 @@ summary small { color: var(--muted); font-weight: 400; }
   ];
   const RANKS$2 = "AKQJT98765432";
   const combos = (h) => h.length === 2 ? 6 : h[2] === "s" ? 4 : 12;
+  const rankAt = (r) => RANKS$2.indexOf(r);
   function topHands(share) {
     const want = Math.max(0, Math.min(1, share)) * 1326;
     const out2 = [];
@@ -3376,37 +3378,62 @@ summary small { color: var(--muted); font-weight: 400; }
     return out2;
   }
   const MIN_RANGE_SAMPLE = 8;
+  function estimate(stats, entry, share, sample, basis, seat) {
+    const top = topHands(share);
+    const inTop = new Set(top);
+    const shown = (stats.showdowns ?? []).filter((r) => r.entry === entry && r.cards.length === 2 && (!seat || r.pos === seat)).map((r) => {
+      const cls = handClass(r.cards[0].rank, r.cards[1].rank, r.cards[0].suit === r.cards[1].suit);
+      return { cls, pos: r.pos, handNum: r.handNum, inside: inTop.has(cls) };
+    });
+    const outside2 = [...new Set(shown.filter((s) => !s.inside).map((s) => s.cls))];
+    const hands = [...top, ...outside2];
+    const guess = top.length ? rangeText(top) : "";
+    const text = outside2.length ? `${guess ? `${guess} + ` : ""}shown ${outside2.join(", ")}` : guess || "—";
+    return { share, sample, basis, hands, text, shown };
+  }
+  function shownText(shown) {
+    const outside2 = [...new Set(shown.filter((s) => !s.inside).map((s) => s.cls))];
+    const n2 = `${shown.length} shown hand${shown.length === 1 ? "" : "s"}`;
+    if (!outside2.length) return `${n2}, all inside the guess`;
+    return `${n2} (${outside2.join(", ")} outside the guess: ${outside2.length * 2 > shown.length ? "they raise other hands than their numbers say" : "a little wider than their numbers say"})`;
+  }
   function openingRange(stats, ring2, seat) {
     const cell = ring2 && seat ? stats.positional?.[`${ring2}:${seat}`] : void 0;
     if (cell && cell.rfiOpp >= MIN_RANGE_SAMPLE) {
-      const share = cell.rfi / cell.rfiOpp;
-      return { share, sample: cell.rfiOpp, basis: `open from ${seat}`, text: rangeText(topHands(share)) };
+      return estimate(stats, "open", cell.rfi / cell.rfiOpp, cell.rfiOpp, `open from ${seat}`, seat);
     }
     const c = stats.counters;
     if (c.pfrOpp >= MIN_RANGE_SAMPLE) {
-      const share = c.pfrAct / c.pfrOpp;
-      return { share, sample: c.pfrOpp, basis: "raise before the flop", text: rangeText(topHands(share)) };
+      return estimate(stats, "open", c.pfrAct / c.pfrOpp, c.pfrOpp, "raise before the flop");
     }
     return null;
   }
   function threeBetRange(stats) {
     const c = stats.counters;
     if (c.threeBetOpp < MIN_RANGE_SAMPLE) return null;
-    const share = c.threeBetAct / c.threeBetOpp;
-    return { share, sample: c.threeBetOpp, basis: "3-bet", text: rangeText(topHands(share)) };
+    return estimate(stats, "3bet", c.threeBetAct / c.threeBetOpp, c.threeBetOpp, "3-bet");
   }
   function fourBetRange(stats, ring2, seat) {
     const c = stats.counters;
     const opp = c.fourBetOpp ?? 0;
     const open = openingRange(stats, ring2, seat);
     if (opp < MIN_RANGE_SAMPLE || !open) return null;
-    const share = open.share * ((c.fourBetAct ?? 0) / opp);
-    return { share, sample: opp, basis: "4-bet", text: rangeText(topHands(share)) };
+    return estimate(stats, "4bet", open.share * ((c.fourBetAct ?? 0) / opp), opp, "4-bet");
   }
+  const entryOf = (raises2) => raises2 <= 1 ? "open" : raises2 === 2 ? "3bet" : "4bet";
   function raiseRange(stats, raises2, ring2, seat) {
     if (raises2 <= 1) return openingRange(stats, ring2, seat);
     if (raises2 === 2) return threeBetRange(stats);
     return fourBetRange(stats, ring2, seat);
+  }
+  const TYPICAL_RAISE_SHARE = { open: 0.2, "3bet": 0.07, "4bet": 0.03 };
+  function raiseRangeOrTypical(stats, raises2, ring2, seat) {
+    const entry = entryOf(raises2);
+    return raiseRange(stats, raises2, ring2, seat) ?? estimate(stats, entry, TYPICAL_RAISE_SHARE[entry], 0, "typical player (too few hands on them)");
+  }
+  function handClass(r1, r2, suited) {
+    const [a, b] = rankAt(r1) <= rankAt(r2) ? [r1, r2] : [r2, r1];
+    return a === b ? a + b : a + b + (suited ? "s" : "o");
   }
   const SEAT_ORDER = ["EP", "MP", "CO", "BTN", "SB", "BB"];
   const RING_ORDER = ["full", "short", "hu"];
@@ -3924,7 +3951,7 @@ ${mark.advice}`;
     const spotLine = spot ? `
 Easiest to exploit: ${spot.where} (${spot.read.title}, ${readValue(spot.read)}) → ${spot.read.edge}` : "";
     const rangeLine = range ? `
-${range.kind} range ≈ ${Math.round(range.share * 100)}% of hands, from how often they ${range.basis} (${range.sample} chances): ${range.text}. A guess from their frequency, not their cards.` : "";
+${range.kind} range ≈ ${Math.round(range.share * 100)}% of hands, from how often they ${range.basis} (${range.sample} chances): ${range.text}. A guess from their frequency` + (range.shown.length ? `, checked against ${shownText(range.shown)}.` : ", no cards of theirs seen after this raise yet.") : "";
     badge.title = `${name}${typeLine}
 ${hands} hands · ${nums?.tip ?? "VPIP/PFR"}${note ? " · you have a note" : ""}` + (readLines ? `
 ${readLines}` : "") + spotLine + rangeLine + "\nClick for details, drag to move.";
@@ -4277,15 +4304,15 @@ ${readLines}` : "") + spotLine + rangeLine + "\nClick for details, drag to move.
     if (ring2) {
       const chips = rings.map((r) => `<button class="ring-chip" data-ring="${r.ring}"${r.ring === ring2 ? " data-on" : ""}>${RING_LABEL[r.ring]} <small>${r.hands}</small></button>`).join("");
       const sd = (stats.showdowns ?? []).filter((r) => r.ring === ring2).length;
-      split = `<div class="pp-rings">${chips}</div>` + renderReads(computeReads(stats, ring2), isHero, opts.open) + fold(opts.open, "rng", "Likely ranges", renderRanges(stats, ring2)) + fold(opts.open, "seat", "By seat", renderSeatTables(stats, ring2)) + fold(opts.open, "pos", "In / out of position", renderPostflopTables(stats, ring2)) + fold(opts.open, "sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats, ring2)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
+      split = `<div class="pp-rings">${chips}</div>` + renderReads(computeReads(stats, ring2), ring2, isHero, opts.open) + fold(opts.open, "rng", "Likely ranges", renderRanges(stats, ring2)) + fold(opts.open, "seat", "By seat", renderSeatTables(stats, ring2)) + fold(opts.open, "pos", "In / out of position", renderPostflopTables(stats, ring2)) + fold(opts.open, "sd", `Showdowns <small>${sd}</small>`, renderShowdownTable(stats, ring2)) + `<div class="pos-legend">${POSITION_LEGEND}</div>`;
     } else {
       split = '<p class="placeholder">No seat data yet: it fills in as hands finish.</p>';
     }
     const html = head + `<div class="pp-sub">All seats and table sizes · ${stats.handsSeen} hands` + (bySeat < stats.handsSeen ? ` · ${bySeat} split by seat` : "") + (gridRing ? ` · colours against ${RING_LABEL[gridRing].toLowerCase()} norms` : "") + "</div>" + renderStatGrid(cells, marks) + actions + split;
     return { html, ring: ring2 };
   }
-  function renderReads(reads, isHero, open) {
-    const head = '<div class="rd-head">Stand-out numbers <small>● sure · ○ leaning</small></div>';
+  function renderReads(reads, ring2, isHero, open) {
+    const head = `<div class="rd-head">Stand-out numbers <small>at ${RING_LABEL[ring2].toLowerCase()} tables only · ● sure · ○ leaning</small></div>`;
     if (reads.length === 0) {
       return head + '<p class="placeholder">Nothing stands out at this table size yet. A number is only called out once the hands back it.</p>';
     }
@@ -4303,7 +4330,8 @@ ${readLines}` : "") + spotLine + rangeLine + "\nClick for details, drag to move.
   const OPEN_SEATS = ["EP", "MP", "CO", "BTN", "SB"];
   function renderRanges(stats, ring2) {
     const row = (k, r) => r ? `<div class="rg" title="${esc$1(`${r.text}
-${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class="rg-p">≈${Math.round(r.share * 100)}%</span><span class="rg-t">${esc$1(r.text)}</span></div>` : "";
+${r.sample} chances to ${r.basis}${r.shown.length ? `
+${shownText(r.shown)}` : ""}`)}"><span class="rg-k">${k}</span><span class="rg-p">≈${Math.round(r.share * 100)}%</span><span class="rg-t">${esc$1(r.text)}${r.shown.length ? `<br><small>${esc$1(shownText(r.shown))}</small>` : ""}</span></div>` : "";
     const rows = [row("Preflop raise", openingRange(stats))];
     for (const seat of OPEN_SEATS) {
       const cell = stats.positional?.[`${ring2}:${seat}`];
@@ -4311,7 +4339,7 @@ ${r.sample} chances to ${r.basis}`)}"><span class="rg-k">${k}</span><span class=
     }
     rows.push(row("3-bet", threeBetRange(stats)), row("4-bet", fourBetRange(stats)));
     const body = rows.join("");
-    return body ? body + `<div class="pp-sub">A first guess: the strongest hands that make up how often they raise (from ${MIN_RANGE_SAMPLE} chances). Shown on their badge when they raise before the flop.</div>` : "";
+    return body ? body + `<div class="pp-sub">A guess: the strongest hands that make up how often they raise (from ${MIN_RANGE_SAMPLE} chances), plus every hand they showed down after the same raise. Shown on their badge when they raise before the flop.</div>` : "";
   }
   function fold(openSet, sec, title, inner) {
     const open = openSet.has(sec) ? " open" : "";
@@ -5306,9 +5334,9 @@ Drag to move.`;
     if (!info.preflop || info.toCall <= 0 || !r || r.pid === HERO_PID) return { reads };
     const s = opponents[r.pid];
     if (!s) return { reads };
-    const est = raiseRange(s, r.raises, currentTableRing(), r.label ? positionBucket(r.label) : void 0);
-    const hands = est ? topHands(est.share) : [];
-    if (!est || !hands.length) return { reads };
+    const est = raiseRangeOrTypical(s, r.raises, currentTableRing(), r.label ? positionBucket(r.label) : void 0);
+    const hands = est.hands;
+    if (!hands.length) return { reads };
     return {
       reads,
       vsRange: {
@@ -5430,6 +5458,12 @@ Drag to move.`;
     if (!d.action) return void 0;
     const eq = judgedEquity(d);
     const basis = basisText(d);
+    if (d.street === "preflop" && d.toCall > 0 && !d.vsRange && (d.action === "call" || d.action === "fold")) {
+      return {
+        kind: "info",
+        text: `${d.action === "call" ? "Called" : "Folded"} with ${pct(eq)} against a random hand; not judged, because before the flop only a raiser's range says what that is worth.`
+      };
+    }
     if (d.toCall > 0) {
       const needed = d.toCall / (d.potTotal + d.toCall);
       const evCall = eq * (d.potTotal + d.toCall) - d.toCall;

@@ -163,6 +163,15 @@ export function judgeDecision(d: DecisionRec): Verdict | undefined {
   const eq = judgedEquity(d);
   const basis = basisText(d);
 
+  // Before the flop, one random hand says little about a raiser or a multiway
+  // pot: calls and folds are judged only against the raiser's range.
+  if (d.street === 'preflop' && d.toCall > 0 && !d.vsRange && (d.action === 'call' || d.action === 'fold')) {
+    return {
+      kind: 'info',
+      text: `${d.action === 'call' ? 'Called' : 'Folded'} with ${pct(eq)} against a random hand; not judged, because before the flop only a raiser's range says what that is worth.`,
+    };
+  }
+
   if (d.toCall > 0) {
     const needed = d.toCall / (d.potTotal + d.toCall);
     const evCall = eq * (d.potTotal + d.toCall) - d.toCall;
@@ -196,6 +205,19 @@ export function judgeDecision(d: DecisionRec): Verdict | undefined {
   }
   const what = eq >= 0.6 ? 'for value' : eq >= 0.4 ? 'thin' : 'as a bluff';
   return { kind: 'info', text: `Bet ${what} with ${pct(eq)} ${basis}.` };
+}
+
+/** The hand with its decisions judged by today's rules, so hands kept earlier follow rule changes. */
+export function rejudged(rec: HandRecord): HandRecord {
+  if (!rec.decisions.length) return rec;
+  return {
+    ...rec,
+    decisions: rec.decisions.map(d => {
+      const { verdict: _old, ...rest } = d;
+      const verdict = judgeDecision(rest);
+      return verdict ? { ...rest, verdict } : rest;
+    }),
+  };
 }
 
 export const isQuestionable = (d: DecisionRec): boolean =>

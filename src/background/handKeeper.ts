@@ -30,8 +30,11 @@ function announceChange(): void {
 
 export function keepHand(rec: HandRecord): Promise<void> {
   return serial(async () => {
+    const prev = await getTable(rec.gameId);
+    // No small blind posted (dead after a bust): the level's is the one seen at this big blind.
+    if (!rec.sb) rec.sb = prev?.levels.find(l => l.bb === rec.bb && l.sb)?.sb ?? 0;
     const { isNew, saved } = await saveHand(rec);
-    const table = noteHand((await getTable(rec.gameId)) ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
+    const table = noteHand(prev ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
     if (!table.tournament) linkByBlinds(table, await allTournaments());
     await putTable(table);
     announceChange();

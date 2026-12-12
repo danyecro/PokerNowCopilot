@@ -270,10 +270,18 @@ function renderTagChips(): void {
   const chip = (id: string, label: string, color?: string, num?: number): string =>
     `<button class="chip${view.tag === id ? ' on' : ''}" data-tag="${esc(id)}"${color ? ` style="--c:${color}"` : ''}>`
     + (color ? '<span class="tag-dot"></span>' : '') + esc(label) + (num !== undefined ? ` <small>${num}</small>` : '') + '</button>';
+  // Player types first (worked out from the numbers), then your own tags.
+  const typeChip = (t: PlayerType): string =>
+    `<button class="chip${view.type === t ? ' on' : ''}" data-type="${t}">${t} <small>${rows.filter(r => r.type === t).length}</small></button>`;
+  // A tag named like a type that nobody carries only duplicates the type chip.
+  const ownTags = tags.tags.filter(t => countOf(t.id) > 0 || !(TYPES as readonly string[]).includes(t.name));
   $('tag-chips').innerHTML = chip('', 'All')
-    + tags.tags.map(t => chip(t.id, t.name, t.color, countOf(t.id))).join('')
+    + TYPES.map(typeChip).join('')
+    + ownTags.map(t => chip(t.id, t.name, t.color, countOf(t.id))).join('')
     + chip('__none', 'No tag');
 }
+
+const TYPES = ['Fish', 'Station', 'Maniac', 'LAG', 'TAG', 'Rock', 'Nit'] as const satisfies readonly PlayerType[];
 
 function renderExplorer(): void {
   renderTagChips();
@@ -315,9 +323,15 @@ function renderExplorer(): void {
 function wireExplorer(): void {
   $<HTMLInputElement>('search').addEventListener('input', e => { view.search = (e.target as HTMLInputElement).value; renderExplorer(); });
   $('tag-chips').addEventListener('click', e => {
-    const id = (e.target as Element).closest<HTMLElement>('[data-tag]')?.dataset.tag;
-    if (id === undefined) return;
-    view.tag = id;
+    const btn = (e.target as Element).closest<HTMLElement>('[data-tag],[data-type]');
+    if (!btn) return;
+    if (btn.dataset.type !== undefined) {
+      view.type = view.type === btn.dataset.type ? '' : btn.dataset.type;
+      $<HTMLSelectElement>('f-type').value = view.type;
+    } else {
+      view.tag = btn.dataset.tag ?? '';
+      if (view.tag === '') { view.type = ''; $<HTMLSelectElement>('f-type').value = ''; }
+    }
     renderExplorer();
   });
   const sel = (id: string, set: (v: string) => void): void => {

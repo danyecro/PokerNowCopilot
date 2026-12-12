@@ -2,7 +2,7 @@ import { g as getSettings } from "./chunks/storage.js";
 import { e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, f as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/constants.js";
 import { s as sanitizeApiKey, a as apiKeyProblem, d as directCallKeyProblem, g as getSessionId, b as buildRunRequest, r as resetSession, p as providerFromKey } from "./chunks/agentEngineClient.js";
 import { c as cardToString, b as boardToString } from "./chunks/cardUtils.js";
-import { s as saveHand, n as noteHand, g as getTable, e as emptyTable, c as allTournaments, p as putTable, h as inferTournament, k as putTournament, m as mergeTournament, f as getTournament, b as allTables, l as linkFromReferrer } from "./chunks/tournament.js";
+import { g as getTable, s as saveHand, n as noteHand, e as emptyTable, c as allTournaments, p as putTable, j as inferTournament, o as putTournament, m as mergeTournament, h as getTournament, b as allTables, l as linkFromReferrer } from "./chunks/tournament.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s) => s.isHero);
   const activeOpponents = gameState.seats.filter((s) => !s.isHero && s.isActive);
@@ -447,8 +447,10 @@ function announceChange() {
 }
 function keepHand(rec) {
   return serial(async () => {
+    const prev = await getTable(rec.gameId);
+    if (!rec.sb) rec.sb = prev?.levels.find((l) => l.bb === rec.bb && l.sb)?.sb ?? 0;
     const { isNew, saved } = await saveHand(rec);
-    const table = noteHand(await getTable(rec.gameId) ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
+    const table = noteHand(prev ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
     if (!table.tournament) linkByBlinds(table, await allTournaments());
     await putTable(table);
     announceChange();

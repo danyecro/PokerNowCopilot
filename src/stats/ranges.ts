@@ -89,14 +89,57 @@ function runs(items: Array<{ i: number; label: string; on: boolean }>,
 /** Rates below this many chances are too thin to turn into a range. */
 export const MIN_RANGE_SAMPLE = 8;
 
+/** A hand they showed down after raising this way before the flop. */
+export interface ShownHand {
+  cls: string;
+  pos: PositionBucket;
+  handNum: number;
+  /** Inside the strongest-hands guess from their frequency. */
+  inside: boolean;
+}
+
 export interface RangeEstimate {
   /** Share of hands, 0–1. */
   share: number;
-  /** Chances behind the share. */
+  /** Chances behind the share; 0 for the typical player's range. */
   sample: number;
   /** What the share was taken from. */
   basis: string;
+  /** The guess, plus every hand they showed down that falls outside it. */
+  hands: string[];
   text: string;
+  /** Hands seen at showdown after this kind of raise, newest last. */
+  shown: ShownHand[];
+}
+
+type RaiseEntry = 'open' | '3bet' | '4bet';
+
+/**
+ * The strongest `share` of hands, plus what they actually showed after the
+ * same raise: a hand seen is in the range, whatever the frequency says.
+ */
+function estimate(stats: PlayerStats, entry: RaiseEntry, share: number, sample: number, basis: string, seat?: PositionBucket): RangeEstimate {
+  const top = topHands(share);
+  const inTop = new Set(top);
+  const shown: ShownHand[] = (stats.showdowns ?? [])
+    .filter(r => r.entry === entry && r.cards.length === 2 && (!seat || r.pos === seat))
+    .map(r => {
+      const cls = handClass(r.cards[0].rank, r.cards[1].rank, r.cards[0].suit === r.cards[1].suit);
+      return { cls, pos: r.pos, handNum: r.handNum, inside: inTop.has(cls) };
+    });
+  const outside = [...new Set(shown.filter(s => !s.inside).map(s => s.cls))];
+  const hands = [...top, ...outside];
+  const guess = top.length ? rangeText(top) : '';
+  const text = outside.length ? `${guess ? `${guess} + ` : ''}shown ${outside.join(', ')}` : guess || '—';
+  return { share, sample, basis, hands, text, shown };
+}
+
+/** "3 shown hands (96s, K4o outside the guess: wider than their numbers say)". */
+export function shownText(shown: ShownHand[]): string {
+  const outside = [...new Set(shown.filter(s => !s.inside).map(s => s.cls))];
+  const n = `${shown.length} shown hand${shown.length === 1 ? '' : 's'}`;
+  if (!outside.length) return `${n}, all inside the guess`;
+  return `${n} (${outside.join(', ')} outside the guess: ${outside.length * 2 > shown.length ? 'they raise other hands than their numbers say' : 'a little wider than their numbers say'})`;
 }
 
 /**
@@ -106,13 +149,11 @@ export interface RangeEstimate {
 export function openingRange(stats: PlayerStats, ring?: RingSize, seat?: PositionBucket): RangeEstimate | null {
   const cell = ring && seat ? stats.positional?.[`${ring}:${seat}`] : undefined;
   if (cell && cell.rfiOpp >= MIN_RANGE_SAMPLE) {
-    const share = cell.rfi / cell.rfiOpp;
-    return { share, sample: cell.rfiOpp, basis: `open from ${seat}`, text: rangeText(topHands(share)) };
+    return estimate(stats, 'open', cell.rfi / cell.rfiOpp, cell.rfiOpp, `open from ${seat}`, seat);
   }
   const c = stats.counters;
   if (c.pfrOpp >= MIN_RANGE_SAMPLE) {
-    const share = c.pfrAct / c.pfrOpp;
-    return { share, sample: c.pfrOpp, basis: 'raise before the flop', text: rangeText(topHands(share)) };
+    return estimate(stats, 'open', c.pfrAct / c.pfrOpp, c.pfrOpp, 'raise before the flop');
   }
   return null;
 }
@@ -121,8 +162,7 @@ export function openingRange(stats: PlayerStats, ring?: RingSize, seat?: Positio
 export function threeBetRange(stats: PlayerStats): RangeEstimate | null {
   const c = stats.counters;
   if (c.threeBetOpp < MIN_RANGE_SAMPLE) return null;
-  const share = c.threeBetAct / c.threeBetOpp;
-  return { share, sample: c.threeBetOpp, basis: '3-bet', text: rangeText(topHands(share)) };
+  return estimate(stats, '3bet', c.threeBetAct / c.threeBetOpp, c.threeBetOpp, '3-bet');
 }
 
 /**
@@ -134,15 +174,29 @@ export function fourBetRange(stats: PlayerStats, ring?: RingSize, seat?: Positio
   const opp = c.fourBetOpp ?? 0;
   const open = openingRange(stats, ring, seat);
   if (opp < MIN_RANGE_SAMPLE || !open) return null;
-  const share = open.share * ((c.fourBetAct ?? 0) / opp);
-  return { share, sample: opp, basis: '4-bet', text: rangeText(topHands(share)) };
+  return estimate(stats, '4bet', open.share * ((c.fourBetAct ?? 0) / opp), opp, '4-bet');
 }
+
+const entryOf = (raises: number): RaiseEntry => (raises <= 1 ? 'open' : raises === 2 ? '3bet' : '4bet');
 
 /** The range behind the last raise before the flop, by how many raises came before it. */
 export function raiseRange(stats: PlayerStats, raises: number, ring?: RingSize, seat?: PositionBucket): RangeEstimate | null {
   if (raises <= 1) return openingRange(stats, ring, seat);
   if (raises === 2) return threeBetRange(stats);
   return fourBetRange(stats, ring, seat);
+}
+
+/**
+ * How often an ordinary player opens, 3-bets and 4-bets: the stand-in when a
+ * raiser has too few hands for their own numbers. Still with their shown hands.
+ */
+export const TYPICAL_RAISE_SHARE: Record<RaiseEntry, number> = { open: 0.2, '3bet': 0.07, '4bet': 0.03 };
+
+/** Their own range when there are enough hands, else the typical player's, labelled as such. */
+export function raiseRangeOrTypical(stats: PlayerStats, raises: number, ring?: RingSize, seat?: PositionBucket): RangeEstimate {
+  const entry = entryOf(raises);
+  return raiseRange(stats, raises, ring, seat)
+    ?? estimate(stats, entry, TYPICAL_RAISE_SHARE[entry], 0, 'typical player (too few hands on them)');
 }
 
 /** "AKs" from two ranks and suitedness, high card first. */

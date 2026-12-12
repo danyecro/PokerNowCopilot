@@ -208,6 +208,7 @@ summary small { color: var(--muted); font-weight: 400; }
 .rg-k { font-size: 11px; color: var(--muted); }
 .rg-p { font-weight: 700; font-variant-numeric: tabular-nums; color: #ddd6fe; }
 .rg-t { font-size: 11px; color: #c4b5fd; overflow-wrap: anywhere; }
+.rg-t small { color: #94a3b8; }
 .rd-tendency .rd-adv { color: #b8b09a; }
 
 /* ── Split tables (shared with the side panel's look) ────────────────────── */
