@@ -7,7 +7,7 @@ function sanitizeApiKey(raw) {
   return raw.replace(INVISIBLE, "");
 }
 function apiKeyProblem(key) {
-  if (!key) return "No API key configured. Please add it in the extension settings.";
+  if (!key) return "No API key configured. Add one in the settings, or join a crew to use the crew AI.";
   const match = NON_LATIN1.exec(key);
   if (match) {
     const cp = match[0].codePointAt(0) ?? 0;

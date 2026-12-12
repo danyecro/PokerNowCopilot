@@ -59,7 +59,7 @@ export function initSettings(): void {
     const modelProvider = AVAILABLE_MODELS.find(m => m.id === modelSelect.value)?.provider;
     const problem = directCallKeyProblem(key);
     keyProviderHint.textContent = apiKeyInput.value.trim() === ''
-      ? ''
+      ? 'No key: in a crew, the AI runs through the crew (the owner pays; model set by the owner).'
       : problem
         ? problem
         : provider

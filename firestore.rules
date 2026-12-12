@@ -1,10 +1,12 @@
 // Firestore security rules for the PokerNow Copilot project.
 //
 // To publish: Firebase console → Build → Firestore Database → Rules, replace
-// everything there with this file, then "Publish". Re-publish whenever this
+// everything there with this file, then "Publish". Or from the repo root:
+// npx firebase-tools deploy --only firestore:rules Re-publish whenever this
 // file changes (each cloud stage says so in its commit).
 //
 // F1/F2: your own account data. F3: crews, invites and shared hands.
+// K3: crew AI usage (written by the crewAi function only).
 // Anything not listed here is closed.
 
 rules_version = '2';
@@ -68,6 +70,13 @@ service cloud.firestore {
           && request.resource.data.uploadedAt == request.time
           && request.resource.data.j is string && request.resource.data.j.size() < 200000;
         allow delete: if signedIn() && (resource.data.by == me() || isOwner(c));
+      }
+
+      // Crew AI use per member and day. Only the function writes (it bypasses
+      // the rules); the owner and the member themselves may read.
+      match /aiUsage/{d} {
+        allow read: if signedIn() && (isOwner(c) || d.matches('^' + me() + '_.+'));
+        allow write: if false;
       }
     }
   }

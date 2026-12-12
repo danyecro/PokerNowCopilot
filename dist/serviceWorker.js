@@ -1,6 +1,6 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["chunks/node.browser.js","chunks/storage.js","chunks/metrics.js","chunks/node.browser2.js"])))=>i.map(i=>d[i]);
-import { j as getSettings, e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, k as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS, d as MIN_HANDS_FOR_TAGS, m as saveSeenHandIds, l as saveHeroStats, s as saveAllPlayerStats, g as getAllPlayerStats, f as getHeroStats, i as getSessionNameMap, h as getSeenHandIds, o as setSessionNameMap, S as STORAGE_KEYS } from "./chunks/storage.js";
-import { g as cardToString, f as boardToString, C as sanitizeApiKey, e as apiKeyProblem, j as directCallKeyProblem, x as providerFromKey, n as getTable, k as emptyTable, s as linkFromReferrer, y as putTable, A as putTournament, u as mergeTournament, o as getTournament, c as allTournaments, b as allTables, q as inferTournament, D as saveHand, w as noteHand, a as allHands, m as getHand, d as analyzeHand$1, r as ingestHandForPlayer, i as createEmptyStats, v as normalizeStats, t as mergeStats } from "./chunks/metrics.js";
+import { d as MIN_HANDS_FOR_TAGS, m as saveSeenHandIds, l as saveHeroStats, s as saveAllPlayerStats, g as getAllPlayerStats, f as getHeroStats, i as getSessionNameMap, h as getSeenHandIds, o as setSessionNameMap, S as STORAGE_KEYS, j as getSettings, e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, k as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/storage.js";
+import { g as cardToString, f as boardToString, a as allHands, m as getHand, n as getTable, k as emptyTable, s as linkFromReferrer, y as putTable, A as putTournament, u as mergeTournament, o as getTournament, c as allTournaments, b as allTables, q as inferTournament, D as saveHand, w as noteHand, d as analyzeHand$1, r as ingestHandForPlayer, i as createEmptyStats, v as normalizeStats, t as mergeStats, C as sanitizeApiKey, e as apiKeyProblem, j as directCallKeyProblem, x as providerFromKey } from "./chunks/metrics.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s2) => s2.isHero);
   const activeOpponents = gameState.seats.filter((s2) => !s2.isHero && s2.isActive);
@@ -128,7 +128,7 @@ function __classPrivateFieldGet$1(receiver, state, kind, f2) {
     throw new TypeError("Cannot read private member from an object whose class did not declare it");
   return kind === "m" ? f2 : kind === "a" ? f2.call(receiver) : f2 ? f2.value : state.get(receiver);
 }
-function isAbortError(err) {
+function isAbortError$1(err) {
   return typeof err === "object" && err !== null && // Spec-compliant fetch implementations
   ("name" in err && err.name === "AbortError" || // Expo fetch
   "message" in err && String(err.message).includes("FetchRequestCanceledException"));
@@ -684,11 +684,11 @@ function getDefaultFetch() {
   throw new Error("`fetch` is not defined as a global; Either pass `fetch` to the client, `new Anthropic({ fetch })` or polyfill the global, `globalThis.fetch = fetch`");
 }
 function makeReadableStream(...args) {
-  const ReadableStream = globalThis.ReadableStream;
-  if (typeof ReadableStream === "undefined") {
+  const ReadableStream2 = globalThis.ReadableStream;
+  if (typeof ReadableStream2 === "undefined") {
     throw new Error("`ReadableStream` is not defined as a global; You will need to polyfill it, `globalThis.ReadableStream = ReadableStream`");
   }
-  return new ReadableStream(...args);
+  return new ReadableStream2(...args);
 }
 function ReadableStreamFrom(iterable) {
   let iter = Symbol.asyncIterator in iterable ? iterable[Symbol.asyncIterator]() : iterable[Symbol.iterator]();
@@ -708,10 +708,10 @@ function ReadableStreamFrom(iterable) {
     }
   });
 }
-function readableStreamIterator(stream, signal) {
-  if (!stream.getReader)
-    return stream[Symbol.asyncIterator]();
-  const reader = stream.getReader();
+function readableStreamIterator(stream2, signal) {
+  if (!stream2.getReader)
+    return stream2[Symbol.asyncIterator]();
+  const reader = stream2.getReader();
   let cancelled = false;
   const cancel = async () => {
     cancelled = true;
@@ -765,8 +765,8 @@ const droppedReaders = typeof FinalizationRegistry === "undefined" ? void 0 : /*
   } catch {
   }
 });
-async function* ReadableStreamToAsyncIterable(stream, signal) {
-  const iter = readableStreamIterator(stream, signal);
+async function* ReadableStreamToAsyncIterable(stream2, signal) {
+  const iter = readableStreamIterator(stream2, signal);
   const reader = {};
   droppedReaders?.register(reader, iter, reader);
   try {
@@ -797,14 +797,14 @@ function limitReads(chunks, controller, ms2) {
     })
   };
 }
-async function CancelReadableStream(stream) {
-  if (stream === null || typeof stream !== "object")
+async function CancelReadableStream(stream2) {
+  if (stream2 === null || typeof stream2 !== "object")
     return;
-  if (stream[Symbol.asyncIterator]) {
-    await stream[Symbol.asyncIterator]().return?.();
+  if (stream2[Symbol.asyncIterator]) {
+    await stream2[Symbol.asyncIterator]().return?.();
     return;
   }
-  const reader = stream.getReader();
+  const reader = stream2.getReader();
   const cancelPromise = reader.cancel();
   reader.releaseLock();
   await cancelPromise;
@@ -1858,7 +1858,7 @@ var Stream = /* @__PURE__ */ (() => {
           }
           done = true;
         } catch (e) {
-          if (isAbortError(e))
+          if (isAbortError$1(e))
             return;
           throw e;
         } finally {
@@ -1902,7 +1902,7 @@ var Stream = /* @__PURE__ */ (() => {
           }
           done = true;
         } catch (e) {
-          if (isAbortError(e))
+          if (isAbortError$1(e))
             return;
           throw e;
         } finally {
@@ -2244,13 +2244,13 @@ function startApiCallSpan(client, name2, options, settings) {
     return { ...kept, span, name: name2, startTime };
   });
 }
-function setCreatedIDAttribute(call, data) {
-  if (call.createdIDAttribute === void 0 || typeof data !== "object" || data === null) {
+function setCreatedIDAttribute(call2, data) {
+  if (call2.createdIDAttribute === void 0 || typeof data !== "object" || data === null) {
     return;
   }
-  const id2 = data[call.createdIDField ?? "id"];
+  const id2 = data[call2.createdIDField ?? "id"];
   if (typeof id2 === "string") {
-    call.span.setAttribute(call.createdIDAttribute, id2);
+    call2.span.setAttribute(call2.createdIDAttribute, id2);
   }
 }
 const SPAN_ATTRIBUTES = {
@@ -2388,24 +2388,24 @@ function serverAttributes(url) {
     return {};
   }
 }
-function recordAttempt(call, method, url, recordsContent = false) {
-  call.attempts = (call.attempts ?? 0) + 1;
-  if (call.attempts > 1) {
-    call.span.setAttribute(ATTR_HTTP_REQUEST_RESEND_COUNT, call.attempts - 1);
+function recordAttempt(call2, method, url, recordsContent = false) {
+  call2.attempts = (call2.attempts ?? 0) + 1;
+  if (call2.attempts > 1) {
+    call2.span.setAttribute(ATTR_HTTP_REQUEST_RESEND_COUNT, call2.attempts - 1);
     return;
   }
-  call.span.setAttribute(ATTR_HTTP_REQUEST_METHOD, method);
+  call2.span.setAttribute(ATTR_HTTP_REQUEST_METHOD, method);
   try {
     const { protocol, host, pathname, search } = new URL(url);
-    const query2 = definedQuery(search.slice(1), call.queryParams, call.contentQueryParams);
-    call.span.setAttributes({
+    const query2 = definedQuery(search.slice(1), call2.queryParams, call2.contentQueryParams);
+    call2.span.setAttributes({
       [ATTR_URL_SCHEME]: protocol.slice(0, -1),
       [ATTR_URL_PATH]: pathname
     });
     if (query2?.content && !recordsContent) {
       return;
     }
-    call.span.setAttributes({
+    call2.span.setAttributes({
       ...query2 !== void 0 ? { [ATTR_URL_QUERY]: query2.value } : void 0,
       // With the recorded query, not the one sent.
       [ATTR_URL_FULL]: `${protocol}//${host}${pathname}${query2 !== void 0 ? `?${query2.value}` : ""}`
@@ -2463,8 +2463,8 @@ function endApiCallSpan(span, result) {
     span.end();
   }
 }
-function observeStream(stream, signal, observer) {
-  const iterate = stream[Symbol.asyncIterator];
+function observeStream(stream2, signal, observer) {
+  const iterate = stream2[Symbol.asyncIterator];
   let ended = false;
   const end = (how) => {
     if (ended)
@@ -2481,7 +2481,7 @@ function observeStream(stream, signal, observer) {
     return cancel();
   signal.addEventListener("abort", cancel, { once: true });
   let observed = false;
-  stream[Symbol.asyncIterator] = function() {
+  stream2[Symbol.asyncIterator] = function() {
     const source = iterate.call(this);
     if (observed)
       return source;
@@ -2521,13 +2521,13 @@ function observeStream(stream, signal, observer) {
     return iterator;
   };
 }
-function endApiCallSpanWhenStreamEnds(span, stream, props) {
+function endApiCallSpanWhenStreamEnds(span, stream2, props) {
   if (!span.isRecording())
     return;
   span.setAttribute(ATTR_HTTP_RESPONSE_STATUS_CODE, props.response.status);
   setResponseHeaderAttributes(span, props.response);
-  const isSSE = stream instanceof Stream;
-  observeStream(stream, props.controller.signal, {
+  const isSSE = stream2 instanceof Stream;
+  observeStream(stream2, props.controller.signal, {
     onEnd(end) {
       if (end.reason === "failed")
         setErrorStatus(span, end.error);
@@ -2567,7 +2567,7 @@ function setResponseHeaderAttributes(span, response) {
   }
 }
 function setErrorStatus(span, error, type) {
-  if (error instanceof APIUserAbortError || isAbortError(error)) {
+  if (error instanceof APIUserAbortError || isAbortError$1(error)) {
     return;
   }
   span.setStatus({ code: SpanStatusCode.ERROR });
@@ -2832,9 +2832,9 @@ const ATTR_ANTHROPIC_TOOL_RESULT_CONTENT = "anthropic.tool_result.content";
 const ATTR_ANTHROPIC_TOOLSET_NAME = "anthropic.toolset.name";
 const ATTR_ANTHROPIC_USAGE_COMPACTION_INPUT_TOKENS = "anthropic.usage.compaction.input_tokens";
 const ATTR_ANTHROPIC_USAGE_COMPACTION_OUTPUT_TOKENS = "anthropic.usage.compaction.output_tokens";
-function setMessageContentAttributes(call, body, output, limit2) {
-  const span = call.span;
-  const requestSize = call.requestContentSize;
+function setMessageContentAttributes(call2, body, output, limit2) {
+  const span = call2.span;
+  const requestSize = call2.requestContentSize;
   if (output !== void 0 && requestSize !== void 0) {
     const outputMessages = JSON.stringify([{ role: "assistant", parts: contentParts(output) }]);
     if (requestSize + 3 * outputMessages.length <= limit2 || requestSize + utf8Length(outputMessages) <= limit2) {
@@ -2850,7 +2850,7 @@ function setMessageContentAttributes(call, body, output, limit2) {
     [ATTR_GEN_AI_OUTPUT_MESSAGES]: output === void 0 ? void 0 : [{ role: "assistant", parts: contentParts(output) }]
   }, limit2);
   if (output === void 0) {
-    call.requestContentSize = size;
+    call2.requestContentSize = size;
   }
 }
 function contentParts(content) {
@@ -3145,65 +3145,65 @@ function sessionsCreateSpanAttributes(body) {
     return typeof id2 === "string" ? { [ATTR_GEN_AI_AGENT_ID]: id2 } : {};
   });
 }
-function recordMessagesCreateRequest(client, call, body) {
-  if (!call?.span.isRecording()) {
-    return call;
+function recordMessagesCreateRequest(client, call2, body) {
+  if (!call2?.span.isRecording()) {
+    return call2;
   }
   try {
     const { contentMode, maxContentBytes } = client.openTelemetry.traces;
     if (contentMode === "content") {
-      setMessageContentAttributes(call, body, void 0, maxContentBytes);
+      setMessageContentAttributes(call2, body, void 0, maxContentBytes);
     }
   } catch (problem) {
     loggerFor(client).debug("could not record the request on its span", problem);
   }
-  return call;
+  return call2;
 }
-function recordMessagesCreateResponse(client, call, body, data) {
-  if (!call?.span.isRecording() || data instanceof Stream) {
+function recordMessagesCreateResponse(client, call2, body, data) {
+  if (!call2?.span.isRecording() || data instanceof Stream) {
     return;
   }
   try {
-    setUsageSumAttributes(call.span, data.usage, true);
+    setUsageSumAttributes(call2.span, data.usage, true);
     const { contentMode, maxContentBytes } = client.openTelemetry.traces;
     if (contentMode === "content") {
-      setMessageContentAttributes(call, body, data.content, maxContentBytes);
+      setMessageContentAttributes(call2, body, data.content, maxContentBytes);
     }
   } catch (problem) {
     loggerFor(client).debug("could not record the response on its span", problem);
   }
 }
-function recordStreamedMessageContent(client, call, body, message) {
-  if (!call.span.isRecording() || client.openTelemetry.traces.contentMode !== "content") {
+function recordStreamedMessageContent(client, call2, body, message) {
+  if (!call2.span.isRecording() || client.openTelemetry.traces.contentMode !== "content") {
     return;
   }
   try {
-    setMessageContentAttributes(call, body, message.content, client.openTelemetry.traces.maxContentBytes);
+    setMessageContentAttributes(call2, body, message.content, client.openTelemetry.traces.maxContentBytes);
   } catch (problem) {
     loggerFor(client).debug("could not record the streamed message on its span", problem);
   }
 }
-function endAnthropicApiCallSpanWhenStreamEnds(client, span, stream, props) {
-  if (props.options.__span?.name === "anthropic.messages.create" && stream instanceof Stream) {
-    endMessagesCreateSpanWhenStreamEnds(client, span, stream, props);
+function endAnthropicApiCallSpanWhenStreamEnds(client, span, stream2, props) {
+  if (props.options.__span?.name === "anthropic.messages.create" && stream2 instanceof Stream) {
+    endMessagesCreateSpanWhenStreamEnds(client, span, stream2, props);
   } else {
-    endApiCallSpanWhenStreamEnds(span, stream, props);
+    endApiCallSpanWhenStreamEnds(span, stream2, props);
   }
 }
-function endMessagesCreateSpanWhenStreamEnds(client, span, stream, props) {
+function endMessagesCreateSpanWhenStreamEnds(client, span, stream2, props) {
   if (!span.isRecording()) {
     return;
   }
   span.setAttribute(ATTR_HTTP_RESPONSE_STATUS_CODE, props.response.status);
   setResponseHeaderAttributes(span, props.response);
-  const call = props.options.__span;
-  const startTime = call?.startTime;
+  const call2 = props.options.__span;
+  const startTime = call2?.startTime;
   let message;
   let usage;
   let sawDelta = false;
   let sawMessageDelta = false;
   let sawStop = false;
-  observeStream(stream, props.controller.signal, {
+  observeStream(stream2, props.controller.signal, {
     onItem(event) {
       try {
         switch (event.type) {
@@ -3211,7 +3211,7 @@ function endMessagesCreateSpanWhenStreamEnds(client, span, stream, props) {
             const atStart = { ...event.message };
             usage = { ...event.message.usage };
             message = {};
-            for (const [, [name2]] of SPAN_ATTRIBUTES[call?.name ?? ""]?.response ?? []) {
+            for (const [, [name2]] of SPAN_ATTRIBUTES[call2?.name ?? ""]?.response ?? []) {
               if (name2 !== void 0 && name2 !== "usage") {
                 message[name2] = atStart[name2];
               }
@@ -3260,7 +3260,7 @@ function endMessagesCreateSpanWhenStreamEnds(client, span, stream, props) {
     },
     onEnd(end) {
       try {
-        if (message && usage && call) {
+        if (message && usage && call2) {
           const complete = sawMessageDelta || sawStop;
           let response = { ...message, usage };
           if (!complete) {
@@ -3268,15 +3268,15 @@ function endMessagesCreateSpanWhenStreamEnds(client, span, stream, props) {
               response = without(response, path2);
             }
           }
-          setResponseAttributes(span, call.name, response);
+          setResponseAttributes(span, call2.name, response);
           setUsageSumAttributes(span, usage, complete);
         }
       } catch (problem) {
         loggerFor(client).debug("could not record the stream on its span", problem);
       }
-      const failure = call?.failure;
-      if (!sawStop && call?.streamed && failure === void 0) {
-        recordStreamedMessageContent(client, call, call.streamed.body, call.streamed.message);
+      const failure = call2?.failure;
+      if (!sawStop && call2?.streamed && failure === void 0) {
+        recordStreamedMessageContent(client, call2, call2.streamed.body, call2.streamed.message);
       }
       if (end.reason === "failed") {
         setErrorStatus(span, end.error);
@@ -3572,11 +3572,11 @@ var APIPromise = /* @__PURE__ */ (() => {
      * when the parse returns a streamed body, when the application has read that stream.
      */
     async parseResponseTraced(props) {
-      const call = props.options.__span;
-      if (!call) {
+      const call2 = props.options.__span;
+      if (!call2) {
         return this.parseResponseRetrying(props);
       }
-      const { span } = call;
+      const { span } = call2;
       let data;
       try {
         data = await this.parseResponseRetrying(props);
@@ -3586,7 +3586,7 @@ var APIPromise = /* @__PURE__ */ (() => {
         throw error;
       }
       const result = { status: "success", ...props, data };
-      guardTracing(__classPrivateFieldGet$1(this, _APIPromise_client, "f"), () => setCreatedIDAttribute(call, data));
+      guardTracing(__classPrivateFieldGet$1(this, _APIPromise_client, "f"), () => setCreatedIDAttribute(call2, data));
       if (props.options.stream && isAsyncIterable(data)) {
         guardTracing(__classPrivateFieldGet$1(this, _APIPromise_client, "f"), () => endAnthropicApiCallSpanWhenStreamEnds(__classPrivateFieldGet$1(this, _APIPromise_client, "f"), span, data, props));
       } else {
@@ -3611,7 +3611,7 @@ function isRetryableError(err) {
   const seen2 = /* @__PURE__ */ new Set();
   while (typeof err === "object" && err !== null && !seen2.has(err)) {
     seen2.add(err);
-    if (isFetchOriginError(err) || isAbortError(err) || err instanceof APIConnectionError || err instanceof RetryableError) {
+    if (isFetchOriginError(err) || isAbortError$1(err) || err instanceof APIConnectionError || err instanceof RetryableError) {
       return true;
     }
     err = err.cause;
@@ -3728,7 +3728,7 @@ const hex_table = /* @__PURE__ */ (() => {
   return array;
 })();
 const limit$1 = 1024;
-const encode$1 = (str, _defaultEncoder, charset, _kind, format) => {
+const encode$2 = (str, _defaultEncoder, charset, _kind, format) => {
   if (str.length === 0) {
     return str;
   }
@@ -3822,7 +3822,7 @@ const defaults = {
   delimiter: "&",
   encode: true,
   encodeDotInKeys: false,
-  encoder: encode$1,
+  encoder: encode$2,
   encodeValuesOnly: false,
   format: default_format,
   formatter: default_formatter,
@@ -5588,14 +5588,14 @@ var Coder = (
 );
 base64$2.Coder = Coder;
 var stdCoder = new Coder();
-function encode(data) {
+function encode$1(data) {
   return stdCoder.encode(data);
 }
-base64$2.encode = encode;
-function decode(s2) {
+base64$2.encode = encode$1;
+function decode$1(s2) {
   return stdCoder.decode(s2);
 }
-base64$2.decode = decode;
+base64$2.decode = decode$1;
 var URLSafeCoder = (
   /** @class */
   function(_super) {
@@ -7346,7 +7346,7 @@ var SessionRun = /* @__PURE__ */ (() => {
       __classPrivateFieldSet(this, _SessionRun_log, sessionLog(runner));
       __classPrivateFieldSet(this, _SessionRun_tools, new Map(runner.tools.map((tool) => [toolName(tool), tool])));
       __classPrivateFieldSet(this, _SessionRun_running, new RunningCalls(options.maxConcurrentCalls, __classPrivateFieldGet$1(this, _SessionRun_stopping, "f").signal, {
-        concurrencyGroupOf: (call) => __classPrivateFieldGet$1(this, _SessionRun_view, "f").concurrencyGroupOf(call),
+        concurrencyGroupOf: (call2) => __classPrivateFieldGet$1(this, _SessionRun_view, "f").concurrencyGroupOf(call2),
         afterEach: () => __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_actOnView).call(this),
         onCrash: () => __classPrivateFieldGet$1(this, _SessionRun_stopping, "f").abort()
       }));
@@ -7381,7 +7381,7 @@ var SessionRun = /* @__PURE__ */ (() => {
       return read.finally(() => clearTimeout(timer));
     };
     try {
-      const stream = await inTime(sessions.events.stream(sessionId, {}, options));
+      const stream2 = await inTime(sessions.events.stream(sessionId, {}, options));
       const readsBegan = performance.now();
       const session = checkJSON(await inTime(sessions.retrieve(sessionId, {}, options)));
       const view = __classPrivateFieldGet$1(this, _SessionRun_view, "f").withoutEvents(session);
@@ -7400,7 +7400,7 @@ var SessionRun = /* @__PURE__ */ (() => {
       __classPrivateFieldSet(this, _SessionRun_view, view, "f");
       __classPrivateFieldSet(this, _SessionRun_connected, true, "f");
       __classPrivateFieldGet$1(this, _SessionRun_countdown, "f").abortAtEnd(connection);
-      await __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_readStream).call(this, stream, readsBegan, session.status === "idle");
+      await __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_readStream).call(this, stream2, readsBegan, session.status === "idle");
     } catch (e) {
       if (isFatal4xx(e)) {
         __classPrivateFieldGet$1(this, _SessionRun_log, "f").call(this, "error", "reading the session failed permanently", { error: String(e) });
@@ -7417,7 +7417,7 @@ var SessionRun = /* @__PURE__ */ (() => {
       detach();
       connection.abort();
     }
-  }, _SessionRun_readStream = async function _SessionRun_readStream2(stream, readsBegan, idleWhenRead) {
+  }, _SessionRun_readStream = async function _SessionRun_readStream2(stream2, readsBegan, idleWhenRead) {
     __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_actOnView).call(this);
     if (__classPrivateFieldGet$1(this, _SessionRun_countdown, "f").endedBy(readsBegan)) {
       const fields = { max_idle_ms: __classPrivateFieldGet$1(this, _SessionRun_options, "f").runner.maxIdleMs };
@@ -7425,7 +7425,7 @@ var SessionRun = /* @__PURE__ */ (() => {
     }
     if (idleWhenRead)
       __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_reportIdle).call(this);
-    for await (const ev of stream) {
+    for await (const ev of stream2) {
       __classPrivateFieldSet(this, _SessionRun_reconnectDelayMs, STREAM_BACKOFF_START_MS);
       __classPrivateFieldGet$1(this, _SessionRun_view, "f").apply(ev);
       if (__classPrivateFieldGet$1(this, _SessionRun_view, "f").ended)
@@ -7464,41 +7464,41 @@ var SessionRun = /* @__PURE__ */ (() => {
     __classPrivateFieldGet$1(this, _SessionRun_running, "f").abortToolsIf((callId) => __classPrivateFieldGet$1(this, _SessionRun_view, "f").isResolved(callId));
     __classPrivateFieldGet$1(this, _SessionRun_threadSignals, "f").abortIf((thread) => __classPrivateFieldGet$1(this, _SessionRun_view, "f").hasTerminated(thread) && !__classPrivateFieldGet$1(this, _SessionRun_running, "f").has(thread));
     __classPrivateFieldGet$1(this, _SessionRun_countdown, "f").countFrom(__classPrivateFieldGet$1(this, _SessionRun_running, "f").size === 0 ? __classPrivateFieldGet$1(this, _SessionRun_view, "f").idleSince : void 0);
-  }, _SessionRun_runCall = async function _SessionRun_runCall2(call, tool, confirmation, signal) {
+  }, _SessionRun_runCall = async function _SessionRun_runCall2(call2, tool, confirmation, signal) {
     await sleep$1(0);
     if (__classPrivateFieldGet$1(this, _SessionRun_stopping, "f").signal.aborted || signal.aborted)
       return;
-    if (__classPrivateFieldGet$1(this, _SessionRun_handled, "f").has(call.id) || !__classPrivateFieldGet$1(this, _SessionRun_view, "f").isWaitingOn(call.id))
+    if (__classPrivateFieldGet$1(this, _SessionRun_handled, "f").has(call2.id) || !__classPrivateFieldGet$1(this, _SessionRun_view, "f").isWaitingOn(call2.id))
       return;
-    __classPrivateFieldGet$1(this, _SessionRun_handled, "f").add(call.id);
-    const conversationId = __classPrivateFieldGet$1(this, _SessionRun_options, "f").requestOptions?.openTelemetry?.conversationId ?? threadOf(call) ?? __classPrivateFieldGet$1(this, _SessionRun_view, "f").primaryThreadId;
-    const result = await __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_execute).call(this, call, tool, conversationId, signal);
-    if (__classPrivateFieldGet$1(this, _SessionRun_view, "f").hasTerminated(threadOf(call))) {
-      __classPrivateFieldGet$1(this, _SessionRun_log, "f").call(this, "info", "thread terminated; not posting the result", { tool_use_id: call.id });
-      __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_yield).call(this, call, confirmation, { result, posted: false });
+    __classPrivateFieldGet$1(this, _SessionRun_handled, "f").add(call2.id);
+    const conversationId = __classPrivateFieldGet$1(this, _SessionRun_options, "f").requestOptions?.openTelemetry?.conversationId ?? threadOf(call2) ?? __classPrivateFieldGet$1(this, _SessionRun_view, "f").primaryThreadId;
+    const result = await __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_execute).call(this, call2, tool, conversationId, signal);
+    if (__classPrivateFieldGet$1(this, _SessionRun_view, "f").hasTerminated(threadOf(call2))) {
+      __classPrivateFieldGet$1(this, _SessionRun_log, "f").call(this, "info", "thread terminated; not posting the result", { tool_use_id: call2.id });
+      __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_yield).call(this, call2, confirmation, { result, posted: false });
     } else {
-      __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_yield).call(this, call, confirmation, await __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_post).call(this, call, result, conversationId));
+      __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_yield).call(this, call2, confirmation, await __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_post).call(this, call2, result, conversationId));
     }
     __classPrivateFieldGet$1(this, _SessionRun_countdown, "f").recordActivity();
-  }, _SessionRun_execute = async function _SessionRun_execute2(call, tool, conversationId, signal) {
+  }, _SessionRun_execute = async function _SessionRun_execute2(call2, tool, conversationId, signal) {
     const { runner } = __classPrivateFieldGet$1(this, _SessionRun_options, "f");
-    __classPrivateFieldGet$1(this, _SessionRun_log, "f").call(this, "info", "executing tool", { tool: call.name, tool_use_id: call.id });
+    __classPrivateFieldGet$1(this, _SessionRun_log, "f").call(this, "info", "executing tool", { tool: call2.name, tool_use_id: call2.id });
     const spanOptions = {
       signal,
       conversationId,
       sessionID: runner.sessionId,
       parentContext: __classPrivateFieldGet$1(this, _SessionRun_otelContext, "f")
     };
-    const { sent, isError } = await withToolUseSpan(runner.client, tool, call, spanOptions, async () => {
-      const { content, sent: sent2, isError: isError2 } = toSendable(call, await __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_callTool).call(this, tool, call, signal));
+    const { sent, isError } = await withToolUseSpan(runner.client, tool, call2, spanOptions, async () => {
+      const { content, sent: sent2, isError: isError2 } = toSendable(call2, await __classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_callTool).call(this, tool, call2, signal));
       const recorded = !runner.client._tracer ? sent2 : sent2.map((block, i) => {
         const original = typeof content === "string" ? void 0 : content[i];
         return original && original.type !== "text" && block.type === "text" ? original : block;
       });
       return { sent: sent2, content: recorded, isError: isError2 };
     });
-    return buildResultEvent(call, sent, isError);
-  }, _SessionRun_callTool = async function _SessionRun_callTool2(tool, call, signal) {
+    return buildResultEvent(call2, sent, isError);
+  }, _SessionRun_callTool = async function _SessionRun_callTool2(tool, call2, signal) {
     const toolCtrl = new AbortController();
     const waiting = new AbortController();
     const unlink = [
@@ -7511,31 +7511,31 @@ var SessionRun = /* @__PURE__ */ (() => {
       toolCtrl.abort();
     }, TOOL_TIMEOUT_MS);
     const { sessionId, _worker: worker } = __classPrivateFieldGet$1(this, _SessionRun_options, "f").runner;
-    const thread = threadOf(call);
+    const thread = threadOf(call2);
     try {
       const runContext = {
-        toolUse: call,
-        toolUseBlock: call,
+        toolUse: call2,
+        toolUseBlock: call2,
         signal: toolCtrl.signal,
         _sessionThread: { key: `${sessionId}/${thread ?? ""}`, signal: __classPrivateFieldGet$1(this, _SessionRun_threadSignals, "f").of(thread) }
       };
       const outcome = await Promise.race([
-        runRunnableTool(tool, { ...call.input }, runContext),
+        runRunnableTool(tool, { ...call2.input }, runContext),
         sleep$1(TOOL_TIMEOUT_MS + TOOL_RETURN_TIMEOUT_MS, waiting.signal).then(() => void 0)
       ]);
       if (!timedOut && outcome && !(outcome.isError && toolCtrl.signal.aborted))
         return outcome;
       await worker?.onCallStopped();
       if (timedOut)
-        return { content: `tool '${call.name}' timed out`, isError: true };
-      const content = `tool '${call.name}' was stopped, and may have already done some or all of its work`;
+        return { content: `tool '${call2.name}' timed out`, isError: true };
+      const content = `tool '${call2.name}' was stopped, and may have already done some or all of its work`;
       return { content, isError: true };
     } finally {
       clearTimeout(timer);
       waiting.abort();
       unlink.forEach((cleanup) => cleanup());
     }
-  }, _SessionRun_post = function _SessionRun_post2(call, result, conversationId) {
+  }, _SessionRun_post = function _SessionRun_post2(call2, result, conversationId) {
     const { runner } = __classPrivateFieldGet$1(this, _SessionRun_options, "f");
     const abandoned = new AbortController();
     const unlink = [
@@ -7543,7 +7543,7 @@ var SessionRun = /* @__PURE__ */ (() => {
       linkAbort(runner._worker?.leaseLost, abandoned)
     ];
     const poster = new ResultPoster({
-      call,
+      call: call2,
       send: (event, signal) => {
         const options = { ...__classPrivateFieldGet$1(this, _SessionRun_instances, "m", _SessionRun_requestOptions).call(this, signal), openTelemetry: { conversationId } };
         return runner.client.beta.sessions.events.send(runner.sessionId, { events: [event] }, options);
@@ -7595,8 +7595,8 @@ var SessionView = /* @__PURE__ */ (() => {
     }
     /** Whether the session no longer accepts a result for a call that was read. */
     isResolved(callId) {
-      const call = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(callId);
-      return !call || !!call.threadStopReason && call.threadStopReason !== "retries_exhausted";
+      const call2 = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(callId);
+      return !call2 || !!call2.threadStopReason && call2.threadStopReason !== "retries_exhausted";
     }
     /** Late input can make a terminated thread run again. */
     hasTerminated(thread) {
@@ -7614,32 +7614,32 @@ var SessionView = /* @__PURE__ */ (() => {
       const thread = threadOf(event);
       if (__classPrivateFieldGet$1(this, _SessionView_asyncTools, "f") || !__classPrivateFieldGet$1(this, _SessionView_instances, "m", _SessionView_sendsStatus).call(this, thread))
         return false;
-      const call = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(event.id);
+      const call2 = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(event.id);
       for (const earlier of __classPrivateFieldGet$1(this, _SessionView_calls, "f").values()) {
-        if (earlier === call)
+        if (earlier === call2)
           break;
-        if (earlier.isUnanswered(thread, tools) && earlier.listedAt >= call.listedAt)
+        if (earlier.isUnanswered(thread, tools) && earlier.listedAt >= call2.listedAt)
           return true;
       }
       return false;
     }
     /** Oldest first. */
     *allowedOrDeniedCalls() {
-      for (const call of __classPrivateFieldGet$1(this, _SessionView_calls, "f").values()) {
-        const { event, confirmation } = call;
+      for (const call2 of __classPrivateFieldGet$1(this, _SessionView_calls, "f").values()) {
+        const { event, confirmation } = call2;
         if (!event || this.hasTerminated(threadOf(event)))
           continue;
-        if (call.isDenied()) {
+        if (call2.isDenied()) {
           yield { event, confirmation: "deny" };
-        } else if (call.isWaitedOn() && !call.isUnconfirmed()) {
+        } else if (call2.isWaitedOn() && !call2.isUnconfirmed()) {
           yield { event, confirmation };
         }
       }
     }
     *unconfirmedCalls() {
-      for (const call of __classPrivateFieldGet$1(this, _SessionView_calls, "f").values()) {
-        if (call.event && call.isWaitedOn() && call.isUnconfirmed())
-          yield call.event;
+      for (const call2 of __classPrivateFieldGet$1(this, _SessionView_calls, "f").values()) {
+        if (call2.event && call2.isWaitedOn() && call2.isUnconfirmed())
+          yield call2.event;
       }
     }
     apply(ev) {
@@ -7657,8 +7657,8 @@ var SessionView = /* @__PURE__ */ (() => {
         case "user.custom_tool_result":
           return __classPrivateFieldGet$1(this, _SessionView_instances, "m", _SessionView_applyResult).call(this, ev.custom_tool_use_id);
         case "user.tool_confirmation":
-          for (const call of __classPrivateFieldGet$1(this, _SessionView_instances, "m", _SessionView_callsAmong).call(this, [ev.tool_use_id])) {
-            call.confirmation ?? (call.confirmation = ev.result === "allow" ? "allow" : "deny");
+          for (const call2 of __classPrivateFieldGet$1(this, _SessionView_instances, "m", _SessionView_callsAmong).call(this, [ev.tool_use_id])) {
+            call2.confirmation ?? (call2.confirmation = ev.result === "allow" ? "allow" : "deny");
           }
           return;
         case "session.status_terminated":
@@ -7681,12 +7681,12 @@ var SessionView = /* @__PURE__ */ (() => {
     }
   }
   _SessionView_terminated = /* @__PURE__ */ new WeakMap(), _SessionView_seenBefore = /* @__PURE__ */ new WeakMap(), _SessionView_seenAt = /* @__PURE__ */ new WeakMap(), _SessionView_calls = /* @__PURE__ */ new WeakMap(), _SessionView_asyncTools = /* @__PURE__ */ new WeakMap(), _SessionView_instances = /* @__PURE__ */ new WeakSet(), _SessionView_applyCall = function _SessionView_applyCall2(ev) {
-    const call = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(ev.id) ?? new TrackedCall();
+    const call2 = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(ev.id) ?? new TrackedCall();
     __classPrivateFieldGet$1(this, _SessionView_calls, "f").delete(ev.id);
-    __classPrivateFieldGet$1(this, _SessionView_calls, "f").set(ev.id, call);
-    call.event = ev;
+    __classPrivateFieldGet$1(this, _SessionView_calls, "f").set(ev.id, call2);
+    call2.event = ev;
     if (threadOf(ev) || ev.evaluated_permission)
-      call.sessionWaits = true;
+      call2.sessionWaits = true;
   }, _SessionView_applyResult = function _SessionView_applyResult2(callId) {
     if (!__classPrivateFieldGet$1(this, _SessionView_calls, "f").get(callId)?.isDenied())
       __classPrivateFieldGet$1(this, _SessionView_calls, "f").delete(callId);
@@ -7697,8 +7697,8 @@ var SessionView = /* @__PURE__ */ (() => {
       return;
     }
     this.idleSince = seenAt;
-    for (const call of __classPrivateFieldGet$1(this, _SessionView_calls, "f").values()) {
-      call.sessionWaits = ev.stop_reason.type === "retries_exhausted" && call.sessionWaits === true;
+    for (const call2 of __classPrivateFieldGet$1(this, _SessionView_calls, "f").values()) {
+      call2.sessionWaits = ev.stop_reason.type === "retries_exhausted" && call2.sessionWaits === true;
     }
   }, _SessionView_sendsStatus = function _SessionView_sendsStatus2(thread) {
     return !thread || __classPrivateFieldGet$1(this, _SessionView_terminated, "f").has(thread);
@@ -7709,28 +7709,28 @@ var SessionView = /* @__PURE__ */ (() => {
     if (this.idleSince !== void 0)
       this.idleSince = Math.max(this.idleSince, seenAt);
     const stopReason = ev.type === "session.thread_status_idle" ? ev.stop_reason.type : ev.type;
-    for (const call of __classPrivateFieldGet$1(this, _SessionView_calls, "f").values()) {
-      if (call.event?.session_thread_id === ev.session_thread_id)
-        call.threadStopReason = stopReason;
+    for (const call2 of __classPrivateFieldGet$1(this, _SessionView_calls, "f").values()) {
+      if (call2.event?.session_thread_id === ev.session_thread_id)
+        call2.threadStopReason = stopReason;
     }
     if (ev.type === "session.thread_status_idle" && ev.stop_reason.type === "requires_action") {
-      for (const call of __classPrivateFieldGet$1(this, _SessionView_instances, "m", _SessionView_applyListed).call(this, ev.stop_reason.event_ids))
-        call.threadStopReason = void 0;
+      for (const call2 of __classPrivateFieldGet$1(this, _SessionView_instances, "m", _SessionView_applyListed).call(this, ev.stop_reason.event_ids))
+        call2.threadStopReason = void 0;
     }
   }, _SessionView_applyListed = function _SessionView_applyListed2(ids) {
     const calls = [...__classPrivateFieldGet$1(this, _SessionView_instances, "m", _SessionView_callsAmong).call(this, ids)];
-    for (const call of calls) {
-      call.sessionWaits = true;
-      call.listedAt = __classPrivateFieldGet$1(this, _SessionView_seenAt, "f").size;
+    for (const call2 of calls) {
+      call2.sessionWaits = true;
+      call2.listedAt = __classPrivateFieldGet$1(this, _SessionView_seenAt, "f").size;
     }
     return calls;
   }, _SessionView_callsAmong = function* _SessionView_callsAmong2(ids) {
     for (const id2 of ids) {
-      let call = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(id2);
-      if (!call && !__classPrivateFieldGet$1(this, _SessionView_seenAt, "f").has(id2))
-        __classPrivateFieldGet$1(this, _SessionView_calls, "f").set(id2, call = new TrackedCall());
-      if (call)
-        yield call;
+      let call2 = __classPrivateFieldGet$1(this, _SessionView_calls, "f").get(id2);
+      if (!call2 && !__classPrivateFieldGet$1(this, _SessionView_seenAt, "f").has(id2))
+        __classPrivateFieldGet$1(this, _SessionView_calls, "f").set(id2, call2 = new TrackedCall());
+      if (call2)
+        yield call2;
     }
   };
   return SessionView2;
@@ -7756,8 +7756,8 @@ class TrackedCall {
     return !this.isDenied() && (this.sessionWaits === void 0 || this.isWaitedOn() && this.isUnconfirmed());
   }
 }
-function threadOf(call) {
-  return call.session_thread_id || void 0;
+function threadOf(call2) {
+  return call2.session_thread_id || void 0;
 }
 var RunningCalls = /* @__PURE__ */ (() => {
   class RunningCalls2 {
@@ -7773,25 +7773,25 @@ var RunningCalls = /* @__PURE__ */ (() => {
       return __classPrivateFieldGet$1(this, _RunningCalls_calls, "f").size;
     }
     has(thread) {
-      return [...__classPrivateFieldGet$1(this, _RunningCalls_calls, "f").keys()].some((call) => threadOf(call) === thread);
+      return [...__classPrivateFieldGet$1(this, _RunningCalls_calls, "f").keys()].some((call2) => threadOf(call2) === thread);
     }
-    tryStart(call, run2) {
+    tryStart(call2, run2) {
       if (this.size >= __classPrivateFieldGet$1(this, _RunningCalls_limit, "f"))
         return;
       const { concurrencyGroupOf } = __classPrivateFieldGet$1(this, _RunningCalls_hooks, "f");
-      if ([...__classPrivateFieldGet$1(this, _RunningCalls_calls, "f").keys()].some((running2) => concurrencyGroupOf(running2) === concurrencyGroupOf(call)))
+      if ([...__classPrivateFieldGet$1(this, _RunningCalls_calls, "f").keys()].some((running2) => concurrencyGroupOf(running2) === concurrencyGroupOf(call2)))
         return;
       const controller = new AbortController();
       const finished = run2(controller.signal).then(() => {
-        __classPrivateFieldGet$1(this, _RunningCalls_calls, "f").delete(call);
+        __classPrivateFieldGet$1(this, _RunningCalls_calls, "f").delete(call2);
         __classPrivateFieldGet$1(this, _RunningCalls_hooks, "f").afterEach();
       });
       finished.catch(__classPrivateFieldGet$1(this, _RunningCalls_hooks, "f").onCrash);
-      __classPrivateFieldGet$1(this, _RunningCalls_calls, "f").set(call, { controller, finished });
+      __classPrivateFieldGet$1(this, _RunningCalls_calls, "f").set(call2, { controller, finished });
     }
     abortToolsIf(condition) {
-      for (const [call, { controller }] of __classPrivateFieldGet$1(this, _RunningCalls_calls, "f")) {
-        if (condition(call.id))
+      for (const [call2, { controller }] of __classPrivateFieldGet$1(this, _RunningCalls_calls, "f")) {
+        if (condition(call2.id))
           controller.abort();
       }
     }
@@ -7868,23 +7868,23 @@ var ResultPoster = /* @__PURE__ */ (() => {
       __classPrivateFieldSet(this, _ResultPoster_options, options);
     }
     async post(result) {
-      const { call, log } = __classPrivateFieldGet$1(this, _ResultPoster_options, "f");
+      const { call: call2, log } = __classPrivateFieldGet$1(this, _ResultPoster_options, "f");
       const failure = await __classPrivateFieldGet$1(this, _ResultPoster_instances, "m", _ResultPoster_send).call(this, result);
       if (!failure)
         return { result, posted: true };
       if (failure instanceof APIError && (failure.status === 400 || failure.status === 413)) {
-        const text = `The API refused the result of tool '${call.name}': ${failure.message}`;
-        const errorResult = buildResultEvent(call, [{ type: "text", text }], true);
+        const text = `The API refused the result of tool '${call2.name}': ${failure.message}`;
+        const errorResult = buildResultEvent(call2, [{ type: "text", text }], true);
         if (!await __classPrivateFieldGet$1(this, _ResultPoster_instances, "m", _ResultPoster_send).call(this, errorResult))
           return { result: errorResult, posted: true };
       }
-      log("error", "failed to send tool result", { tool_use_id: call.id });
+      log("error", "failed to send tool result", { tool_use_id: call2.id });
       return { result, posted: false };
     }
   }
   _ResultPoster_options = /* @__PURE__ */ new WeakMap(), _ResultPoster_beganAt = /* @__PURE__ */ new WeakMap(), _ResultPoster_attempts = /* @__PURE__ */ new WeakMap(), _ResultPoster_instances = /* @__PURE__ */ new WeakSet(), _ResultPoster_send = async function _ResultPoster_send2(result) {
     var _a2, _b;
-    const { call, send, abandoned, log } = __classPrivateFieldGet$1(this, _ResultPoster_options, "f");
+    const { call: call2, send, abandoned, log } = __classPrivateFieldGet$1(this, _ResultPoster_options, "f");
     while (true) {
       const attempt = (__classPrivateFieldSet(this, _ResultPoster_attempts, (_b = __classPrivateFieldGet$1(this, _ResultPoster_attempts, "f"), _a2 = _b++, _b)), _a2);
       try {
@@ -7892,7 +7892,7 @@ var ResultPoster = /* @__PURE__ */ (() => {
         checkJSON(await withDeadline(timeoutMs, (signal) => send(result, signal), abandoned));
         return void 0;
       } catch (e) {
-        log("warn", "tool result send failed", { tool_use_id: call.id, error: String(e) });
+        log("warn", "tool result send failed", { tool_use_id: call2.id, error: String(e) });
         if (isFatal4xx(e) || !await __classPrivateFieldGet$1(this, _ResultPoster_instances, "m", _ResultPoster_waitToRetry).call(this, attempt))
           return castToError(e);
       }
@@ -7919,14 +7919,14 @@ function buildResultEvent(ev, content, isError) {
   }
   return { type: "user.tool_result", tool_use_id: ev.id, is_error: isError, content };
 }
-function toSendable(call, outcome) {
+function toSendable(call2, outcome) {
   const content = outcome.content ?? "";
   try {
     const sent = toSessionContent(content);
     JSON.stringify(sent);
     return { ...outcome, content, sent };
   } catch {
-    const text = `tool '${call.name}' returned neither a string nor content blocks`;
+    const text = `tool '${call2.name}' returned neither a string nor content blocks`;
     return { content: text, isError: true, sent: toSessionContent(text) };
   }
 }
@@ -10200,7 +10200,7 @@ var BetaMessageStream = /* @__PURE__ */ (() => {
         if (__classPrivateFieldGet$1(this, _BetaMessageStream_span, "f")) {
           __classPrivateFieldGet$1(this, _BetaMessageStream_span, "f").streamed = void 0;
         }
-        if (isAbortError(error)) {
+        if (isAbortError$1(error)) {
           error = new APIUserAbortError();
         }
         if (error instanceof APIUserAbortError) {
@@ -10272,9 +10272,9 @@ var BetaMessageStream = /* @__PURE__ */ (() => {
      * Note that messages sent to the model do not appear in `.on('message')`
      * in this context.
      */
-    static fromReadableStream(stream) {
+    static fromReadableStream(stream2) {
       const runner = new BetaMessageStream2(null);
-      runner._run(() => runner._fromReadableStream(stream));
+      runner._run(() => runner._fromReadableStream(stream2));
       return runner;
     }
     static createMessage(messages, params, options, { logger: logger2, client } = {}) {
@@ -10299,11 +10299,11 @@ var BetaMessageStream = /* @__PURE__ */ (() => {
       }
       const client = __classPrivateFieldGet$1(this, _BetaMessageStream_client, "f");
       __classPrivateFieldSet(this, _BetaMessageStream_client, void 0);
-      const send = (body, options2) => create(body, options2)._thenUnwrap((stream, { options: sent }) => {
+      const send = (body, options2) => create(body, options2)._thenUnwrap((stream2, { options: sent }) => {
         __classPrivateFieldSet(this, _BetaMessageStream_client, client);
         __classPrivateFieldSet(this, _BetaMessageStream_span, sent.__span);
         __classPrivateFieldSet(this, _BetaMessageStream_spanBody, sent.body);
-        return stream;
+        return stream2;
       });
       this._run(() => this._createMessage(send, { ...params, stream: true }, options).finally(onRequestEnd));
     }
@@ -10334,17 +10334,17 @@ var BetaMessageStream = /* @__PURE__ */ (() => {
       try {
         __classPrivateFieldGet$1(this, _BetaMessageStream_instances, "m", _BetaMessageStream_beginRequest).call(this);
         __classPrivateFieldSet(this, _BetaMessageStream_span, options?.__span ?? (__classPrivateFieldGet$1(this, _BetaMessageStream_client, "f") && startMessagesStreamSpan$1(__classPrivateFieldGet$1(this, _BetaMessageStream_client, "f"), params, options)), "f");
-        const { response, data: stream } = await create({ ...params, stream: true }, { ...options, __span: __classPrivateFieldGet$1(this, _BetaMessageStream_span, "f"), signal: this.controller.signal }).withResponse();
+        const { response, data: stream2 } = await create({ ...params, stream: true }, { ...options, __span: __classPrivateFieldGet$1(this, _BetaMessageStream_span, "f"), signal: this.controller.signal }).withResponse();
         try {
           this._connected(response);
         } catch (error) {
           if (__classPrivateFieldGet$1(this, _BetaMessageStream_span, "f")) {
             __classPrivateFieldGet$1(this, _BetaMessageStream_span, "f").failure = error;
           }
-          stream.controller.abort();
+          stream2.controller.abort();
           throw error;
         }
-        for await (const event of stream) {
+        for await (const event of stream2) {
           try {
             __classPrivateFieldGet$1(this, _BetaMessageStream_instances, "m", _BetaMessageStream_addStreamEvent).call(this, event);
           } catch (error) {
@@ -10354,7 +10354,7 @@ var BetaMessageStream = /* @__PURE__ */ (() => {
             throw error;
           }
         }
-        if (stream.controller.signal?.aborted) {
+        if (stream2.controller.signal?.aborted) {
           throw new APIUserAbortError();
         }
         __classPrivateFieldGet$1(this, _BetaMessageStream_instances, "m", _BetaMessageStream_endRequest).call(this);
@@ -10523,11 +10523,11 @@ var BetaMessageStream = /* @__PURE__ */ (() => {
       try {
         __classPrivateFieldGet$1(this, _BetaMessageStream_instances, "m", _BetaMessageStream_beginRequest).call(this);
         this._connected(null);
-        const stream = Stream.fromReadableStream(readableStream, this.controller);
-        for await (const event of stream) {
+        const stream2 = Stream.fromReadableStream(readableStream, this.controller);
+        for await (const event of stream2) {
           __classPrivateFieldGet$1(this, _BetaMessageStream_instances, "m", _BetaMessageStream_addStreamEvent).call(this, event);
         }
-        if (stream.controller.signal?.aborted) {
+        if (stream2.controller.signal?.aborted) {
           throw new APIUserAbortError();
         }
         __classPrivateFieldGet$1(this, _BetaMessageStream_instances, "m", _BetaMessageStream_endRequest).call(this);
@@ -10836,8 +10836,8 @@ var BetaMessageStream = /* @__PURE__ */ (() => {
       };
     }
     toReadableStream() {
-      const stream = new Stream(this[Symbol.asyncIterator].bind(this), this.controller);
-      return stream.toReadableStream();
+      const stream2 = new Stream(this[Symbol.asyncIterator].bind(this), this.controller);
+      return stream2.toReadableStream();
     }
   }
   return BetaMessageStream2;
@@ -22040,7 +22040,7 @@ var ThreadState = /* @__PURE__ */ (() => {
      * The `create()` arguments of `turn` except `stream`: request fields, betas, the `thread` field with the delta or
      * full history, and request options.
      */
-    buildCreateArguments(turn, options, { stream }) {
+    buildCreateArguments(turn, options, { stream: stream2 }) {
       __classPrivateFieldGet$1(this, _ThreadState_instances, "m", _ThreadState_checkCreateOnly).call(this, turn.createOnly);
       const anchor = __classPrivateFieldGet$1(this, _ThreadState_anchor, "f");
       let stored = anchor.type === "continue" ? [] : __classPrivateFieldGet$1(this, _ThreadState_stored, "f").map((entry) => entry.param);
@@ -22062,7 +22062,7 @@ var ThreadState = /* @__PURE__ */ (() => {
         for (const field of CREATE_ONLY_FIELDS)
           delete params[field];
       }
-      return { params, options: __classPrivateFieldGet$1(this, _ThreadState_instances, "m", _ThreadState_requestOptions).call(this, options, { stream }) };
+      return { params, options: __classPrivateFieldGet$1(this, _ThreadState_instances, "m", _ThreadState_requestOptions).call(this, options, { stream: stream2 }) };
     }
     /** Throws if the thread refuses a turn with the overrides `fields`, as that turn would before it is sent. */
     checkNextTurn(fields) {
@@ -22125,9 +22125,9 @@ var ThreadState = /* @__PURE__ */ (() => {
       const names = changed.map((field) => `\`${field}\``).join(" and ");
       throw new AnthropicError(`Cannot change ${names} on a thread: the server keeps the \`system\` and \`tools\` the thread was created with. To change them, start a new thread from \`thread.params\`.` + (changed.includes("tools") ? " To add or remove tools on this thread, send `tool_addition` or `tool_removal` blocks in a `system` message." : ""));
     }
-  }, _ThreadState_requestOptions = function _ThreadState_requestOptions2(overrides, { stream }) {
+  }, _ThreadState_requestOptions = function _ThreadState_requestOptions2(overrides, { stream: stream2 }) {
     const options = { ...this.options, ...definedEntries(overrides) };
-    if (stream) {
+    if (stream2) {
       options.headers = buildHeaders([{ [STAINLESS_HELPER_METHOD_HEADER]: "stream" }, options.headers]);
     }
     if (__classPrivateFieldGet$1(this, _ThreadState_anchor, "f").type !== "never_threaded") {
@@ -22221,11 +22221,11 @@ function toMessageList(input) {
   return isReadonlyArray(input) ? input : [input];
 }
 function splitToolRunnerParams(params) {
-  const { stream, max_iterations, runToolsEagerly, thread, ...threadParams } = params;
+  const { stream: stream2, max_iterations, runToolsEagerly, thread, ...threadParams } = params;
   if (thread !== void 0 && thread !== false) {
     throw new TypeError("`thread` cannot be set in the params of a tool runner. The runner sets it for each request itself. To run without a message thread, pass `thread: false`.");
   }
-  return { settings: { stream, max_iterations, runToolsEagerly }, thread, threadParams };
+  return { settings: { stream: stream2, max_iterations, runToolsEagerly }, thread, threadParams };
 }
 var _BetaToolRunner_instances, _BetaToolRunner_consumed, _BetaToolRunner_mutated, _BetaToolRunner_thread, _BetaToolRunner_settings, _BetaToolRunner_options, _BetaToolRunner_helperHeader, _BetaToolRunner_messagesWithoutReply, _BetaToolRunner_message, _BetaToolRunner_stream, _BetaToolRunner_toolResponse, _BetaToolRunner_completion, _BetaToolRunner_iterationCount, _BetaToolRunner_toolRunnerOtelContext, _BetaToolRunner_compaction, _BetaToolRunner_calls, _BetaToolRunner_lastStopReason, _BetaToolRunner_toolOverrides, _BetaToolRunner_pendingToolChanges, _BetaToolRunner_withToolRunnerSpan, _BetaToolRunner_send, _BetaToolRunner_turnOptions, _BetaToolRunner_streamThatStartsTools, _BetaToolRunner_startedCallsSettled, _BetaToolRunner_compact, _BetaToolRunner_compactionThread, _BetaToolRunner_runnableTools, _BetaToolRunner_availableToolNames, _BetaToolRunner_recordRemovalsFromHistory, _BetaToolRunner_compactAfterFinalTurn, _BetaToolRunner_generateToolResponse, _BetaToolRunner_toolsetFamilies, _BetaToolRunner_toolsetParams, _BetaToolRunner_flushPendingToolChanges, _BetaToolRunner_pendingToolChangesMessage;
 const USE_A_NEW_RUNNER = "a tool runner's toolsets come only from its tools param; change them with setMessagesParams(), or build a new runner";
@@ -22472,12 +22472,12 @@ var BetaToolRunner = /* @__PURE__ */ (() => {
      * }
      */
     get deferredToolCalls() {
-      const stream = __classPrivateFieldGet$1(this, _BetaToolRunner_stream, "f");
+      const stream2 = __classPrivateFieldGet$1(this, _BetaToolRunner_stream, "f");
       const calls = __classPrivateFieldGet$1(this, _BetaToolRunner_calls, "f");
-      if (!(stream instanceof BetaToolRunnerStream) || !calls) {
+      if (!(stream2 instanceof BetaToolRunnerStream) || !calls) {
         return [];
       }
-      return stream.toolCalls.filter((toolUse) => calls.get(toolUse.id)?.status === "held");
+      return stream2.toolCalls.filter((toolUse) => calls.get(toolUse.id)?.status === "held");
     }
     /**
      * Wait for the async iterator to complete. This works even if the async iterator hasn't yet started, and
@@ -22716,13 +22716,13 @@ var BetaToolRunner = /* @__PURE__ */ (() => {
       });
       calls.set(toolUse.id, { status: "started", result });
     };
-    const stream = new BetaToolRunnerStream(thread._state.params, onToolCall, thread._client);
-    thread._stream(stream, void 0, turnParams(thread), __classPrivateFieldGet$1(this, _BetaToolRunner_instances, "m", _BetaToolRunner_turnOptions).call(this, thread));
-    return stream;
+    const stream2 = new BetaToolRunnerStream(thread._state.params, onToolCall, thread._client);
+    thread._stream(stream2, void 0, turnParams(thread), __classPrivateFieldGet$1(this, _BetaToolRunner_instances, "m", _BetaToolRunner_turnOptions).call(this, thread));
+    return stream2;
   }, _BetaToolRunner_startedCallsSettled = /** Waits for the calls of the last streamed reply that have started, whether or not their results were sent. */
   async function _BetaToolRunner_startedCallsSettled2() {
-    const started = [...__classPrivateFieldGet$1(this, _BetaToolRunner_calls, "f")?.values() ?? []].filter((call) => call.status === "started");
-    await Promise.allSettled(started.map((call) => call.result));
+    const started = [...__classPrivateFieldGet$1(this, _BetaToolRunner_calls, "f")?.values() ?? []].filter((call2) => call2.status === "started");
+    await Promise.allSettled(started.map((call2) => call2.result));
   }, _BetaToolRunner_compact = async function* _BetaToolRunner_compact2(compaction) {
     rejectCompactionEdit(this.params);
     __classPrivateFieldSet(this, _BetaToolRunner_compaction, { status: "in_flight" });
@@ -22901,8 +22901,8 @@ async function generateToolResponse(params, runnable, available, lastMessage, re
   }
   const sequences = /* @__PURE__ */ new Map();
   const toolResults = await Promise.all(toolUseBlocks.map(async (toolUse) => {
-    const call = calls?.get(toolUse.id);
-    const started = call?.status === "started" ? call.result : void 0;
+    const call2 = calls?.get(toolUse.id);
+    const started = call2?.status === "started" ? call2.result : void 0;
     if (toolUse.toolset_name) {
       const family = toolUse.toolset_name;
       const sequence = sequences.get(family) ?? { tail: Promise.resolve(), failed: false };
@@ -23151,23 +23151,23 @@ class BetaMessageThread {
   }
   /** Like `send()`, and returns the reply's stream. The turn is in progress until the stream ends or is aborted. */
   stream(messages, params = {}, options = {}) {
-    const stream = new BetaMessageStream(this._state.params, {
+    const stream2 = new BetaMessageStream(this._state.params, {
       logger: loggerFor(this._client),
       client: this._client
     });
-    this._stream(stream, messages, params, options);
-    return stream;
+    this._stream(stream2, messages, params, options);
+    return stream2;
   }
   /**
    * @internal `stream()` on a stream the caller made: the thread records the reply once `stream` reaches `message_stop`,
    * and is free for the next turn when the request ends or `stream` is aborted, before the final events fire.
    */
-  _stream(stream, messages, turnParams2, turnOptions) {
+  _stream(stream2, messages, turnParams2, turnOptions) {
     const turn = this._state.startTurn(toMessageList(messages), turnParams2);
     let received;
     let completedBlocks = 0;
     let stopped = false;
-    stream.on("streamEvent", (event, snapshot) => {
+    stream2.on("streamEvent", (event, snapshot) => {
       if (stopped)
         return;
       received = snapshot;
@@ -23187,9 +23187,9 @@ class BetaMessageThread {
         this._state.recordPartialReply(received, completedBlocks);
       this._state.endTurn(turn);
     };
-    stream.controller.signal.addEventListener("abort", endEarly, { once: true });
+    stream2.controller.signal.addEventListener("abort", endEarly, { once: true });
     const createTurn = (_body, options) => new APIPromise(this._client, this._createWithRecovery(turn, { ...turnOptions, signal: options?.signal }, { stream: true }).then(({ props }) => props));
-    stream._start(createTurn, this._state.params, { signal: turnOptions.signal ?? this._state.options.signal }, endEarly);
+    stream2._start(createTurn, this._state.params, { signal: turnOptions.signal ?? this._state.options.signal }, endEarly);
   }
   /**
    * Change the request fields and request options of all later turns without sending anything. `system` and `tools`
@@ -23213,13 +23213,13 @@ class BetaMessageThread {
    * @internal One `create()` call for `turn` and the response to it, re-sent as long as the state can recover from
    * the rejection.
    */
-  async _createWithRecovery(turn, turnOptions, { stream }) {
+  async _createWithRecovery(turn, turnOptions, { stream: stream2 }) {
     for (; ; ) {
-      const { params, options } = this._state.buildCreateArguments(turn, turnOptions, { stream });
-      const request = this._client.beta.messages.create({ ...params, stream }, options);
+      const { params, options } = this._state.buildCreateArguments(turn, turnOptions, { stream: stream2 });
+      const request = this._client.beta.messages.create({ ...params, stream: stream2 }, options);
       try {
         const props = await request._responseProps();
-        if (!stream)
+        if (!stream2)
           await request;
         return { request, props };
       } catch (error) {
@@ -23258,14 +23258,14 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
         stream: modifiedParams.stream ?? false,
         __qualifiers: { beta: "true" }
       };
-      const call = this._client._tracer && startApiCallSpan(this._client, "anthropic.messages.create", options, messagesCreateSpanSettings(this._client, request));
-      recordMessagesCreateRequest(this._client, call, body);
+      const call2 = this._client._tracer && startApiCallSpan(this._client, "anthropic.messages.create", options, messagesCreateSpanSettings(this._client, request));
+      recordMessagesCreateRequest(this._client, call2, body);
       const promise = this._client.post("/v1/messages", {
         ...request,
-        __span: call
+        __span: call2
       });
-      return call ? promise._thenUnwrap((data) => {
-        recordMessagesCreateResponse(this._client, call, body, data);
+      return call2 ? promise._thenUnwrap((data) => {
+        recordMessagesCreateResponse(this._client, call2, body, data);
         return data;
       }) : promise;
     }
@@ -23700,7 +23700,7 @@ var MessageStream = /* @__PURE__ */ (() => {
         if (__classPrivateFieldGet$1(this, _MessageStream_span, "f")) {
           __classPrivateFieldGet$1(this, _MessageStream_span, "f").streamed = void 0;
         }
-        if (isAbortError(error)) {
+        if (isAbortError$1(error)) {
           error = new APIUserAbortError();
         }
         if (error instanceof APIUserAbortError) {
@@ -23772,9 +23772,9 @@ var MessageStream = /* @__PURE__ */ (() => {
      * Note that messages sent to the model do not appear in `.on('message')`
      * in this context.
      */
-    static fromReadableStream(stream) {
+    static fromReadableStream(stream2) {
       const runner = new MessageStream2(null);
-      runner._run(() => runner._fromReadableStream(stream));
+      runner._run(() => runner._fromReadableStream(stream2));
       return runner;
     }
     static createMessage(messages, params, options, { logger: logger2, client } = {}) {
@@ -23813,17 +23813,17 @@ var MessageStream = /* @__PURE__ */ (() => {
       try {
         __classPrivateFieldGet$1(this, _MessageStream_instances, "m", _MessageStream_beginRequest).call(this);
         __classPrivateFieldSet(this, _MessageStream_span, options?.__span ?? (__classPrivateFieldGet$1(this, _MessageStream_client, "f") && startMessagesStreamSpan(__classPrivateFieldGet$1(this, _MessageStream_client, "f"), params, options)), "f");
-        const { response, data: stream } = await messages.create({ ...params, stream: true }, { ...options, __span: __classPrivateFieldGet$1(this, _MessageStream_span, "f"), signal: this.controller.signal }).withResponse();
+        const { response, data: stream2 } = await messages.create({ ...params, stream: true }, { ...options, __span: __classPrivateFieldGet$1(this, _MessageStream_span, "f"), signal: this.controller.signal }).withResponse();
         try {
           this._connected(response);
         } catch (error) {
           if (__classPrivateFieldGet$1(this, _MessageStream_span, "f")) {
             __classPrivateFieldGet$1(this, _MessageStream_span, "f").failure = error;
           }
-          stream.controller.abort();
+          stream2.controller.abort();
           throw error;
         }
-        for await (const event of stream) {
+        for await (const event of stream2) {
           try {
             __classPrivateFieldGet$1(this, _MessageStream_instances, "m", _MessageStream_addStreamEvent).call(this, event);
           } catch (error) {
@@ -23833,7 +23833,7 @@ var MessageStream = /* @__PURE__ */ (() => {
             throw error;
           }
         }
-        if (stream.controller.signal?.aborted) {
+        if (stream2.controller.signal?.aborted) {
           throw new APIUserAbortError();
         }
         __classPrivateFieldGet$1(this, _MessageStream_instances, "m", _MessageStream_endRequest).call(this);
@@ -23996,11 +23996,11 @@ var MessageStream = /* @__PURE__ */ (() => {
       try {
         __classPrivateFieldGet$1(this, _MessageStream_instances, "m", _MessageStream_beginRequest).call(this);
         this._connected(null);
-        const stream = Stream.fromReadableStream(readableStream, this.controller);
-        for await (const event of stream) {
+        const stream2 = Stream.fromReadableStream(readableStream, this.controller);
+        for await (const event of stream2) {
           __classPrivateFieldGet$1(this, _MessageStream_instances, "m", _MessageStream_addStreamEvent).call(this, event);
         }
-        if (stream.controller.signal?.aborted) {
+        if (stream2.controller.signal?.aborted) {
           throw new APIUserAbortError();
         }
         __classPrivateFieldGet$1(this, _MessageStream_instances, "m", _MessageStream_endRequest).call(this);
@@ -24262,8 +24262,8 @@ var MessageStream = /* @__PURE__ */ (() => {
       };
     }
     toReadableStream() {
-      const stream = new Stream(this[Symbol.asyncIterator].bind(this), this.controller);
-      return stream.toReadableStream();
+      const stream2 = new Stream(this[Symbol.asyncIterator].bind(this), this.controller);
+      return stream2.toReadableStream();
     }
   }
   return MessageStream2;
@@ -24660,14 +24660,14 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
         headers: messagesCreateHeaders(params, options),
         stream: params.stream ?? false
       };
-      const call = this._client._tracer && startApiCallSpan(this._client, "anthropic.messages.create", options, messagesCreateSpanSettings(this._client, request));
-      recordMessagesCreateRequest(this._client, call, body);
+      const call2 = this._client._tracer && startApiCallSpan(this._client, "anthropic.messages.create", options, messagesCreateSpanSettings(this._client, request));
+      recordMessagesCreateRequest(this._client, call2, body);
       const promise = this._client.post("/v1/messages", {
         ...request,
-        __span: call
+        __span: call2
       });
-      return call ? promise._thenUnwrap((data) => {
-        recordMessagesCreateResponse(this._client, call, body, data);
+      return call2 ? promise._thenUnwrap((data) => {
+        recordMessagesCreateResponse(this._client, call2, body, data);
         return data;
       }) : promise;
     }
@@ -29806,7 +29806,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
         if (options.signal?.aborted) {
           throw new APIUserAbortError();
         }
-        const isTimeout = isAbortError(response) || isFetchOriginError(response) && /timed? ?out/i.test(String(response) + ("cause" in response ? String(response.cause) : ""));
+        const isTimeout = isAbortError$1(response) || isFetchOriginError(response) && /timed? ?out/i.test(String(response) + ("cause" in response ? String(response.cause) : ""));
         if (continuedCalls.has(options) || !isTimeout && !isRetryableError(response)) {
           loggerFor(this).info(`[${requestLogID}] error (not retryable)`);
           debugLogRequestDetails(loggerFor(this), `[${requestLogID}] error (not retryable)`, {
@@ -29984,9 +29984,9 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
         if (traceHeaders.length) {
           innerInit.headers = buildHeaders([innerInit.headers, traceHeaders]).values;
         }
-        const call = requestOptions.__span;
-        if (call) {
-          guardTracing(this, () => recordAttempt(call, innerInit.method ?? "GET", innerUrlStr, this.openTelemetry.traces.contentMode === "content"));
+        const call2 = requestOptions.__span;
+        if (call2) {
+          guardTracing(this, () => recordAttempt(call2, innerInit.method ?? "GET", innerUrlStr, this.openTelemetry.traces.contentMode === "content"));
         }
         if (logCtx) {
           debugLogRequestDetails(loggerFor(this), `[${logCtx.requestLogID}] sending request`, {
@@ -30296,7 +30296,7 @@ const MAX_TOKENS = 4e3;
 async function streamAnthropic(c2) {
   const client = new Anthropic({ apiKey: c2.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
   try {
-    const stream = client.beta.messages.stream({
+    const stream2 = client.beta.messages.stream({
       model: c2.model,
       max_tokens: MAX_TOKENS,
       system: c2.system,
@@ -30307,12 +30307,12 @@ async function streamAnthropic(c2) {
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default"
     }, { signal: c2.signal });
-    for await (const event of stream) {
+    for await (const event of stream2) {
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         c2.onChunk(event.delta.text);
       }
     }
-    const msg = await stream.finalMessage();
+    const msg = await stream2.finalMessage();
     const u2 = msg.usage;
     console.log(`[Copilot] ${msg.model}: ${u2.input_tokens} in, ${u2.output_tokens} out` + (u2.cache_read_input_tokens ? `, ${u2.cache_read_input_tokens} cached` : "") + ` (${msg.stop_reason})`);
     if (msg.stop_reason === "refusal") {
@@ -30323,10 +30323,10 @@ async function streamAnthropic(c2) {
     c2.onDone();
   } catch (err) {
     if (c2.signal.aborted || err instanceof Anthropic.APIUserAbortError) return;
-    c2.onError(describe$1(err));
+    c2.onError(describe$2(err));
   }
 }
-function describe$1(err) {
+function describe$2(err) {
   if (err instanceof Anthropic.AuthenticationError) return "Invalid Anthropic API key. Check it in the extension settings.";
   if (err instanceof Anthropic.PermissionDeniedError) return "This Anthropic key may not use this model.";
   if (err instanceof Anthropic.NotFoundError) return "Model not found on the Anthropic API — pick another one in the settings.";
@@ -30337,365 +30337,6 @@ function describe$1(err) {
   if (err instanceof Anthropic.APIConnectionError) return "Could not reach the Anthropic API — check the connection.";
   if (err instanceof Anthropic.APIError) return `Anthropic API error ${err.status ?? ""}: ${err.message}`;
   return err instanceof Error ? err.message : String(err);
-}
-let currentAbortController = null;
-function resolveProvider(apiKey, model) {
-  return providerFromKey(apiKey) ?? AVAILABLE_MODELS.find((m) => m.id === model)?.provider ?? "openrouter";
-}
-const PROVIDER_NAME = {
-  openrouter: "OpenRouter",
-  openai: "OpenAI",
-  anthropic: "Anthropic"
-};
-const KEY_HINT = {
-  openrouter: "an OpenRouter key (sk-or-…)",
-  anthropic: "an Anthropic key (sk-ant-…)"
-};
-function modelProviderMismatch(provider, model) {
-  const known = AVAILABLE_MODELS.find((m) => m.id === model);
-  if (!known || known.provider === provider) return null;
-  return `Model "${model}" runs on ${PROVIDER_NAME[known.provider]}, but the saved API key is a ${PROVIDER_NAME[provider]} key. Paste ${KEY_HINT[known.provider] ?? "a matching key"} in the extension settings, or pick one of the ${PROVIDER_NAME[provider]} models.`;
-}
-function resolveEndpointAndHeaders(apiKey, model) {
-  const provider = resolveProvider(apiKey, model);
-  const headers = {
-    "Authorization": `Bearer ${apiKey}`,
-    "Content-Type": "application/json"
-  };
-  if (provider === "openrouter") {
-    headers["HTTP-Referer"] = "https://www.pokernow.com";
-    headers["X-Title"] = "PokerNow Copilot";
-    return { provider, url: OPENROUTER_BASE_URL, headers, modelId: model };
-  }
-  const modelId = model.startsWith("openai/") ? model.slice(7) : model;
-  return { provider, url: OPENAI_BASE_URL, headers, modelId };
-}
-function buildBody(provider, modelId, system, user, maxTokens, temperature) {
-  const base = {
-    model: modelId,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: user }
-    ],
-    stream: true,
-    temperature
-  };
-  if (provider === "openrouter" && hasReasoningOnByDefault(modelId)) {
-    base.reasoning = { enabled: false };
-  }
-  return { ...base, max_tokens: maxTokens };
-}
-function parseApiError(text) {
-  try {
-    const parsed = JSON.parse(text);
-    const err = parsed?.error ?? parsed;
-    const retryAfterSec = err?.metadata?.retry_after_seconds ?? err?.metadata?.retry_after_seconds_raw ?? void 0;
-    return {
-      type: typeof err?.type === "string" ? err.type : void 0,
-      message: typeof err?.message === "string" ? err.message : void 0,
-      retryAfterSec: typeof retryAfterSec === "number" ? retryAfterSec : void 0
-    };
-  } catch {
-    return {};
-  }
-}
-function describeStatus(status, model) {
-  switch (status) {
-    case 400:
-      return "Bad request — the model rejected the payload.";
-    case 401:
-      return "Invalid or missing API key. Check the key in the extension settings.";
-    case 402:
-      return "Insufficient credits on the API account.";
-    case 403:
-      return "Forbidden — this key is not allowed to use this model.";
-    case 404:
-      return `Model "${model}" not found on this provider.`;
-    case 410:
-      return `Model "${model}" is deprecated — pick another one in settings.`;
-    case 422:
-      return "Validation error — the request body was rejected.";
-    default:
-      return null;
-  }
-}
-function backoffMs(attempt, resp, parsed) {
-  const header = resp.headers.get("retry-after");
-  const headerSec = header && /^\d+$/.test(header.trim()) ? Number(header.trim()) : void 0;
-  const explicitSec = headerSec ?? parsed.retryAfterSec;
-  if (explicitSec !== void 0) {
-    return Math.min(explicitSec * 1e3, MAX_RETRY_AFTER_MS);
-  }
-  const capped = Math.min(BACKOFF_BASE_MS * 2 ** (attempt - 1), BACKOFF_CAP_MS);
-  return capped + Math.floor(Math.random() * 250);
-}
-async function fetchStreamWithRetry(url, body, headers, model, signal, onStatus, onError) {
-  const payload = JSON.stringify(body);
-  let lastDetail = "";
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    let resp;
-    try {
-      resp = await fetch(url, { method: "POST", headers, body: payload, signal });
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") return null;
-      lastDetail = err instanceof Error ? err.message : String(err);
-      if (err instanceof TypeError) {
-        onError(`Request rejected by the browser: ${lastDetail}`);
-        return null;
-      }
-      if (attempt >= MAX_ATTEMPTS) {
-        onError(`Network error after ${MAX_ATTEMPTS} attempts: ${lastDetail}`);
-        return null;
-      }
-      const waitMs2 = backoffMs(attempt, new Response(), {});
-      onStatus(`🔌 Network error — retrying in ${Math.round(waitMs2 / 1e3)}s… (${attempt}/${MAX_ATTEMPTS - 1})`);
-      await sleep(waitMs2);
-      continue;
-    }
-    if (resp.ok) return resp;
-    const text = await resp.text();
-    const parsed = parseApiError(text);
-    lastDetail = parsed.message ?? text.slice(0, 300) ?? "";
-    if (!RETRYABLE_STATUSES.includes(resp.status)) {
-      const label = describeStatus(resp.status, model) ?? `API error ${resp.status}`;
-      onError(lastDetail ? `${label} (${lastDetail})` : label);
-      return null;
-    }
-    if (attempt >= MAX_ATTEMPTS) {
-      if (resp.status === 429) {
-        onError(
-          `Rate limited — ${MAX_ATTEMPTS} attempts exhausted. Free usage is capped (OpenRouter's free models: 20 requests/min and 50/day, 1000/day once 10 credits have been bought), and a busy model can be limited upstream too. Wait a moment or pick another model.` + (lastDetail ? ` (${lastDetail})` : "")
-        );
-      } else {
-        onError(
-          `Upstream error ${resp.status} on "${model}" after ${MAX_ATTEMPTS} attempts. This model's provider route is likely down — switch model in the extension settings.` + (lastDetail ? ` (${lastDetail})` : "")
-        );
-      }
-      return null;
-    }
-    const waitMs = backoffMs(attempt, resp, parsed);
-    const icon = resp.status === 429 ? "⏳" : "♻️";
-    const what = resp.status === 429 ? "Rate limited" : `Upstream ${resp.status}`;
-    onStatus(`${icon} ${what} — retrying in ${Math.round(waitMs / 1e3)}s… (${attempt}/${MAX_ATTEMPTS - 1})`);
-    await sleep(waitMs);
-  }
-  onError(`Request failed after ${MAX_ATTEMPTS} attempts${lastDetail ? `: ${lastDetail}` : ""}`);
-  return null;
-}
-function extractStreamChunk(payload) {
-  const choice = payload?.choices?.[0];
-  return {
-    text: typeof choice?.delta?.content === "string" ? choice.delta.content : "",
-    // Some upstreams close the stream after a chunk carrying finish_reason
-    // instead of sending the [DONE] sentinel, so treat that as terminal too.
-    final: Boolean(choice?.finish_reason)
-  };
-}
-async function readSSEStream(body, onChunk, onDone, onError) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const handleLine = (line) => {
-    const trimmed = line.trim();
-    const data = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : "";
-    if (!data) return false;
-    if (data === "[DONE]") {
-      onDone();
-      return true;
-    }
-    let payload;
-    try {
-      payload = JSON.parse(data);
-    } catch {
-      return false;
-    }
-    if (payload?.error) {
-      onError(payload.error.message ?? `Stream error: ${JSON.stringify(payload.error)}`);
-      return true;
-    }
-    const { text, final } = extractStreamChunk(payload);
-    if (text) onChunk(text);
-    if (final) {
-      onDone();
-      return true;
-    }
-    return false;
-  };
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (handleLine(line)) return;
-      }
-    }
-    if (buffer.trim() && handleLine(buffer)) return;
-    onDone();
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") return;
-    onError(err instanceof Error ? err.message : String(err));
-  } finally {
-    reader.releaseLock();
-  }
-}
-async function analyzeHand(gameState, stats, onChunk, onDone, onError, onStatus) {
-  const { system, user } = buildPrompt(gameState, stats);
-  await run("hand", system, user, 600, 0.3, { onChunk, onDone, onError, onStatus });
-}
-async function analyzeExploit(target, gameState, onChunk, onDone, onError, onStatus) {
-  const { system, user } = buildExploitPrompt(target, gameState);
-  await run("exploit", system, user, 400, 0.25, { onChunk, onDone, onError, onStatus });
-}
-async function run(kind, system, user, maxTokens, temperature, cb) {
-  currentAbortController?.abort();
-  currentAbortController = new AbortController();
-  const signal = currentAbortController.signal;
-  const settings = await getSettings();
-  const apiKey = sanitizeApiKey(settings.apiKey);
-  const keyProblem = apiKeyProblem(apiKey);
-  if (keyProblem) {
-    cb.onError(keyProblem);
-    return;
-  }
-  const staleKey = directCallKeyProblem(apiKey);
-  if (staleKey) {
-    cb.onError(staleKey);
-    return;
-  }
-  const { provider, url, headers, modelId } = resolveEndpointAndHeaders(apiKey, settings.model);
-  const mismatch = modelProviderMismatch(provider, settings.model);
-  if (mismatch) {
-    cb.onError(mismatch);
-    return;
-  }
-  if (provider === "anthropic") {
-    await streamAnthropic({
-      apiKey,
-      model: modelId,
-      system,
-      user,
-      signal,
-      effort: kind === "hand" ? "low" : "medium",
-      onChunk: cb.onChunk,
-      onDone: cb.onDone,
-      onError: cb.onError
-    });
-    return;
-  }
-  try {
-    const resp = await fetchStreamWithRetry(
-      url,
-      buildBody(provider, modelId, system, user, maxTokens, temperature),
-      headers,
-      modelId,
-      signal,
-      cb.onStatus,
-      cb.onError
-    );
-    if (!resp) return;
-    if (!resp.body) {
-      cb.onError("No response body");
-      return;
-    }
-    await readSSEStream(resp.body, cb.onChunk, cb.onDone, cb.onError);
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") return;
-    cb.onError(err instanceof Error ? err.message : String(err));
-  }
-}
-function cancelAnalysis() {
-  currentAbortController?.abort();
-  currentAbortController = null;
-}
-function sleep(ms2) {
-  return new Promise((resolve) => setTimeout(resolve, ms2));
-}
-function parseRecommendedKind(actionLine) {
-  const text = actionLine.toLowerCase();
-  if (/all\s*-?\s*in/.test(text)) return "allin";
-  let best = null;
-  for (const kind of ["fold", "check", "call", "bet", "raise"]) {
-    const at2 = text.search(new RegExp(`\\b${kind}`));
-    if (at2 !== -1 && (best === null || at2 < best.at)) best = { kind, at: at2 };
-  }
-  return best?.kind ?? null;
-}
-let chain = Promise.resolve();
-let afterChange = () => {
-};
-function onHandsStored(fn) {
-  afterChange = fn;
-}
-function serial(task) {
-  const run2 = chain.then(task);
-  chain = run2.catch((e) => console.warn("[Copilot] Hand database:", e));
-  return run2;
-}
-let changedTimer = null;
-function announceChange() {
-  if (changedTimer) return;
-  changedTimer = setTimeout(() => {
-    changedTimer = null;
-    chrome.runtime.sendMessage({ type: "HANDS_CHANGED" }).catch(() => {
-    });
-    afterChange();
-  }, 2e3);
-}
-function keepHand(rec) {
-  return serial(async () => {
-    const prev = await getTable(rec.gameId);
-    if (!rec.sb) rec.sb = prev?.levels.find((l) => l.bb === rec.bb && l.sb)?.sb ?? 0;
-    const { isNew, saved } = await saveHand(rec);
-    const table = noteHand(prev ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
-    if (!table.tournament) linkByBlinds(table, await allTournaments());
-    await putTable(table);
-    announceChange();
-  });
-}
-function linkByBlinds(table, tournaments) {
-  const slug = inferTournament(table, tournaments);
-  if (slug) {
-    table.tournament = slug;
-    table.linkedBy = "blinds";
-  }
-}
-function keepTournament(t) {
-  return serial(async () => {
-    await putTournament(mergeTournament(await getTournament(t.slug), t));
-    const tournaments = await allTournaments();
-    const recent = (await allTables()).filter((x2) => !x2.tournament && x2.lastSeen > Date.now() - 864e5);
-    for (const table of recent) {
-      linkByBlinds(table, tournaments);
-      if (table.tournament) await putTable(table);
-    }
-    announceChange();
-  });
-}
-function noteTableSeen(gameId, referrer) {
-  return serial(async () => {
-    const now = Date.now();
-    const table = await getTable(gameId) ?? emptyTable(gameId, now);
-    table.lastSeen = Math.max(table.lastSeen, now);
-    if (!table.tournament) {
-      const { lobby, fromGame } = linkFromReferrer(referrer);
-      if (lobby) {
-        table.tournament = lobby;
-        table.linkedBy = "lobby";
-      } else if (fromGame && fromGame !== gameId) {
-        const prev = await getTable(fromGame);
-        if (prev?.tournament) {
-          table.tournament = prev.tournament;
-          table.linkedBy = "moved";
-        }
-      }
-    }
-    await putTable(table);
-    announceChange();
-    return table.tournament ?? null;
-  });
 }
 const getDefaultsFromPostinstall = () => void 0;
 var define_process_env_default = {};
@@ -32397,10 +32038,10 @@ const name$6 = "@firebase/remote-config-compat";
 const name$5 = "@firebase/storage";
 const name$4 = "@firebase/storage-compat";
 const name$3 = "@firebase/firestore";
-const name$2 = "@firebase/ai";
+const name$2$1 = "@firebase/ai";
 const name$1$1 = "@firebase/firestore-compat";
 const name$s = "firebase";
-const version$2 = "13.5.0";
+const version$3 = "13.5.0";
 /**
  * @license
  * Copyright 2019 Google LLC
@@ -32445,7 +32086,7 @@ const PLATFORM_LOG_STRING = {
   [name$4]: "fire-gcs-compat",
   [name$3]: "fire-fst",
   [name$1$1]: "fire-fst-compat",
-  [name$2]: "fire-vertex",
+  [name$2$1]: "fire-vertex",
   "fire-js": "fire-js",
   // Platform identifier for JS SDK.
   [name$s]: "fire-js-all"
@@ -32665,7 +32306,7 @@ class FirebaseAppImpl {
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-const SDK_VERSION = version$2;
+const SDK_VERSION = version$3;
 function initializeApp(_options, rawConfig = {}) {
   let options = _options;
   if (typeof rawConfig !== "object") {
@@ -33092,6 +32733,762 @@ function registerCoreComponents(variant) {
  * limitations under the License.
  */
 registerCoreComponents("");
+var name$2 = "firebase";
+var version$2 = "13.5.0";
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+registerVersion(name$2, version$2, "app");
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+const LONG_TYPE = "type.googleapis.com/google.protobuf.Int64Value";
+const UNSIGNED_LONG_TYPE = "type.googleapis.com/google.protobuf.UInt64Value";
+function mapValues(o2, f2) {
+  const result = {};
+  for (const key in o2) {
+    if (o2.hasOwnProperty(key)) {
+      result[key] = f2(o2[key]);
+    }
+  }
+  return result;
+}
+function encode(data) {
+  if (data == null) {
+    return null;
+  }
+  if (data instanceof Number) {
+    data = data.valueOf();
+  }
+  if (typeof data === "number" && isFinite(data)) {
+    return data;
+  }
+  if (data === true || data === false) {
+    return data;
+  }
+  if (Object.prototype.toString.call(data) === "[object String]") {
+    return data;
+  }
+  if (data instanceof Date) {
+    return data.toISOString();
+  }
+  if (Array.isArray(data)) {
+    return data.map((x2) => encode(x2));
+  }
+  if (typeof data === "function" || typeof data === "object") {
+    return mapValues(data, (x2) => encode(x2));
+  }
+  throw new Error("Data cannot be encoded in JSON: " + data);
+}
+function decode(json) {
+  if (json == null) {
+    return json;
+  }
+  if (json["@type"]) {
+    switch (json["@type"]) {
+      case LONG_TYPE:
+      case UNSIGNED_LONG_TYPE: {
+        const value = Number(json["value"]);
+        if (isNaN(value)) {
+          throw new Error("Data cannot be decoded from JSON: " + json);
+        }
+        return value;
+      }
+      default: {
+        throw new Error("Data cannot be decoded from JSON: " + json);
+      }
+    }
+  }
+  if (Array.isArray(json)) {
+    return json.map((x2) => decode(x2));
+  }
+  if (typeof json === "function" || typeof json === "object") {
+    return mapValues(json, (x2) => decode(x2));
+  }
+  return json;
+}
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+const FUNCTIONS_TYPE = "functions";
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+const errorCodeMap = {
+  OK: "ok",
+  CANCELLED: "cancelled",
+  UNKNOWN: "unknown",
+  INVALID_ARGUMENT: "invalid-argument",
+  DEADLINE_EXCEEDED: "deadline-exceeded",
+  NOT_FOUND: "not-found",
+  ALREADY_EXISTS: "already-exists",
+  PERMISSION_DENIED: "permission-denied",
+  UNAUTHENTICATED: "unauthenticated",
+  RESOURCE_EXHAUSTED: "resource-exhausted",
+  FAILED_PRECONDITION: "failed-precondition",
+  ABORTED: "aborted",
+  OUT_OF_RANGE: "out-of-range",
+  UNIMPLEMENTED: "unimplemented",
+  INTERNAL: "internal",
+  UNAVAILABLE: "unavailable",
+  DATA_LOSS: "data-loss"
+};
+class FunctionsError extends FirebaseError {
+  /**
+   * Constructs a new instance of the `FunctionsError` class.
+   */
+  constructor(code, message, details, url, cause) {
+    super(`${FUNCTIONS_TYPE}/${code}`, message || "", url != null ? { url } : void 0);
+    this.details = details;
+    this.cause = cause;
+    Object.setPrototypeOf(this, FunctionsError.prototype);
+  }
+}
+function codeForHTTPStatus(status) {
+  if (status >= 200 && status < 300) {
+    return "ok";
+  }
+  switch (status) {
+    case 0:
+      return "internal";
+    case 400:
+      return "invalid-argument";
+    case 401:
+      return "unauthenticated";
+    case 403:
+      return "permission-denied";
+    case 404:
+      return "not-found";
+    case 409:
+      return "aborted";
+    case 429:
+      return "resource-exhausted";
+    case 499:
+      return "cancelled";
+    case 500:
+      return "internal";
+    case 501:
+      return "unimplemented";
+    case 503:
+      return "unavailable";
+    case 504:
+      return "deadline-exceeded";
+  }
+  return "unknown";
+}
+function _errorForResponse(httpStatus, bodyJSON, url, cause) {
+  let code = codeForHTTPStatus(httpStatus);
+  let description = code;
+  let details = void 0;
+  try {
+    const errorJSON = bodyJSON && bodyJSON.error;
+    if (errorJSON) {
+      const statusText = errorJSON.status;
+      if (typeof statusText === "string") {
+        if (!errorCodeMap[statusText]) {
+          return new FunctionsError("internal", `Unknown backend error status: ${statusText} [${httpStatus}]`, void 0, url, cause);
+        }
+        code = errorCodeMap[statusText];
+        description = `Backend error status: ${statusText}`;
+      }
+      const message = errorJSON.message;
+      if (typeof message === "string") {
+        description = message;
+      }
+      details = errorJSON.details;
+      if (details !== void 0) {
+        details = decode(details);
+      }
+    }
+  } catch (e) {
+  }
+  if (code === "ok") {
+    return null;
+  }
+  return new FunctionsError(code, `${description} [${httpStatus}]`, details, url, cause);
+}
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+class ContextProvider {
+  constructor(app2, authProvider, messagingProvider, appCheckProvider) {
+    this.app = app2;
+    this.auth = null;
+    this.messaging = null;
+    this.appCheck = null;
+    this.serverAppAppCheckToken = null;
+    if (_isFirebaseServerApp(app2) && app2.settings.appCheckToken) {
+      this.serverAppAppCheckToken = app2.settings.appCheckToken;
+    }
+    this.auth = authProvider.getImmediate({ optional: true });
+    this.messaging = messagingProvider.getImmediate({
+      optional: true
+    });
+    if (!this.auth) {
+      authProvider.get().then((auth2) => this.auth = auth2, () => {
+      });
+    }
+    if (!this.messaging) {
+      messagingProvider.get().then((messaging) => this.messaging = messaging, () => {
+      });
+    }
+    if (!this.appCheck) {
+      appCheckProvider?.get().then((appCheck) => this.appCheck = appCheck, () => {
+      });
+    }
+  }
+  async getAuthToken() {
+    if (!this.auth) {
+      return void 0;
+    }
+    try {
+      const token = await this.auth.getToken();
+      return token?.accessToken;
+    } catch (e) {
+      return void 0;
+    }
+  }
+  async getMessagingToken() {
+    if (!this.messaging || !("Notification" in self) || Notification.permission !== "granted") {
+      return void 0;
+    }
+    try {
+      return await this.messaging.getToken();
+    } catch (e) {
+      return void 0;
+    }
+  }
+  async getAppCheckToken(limitedUseAppCheckTokens) {
+    if (this.serverAppAppCheckToken) {
+      return this.serverAppAppCheckToken;
+    }
+    if (this.appCheck) {
+      const result = limitedUseAppCheckTokens ? await this.appCheck.getLimitedUseToken() : await this.appCheck.getToken();
+      if (result.error) {
+        return null;
+      }
+      return result.token;
+    }
+    return null;
+  }
+  async getContext(limitedUseAppCheckTokens) {
+    const authToken = await this.getAuthToken();
+    const messagingToken = await this.getMessagingToken();
+    const appCheckToken = await this.getAppCheckToken(limitedUseAppCheckTokens);
+    return { authToken, messagingToken, appCheckToken };
+  }
+}
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+const DEFAULT_REGION = "us-central1";
+const responseLineRE = /^data: (.*?)(?:\n|$)/;
+function failAfter(millis) {
+  let timer = null;
+  return {
+    promise: new Promise((_2, reject) => {
+      timer = setTimeout(() => {
+        reject(new FunctionsError("deadline-exceeded", "deadline-exceeded"));
+      }, millis);
+    }),
+    cancel: () => {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    }
+  };
+}
+class FunctionsService {
+  /**
+   * Creates a new Functions service for the given app.
+   * @param app - The FirebaseApp to use.
+   */
+  constructor(app2, authProvider, messagingProvider, appCheckProvider, regionOrCustomDomain = DEFAULT_REGION, fetchImpl = (...args) => fetch(...args)) {
+    this.app = app2;
+    this.fetchImpl = fetchImpl;
+    this.emulatorOrigin = null;
+    this.contextProvider = new ContextProvider(app2, authProvider, messagingProvider, appCheckProvider);
+    this.cancelAllRequests = new Promise((resolve) => {
+      this.deleteService = () => {
+        return Promise.resolve(resolve());
+      };
+    });
+    try {
+      const url = new URL(regionOrCustomDomain);
+      this.customDomain = url.origin + (url.pathname === "/" ? "" : url.pathname);
+      this.region = DEFAULT_REGION;
+    } catch (e) {
+      this.customDomain = null;
+      this.region = regionOrCustomDomain;
+    }
+  }
+  _delete() {
+    return this.deleteService();
+  }
+  /**
+   * Returns the URL for a callable with the given name.
+   * @param name - The name of the callable.
+   * @internal
+   */
+  _url(name2) {
+    const projectId = this.app.options.projectId;
+    if (this.emulatorOrigin !== null) {
+      const origin = this.emulatorOrigin;
+      return `${origin}/${projectId}/${this.region}/${name2}`;
+    }
+    if (this.customDomain !== null) {
+      return `${this.customDomain}/${name2}`;
+    }
+    return `https://${this.region}-${projectId}.cloudfunctions.net/${name2}`;
+  }
+}
+function connectFunctionsEmulator$1(functionsInstance, host, port) {
+  const useSsl = isCloudWorkstation(host);
+  functionsInstance.emulatorOrigin = `http${useSsl ? "s" : ""}://${host}:${port}`;
+  if (useSsl) {
+    void pingServer(functionsInstance.emulatorOrigin + "/backends");
+  }
+}
+function httpsCallable$1(functionsInstance, name2, options) {
+  const callable = (data) => {
+    return call(functionsInstance, name2, data, {});
+  };
+  callable.stream = (data, options2) => {
+    return stream(functionsInstance, name2, data, options2);
+  };
+  return callable;
+}
+function getCredentials(functionsInstance) {
+  return functionsInstance.emulatorOrigin && isCloudWorkstation(functionsInstance.emulatorOrigin) ? "include" : void 0;
+}
+function isAbortError(e, signal) {
+  return e != null && typeof e === "object" && "name" in e && e.name === "AbortError" || Boolean(signal?.aborted);
+}
+async function postJSON(url, body, headers, fetchImpl, functionsInstance, signal) {
+  headers["Content-Type"] = "application/json";
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers,
+      signal,
+      credentials: getCredentials(functionsInstance)
+    });
+  } catch (e) {
+    if (isAbortError(e, signal)) {
+      throw new FunctionsError("cancelled", "Request was cancelled.", void 0, url, e);
+    }
+    return {
+      status: 0,
+      json: null,
+      error: e
+    };
+  }
+  let json = null;
+  let parseError = void 0;
+  try {
+    json = await response.json();
+  } catch (e) {
+    if (isAbortError(e, signal)) {
+      throw new FunctionsError("cancelled", "Request was cancelled.", void 0, url, e);
+    }
+    parseError = e;
+  }
+  return {
+    status: response.status,
+    json,
+    error: parseError
+  };
+}
+async function makeAuthHeaders(functionsInstance, options) {
+  const headers = {};
+  const context2 = await functionsInstance.contextProvider.getContext(options.limitedUseAppCheckTokens);
+  if (context2.authToken) {
+    headers["Authorization"] = "Bearer " + context2.authToken;
+  }
+  if (context2.messagingToken) {
+    headers["Firebase-Instance-ID-Token"] = context2.messagingToken;
+  }
+  if (context2.appCheckToken !== null) {
+    headers["X-Firebase-AppCheck"] = context2.appCheckToken;
+  }
+  return headers;
+}
+function call(functionsInstance, name2, data, options) {
+  const url = functionsInstance._url(name2);
+  return callAtURL(functionsInstance, url, data, options);
+}
+async function callAtURL(functionsInstance, url, data, options) {
+  data = encode(data);
+  const body = { data };
+  const headers = await makeAuthHeaders(functionsInstance, options);
+  const timeout = options.timeout || 7e4;
+  const failAfterHandle = failAfter(timeout);
+  let response;
+  try {
+    response = await Promise.race([
+      postJSON(url, body, headers, functionsInstance.fetchImpl, functionsInstance, options.signal),
+      failAfterHandle.promise,
+      functionsInstance.cancelAllRequests
+    ]);
+  } finally {
+    failAfterHandle.cancel();
+  }
+  if (!response) {
+    throw new FunctionsError("cancelled", "Firebase Functions instance was deleted.");
+  }
+  const error = _errorForResponse(response.status, response.json, url, response.error);
+  if (error) {
+    throw error;
+  }
+  if (!response.json) {
+    throw new FunctionsError("internal", "Response is not valid JSON object.", void 0, url, response.error);
+  }
+  let responseData = response.json.data;
+  if (typeof responseData === "undefined") {
+    responseData = response.json.result;
+  }
+  if (typeof responseData === "undefined") {
+    throw new FunctionsError("internal", "Response is missing data field.", void 0, url);
+  }
+  const decodedData = decode(responseData);
+  return { data: decodedData };
+}
+function stream(functionsInstance, name2, data, options) {
+  const url = functionsInstance._url(name2);
+  return streamAtURL(functionsInstance, url, data, options || {});
+}
+async function streamAtURL(functionsInstance, url, data, options) {
+  data = encode(data);
+  const body = { data };
+  const headers = await makeAuthHeaders(functionsInstance, options);
+  headers["Content-Type"] = "application/json";
+  headers["Accept"] = "text/event-stream";
+  let response;
+  try {
+    response = await functionsInstance.fetchImpl(url, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers,
+      signal: options?.signal,
+      credentials: getCredentials(functionsInstance)
+    });
+  } catch (e) {
+    if (isAbortError(e, options?.signal)) {
+      const error2 = new FunctionsError("cancelled", "Request was cancelled.", void 0, url, e);
+      return {
+        data: Promise.reject(error2),
+        stream: {
+          [Symbol.asyncIterator]() {
+            return {
+              next() {
+                return Promise.reject(error2);
+              }
+            };
+          }
+        }
+      };
+    }
+    const error = _errorForResponse(0, null, url, e);
+    return {
+      data: Promise.reject(error),
+      // Return an empty async iterator
+      stream: {
+        [Symbol.asyncIterator]() {
+          return {
+            next() {
+              return Promise.reject(error);
+            }
+          };
+        }
+      }
+    };
+  }
+  let resultResolver;
+  let resultRejecter;
+  const onAbort = () => {
+    const error = new FunctionsError("cancelled", "Request was cancelled.", void 0, url, options?.signal?.reason);
+    resultRejecter(error);
+  };
+  const resultPromise = new Promise((resolve, reject) => {
+    resultResolver = (value) => {
+      options?.signal?.removeEventListener("abort", onAbort);
+      resolve(value);
+    };
+    resultRejecter = (reason) => {
+      options?.signal?.removeEventListener("abort", onAbort);
+      reject(reason);
+    };
+  });
+  options?.signal?.addEventListener("abort", onAbort, { once: true });
+  const reader = response.body.getReader();
+  const rstream = createResponseStream(reader, resultResolver, resultRejecter, options?.signal, url);
+  return {
+    stream: {
+      [Symbol.asyncIterator]() {
+        const rreader = rstream.getReader();
+        return {
+          async next() {
+            const { value, done } = await rreader.read();
+            return { value, done };
+          },
+          async return() {
+            await rreader.cancel();
+            return { done: true, value: void 0 };
+          }
+        };
+      }
+    },
+    data: resultPromise
+  };
+}
+function createResponseStream(reader, resultResolver, resultRejecter, signal, url) {
+  const processLine = (line, controller) => {
+    const match = line.match(responseLineRE);
+    if (!match) {
+      return;
+    }
+    const data = match[1];
+    try {
+      const jsonData = JSON.parse(data);
+      if ("result" in jsonData) {
+        resultResolver(decode(jsonData.result));
+        return;
+      }
+      if ("message" in jsonData) {
+        controller.enqueue(decode(jsonData.message));
+        return;
+      }
+      if ("error" in jsonData) {
+        const error = _errorForResponse(0, jsonData, url);
+        controller.error(error);
+        resultRejecter(error);
+        return;
+      }
+    } catch (error) {
+      if (error instanceof FunctionsError) {
+        controller.error(error);
+        resultRejecter(error);
+        return;
+      }
+    }
+  };
+  const decoder = new TextDecoder();
+  return new ReadableStream({
+    start(controller) {
+      let currentText = "";
+      return pump();
+      async function pump() {
+        if (signal?.aborted) {
+          const error = new FunctionsError("cancelled", "Request was cancelled", void 0, url, signal.reason);
+          controller.error(error);
+          resultRejecter(error);
+          return Promise.resolve();
+        }
+        try {
+          const { value, done } = await reader.read();
+          if (done) {
+            if (currentText.trim()) {
+              processLine(currentText.trim(), controller);
+            }
+            controller.close();
+            return;
+          }
+          if (signal?.aborted) {
+            const error = new FunctionsError("cancelled", "Request was cancelled", void 0, url, signal.reason);
+            controller.error(error);
+            resultRejecter(error);
+            await reader.cancel();
+            return;
+          }
+          currentText += decoder.decode(value, { stream: true });
+          const lines = currentText.split("\n");
+          currentText = lines.pop() || "";
+          for (const line of lines) {
+            if (line.trim()) {
+              processLine(line.trim(), controller);
+            }
+          }
+          return pump();
+        } catch (error) {
+          const functionsError = error instanceof FunctionsError ? error : _errorForResponse(0, null, url, error);
+          controller.error(functionsError);
+          resultRejecter(functionsError);
+        }
+      }
+    },
+    cancel() {
+      return reader.cancel();
+    }
+  });
+}
+const name$1 = "@firebase/functions";
+const version$1 = "0.15.0";
+/**
+ * @license
+ * Copyright 2019 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+const AUTH_INTERNAL_NAME = "auth-internal";
+const APP_CHECK_INTERNAL_NAME = "app-check-internal";
+const MESSAGING_INTERNAL_NAME = "messaging-internal";
+function registerFunctions(variant) {
+  const factory = (container, { instanceIdentifier: regionOrCustomDomain }) => {
+    const app2 = container.getProvider("app").getImmediate();
+    const authProvider = container.getProvider(AUTH_INTERNAL_NAME);
+    const messagingProvider = container.getProvider(MESSAGING_INTERNAL_NAME);
+    const appCheckProvider = container.getProvider(APP_CHECK_INTERNAL_NAME);
+    return new FunctionsService(app2, authProvider, messagingProvider, appCheckProvider, regionOrCustomDomain);
+  };
+  _registerComponent(new Component(
+    FUNCTIONS_TYPE,
+    factory,
+    "PUBLIC"
+    /* ComponentType.PUBLIC */
+  ).setMultipleInstances(true));
+  registerVersion(name$1, version$1, variant);
+  registerVersion(name$1, version$1, "esm2020");
+}
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+function getFunctions(app2 = getApp(), regionOrCustomDomain = DEFAULT_REGION) {
+  const functionsProvider = _getProvider(getModularInstance(app2), FUNCTIONS_TYPE);
+  const functionsInstance = functionsProvider.getImmediate({
+    identifier: regionOrCustomDomain
+  });
+  const emulator = getDefaultEmulatorHostnameAndPort("functions");
+  if (emulator) {
+    connectFunctionsEmulator(functionsInstance, ...emulator);
+  }
+  return functionsInstance;
+}
+function connectFunctionsEmulator(functionsInstance, host, port) {
+  connectFunctionsEmulator$1(getModularInstance(functionsInstance), host, port);
+}
+function httpsCallable(functionsInstance, name2, options) {
+  return httpsCallable$1(getModularInstance(functionsInstance), name2);
+}
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+registerFunctions();
 function _prodErrorMap() {
   return {
     [
@@ -37997,8 +38394,8 @@ class IndexedDBLocalPersistence {
 }
 IndexedDBLocalPersistence.type = "LOCAL";
 const indexedDBLocalPersistence = IndexedDBLocalPersistence;
-var name$1 = "@firebase/auth";
-var version$1 = "1.13.12";
+var name = "@firebase/auth";
+var version = "1.13.12";
 /**
  * @license
  * Copyright 2020 Google LLC
@@ -38150,8 +38547,8 @@ function registerAuth(clientPlatform) {
     "EXPLICIT"
     /* InstantiationMode.EXPLICIT */
   ));
-  registerVersion(name$1, version$1, getVersionForPlatform(clientPlatform));
-  registerVersion(name$1, version$1, "esm2020");
+  registerVersion(name, version, getVersionForPlatform(clientPlatform));
+  registerVersion(name, version, "esm2020");
 }
 /**
  * @license
@@ -44969,25 +45366,6 @@ function writeBatch(t) {
   }, "PUBLIC").setMultipleInstances(true)), // RUNTIME_ENV and BUILD_TARGET are replaced by real values during the compilation
   registerVersion("firestore-lite", ot, ""), registerVersion("firestore-lite", ot, "esm2020");
 }();
-var name = "firebase";
-var version = "13.5.0";
-/**
- * @license
- * Copyright 2020 Google LLC
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *   http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-registerVersion(name, version, "app");
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyBXqkr1H33yOaR0OhxYBuzxo_ox7jOBBJA",
   authDomain: "pokergoat-66f91.firebaseapp.com",
@@ -44999,6 +45377,25 @@ const FIREBASE_CONFIG = {
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const crewAi = httpsCallable(getFunctions(app, "europe-west3"), "crewAi");
+async function streamCrewAi(c2) {
+  try {
+    const { stream: stream2, data } = await crewAi.stream({ kind: c2.kind, system: c2.system, user: c2.user }, { signal: c2.signal });
+    for await (const chunk of stream2) c2.onChunk(chunk);
+    const answer = await data;
+    console.log(`[Copilot] Crew AI: ${answer.model}`);
+    c2.onDone();
+  } catch (err) {
+    if (c2.signal.aborted) return;
+    c2.onError(describe$1(err));
+  }
+}
+function describe$1(err) {
+  if (!(err instanceof FirebaseError)) return err instanceof Error ? err.message : String(err);
+  if (err.code === "functions/not-found") return "The crew AI is not set up yet: the crew owner has not deployed it.";
+  if (err.code === "functions/internal") return "Could not reach the crew AI — check the connection and try again.";
+  return err.message;
+}
 function toCrewHand(rec) {
   const { heroId: _h, heroCards: _c, heroNet: _n, by: _b, from: _f, decisions: _d, ...rest } = rec;
   return { ...rest, decisions: [] };
@@ -45139,6 +45536,80 @@ async function pullHands(db2, uid, crewId) {
     await chrome.storage.local.set({ [CURSOR_KEY]: { crewId, uid, at: at2 } });
   }
   return fresh;
+}
+let chain = Promise.resolve();
+let afterChange = () => {
+};
+function onHandsStored(fn) {
+  afterChange = fn;
+}
+function serial(task) {
+  const run2 = chain.then(task);
+  chain = run2.catch((e) => console.warn("[Copilot] Hand database:", e));
+  return run2;
+}
+let changedTimer = null;
+function announceChange() {
+  if (changedTimer) return;
+  changedTimer = setTimeout(() => {
+    changedTimer = null;
+    chrome.runtime.sendMessage({ type: "HANDS_CHANGED" }).catch(() => {
+    });
+    afterChange();
+  }, 2e3);
+}
+function keepHand(rec) {
+  return serial(async () => {
+    const prev = await getTable(rec.gameId);
+    if (!rec.sb) rec.sb = prev?.levels.find((l) => l.bb === rec.bb && l.sb)?.sb ?? 0;
+    const { isNew, saved } = await saveHand(rec);
+    const table = noteHand(prev ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
+    if (!table.tournament) linkByBlinds(table, await allTournaments());
+    await putTable(table);
+    announceChange();
+  });
+}
+function linkByBlinds(table, tournaments) {
+  const slug = inferTournament(table, tournaments);
+  if (slug) {
+    table.tournament = slug;
+    table.linkedBy = "blinds";
+  }
+}
+function keepTournament(t) {
+  return serial(async () => {
+    await putTournament(mergeTournament(await getTournament(t.slug), t));
+    const tournaments = await allTournaments();
+    const recent = (await allTables()).filter((x2) => !x2.tournament && x2.lastSeen > Date.now() - 864e5);
+    for (const table of recent) {
+      linkByBlinds(table, tournaments);
+      if (table.tournament) await putTable(table);
+    }
+    announceChange();
+  });
+}
+function noteTableSeen(gameId, referrer) {
+  return serial(async () => {
+    const now = Date.now();
+    const table = await getTable(gameId) ?? emptyTable(gameId, now);
+    table.lastSeen = Math.max(table.lastSeen, now);
+    if (!table.tournament) {
+      const { lobby, fromGame } = linkFromReferrer(referrer);
+      if (lobby) {
+        table.tournament = lobby;
+        table.linkedBy = "lobby";
+      } else if (fromGame && fromGame !== gameId) {
+        const prev = await getTable(fromGame);
+        if (prev?.tournament) {
+          table.tournament = prev.tournament;
+          table.linkedBy = "moved";
+        }
+      }
+    }
+    await putTable(table);
+    announceChange();
+    return table.tournament ?? null;
+  });
 }
 function computeTags(stats) {
   if (stats.handsSeen < MIN_HANDS_FOR_TAGS) return [];
@@ -45615,6 +46086,295 @@ function describe(e) {
     default:
       return e instanceof Error ? e.message : String(e);
   }
+}
+let currentAbortController = null;
+function resolveProvider(apiKey, model) {
+  return providerFromKey(apiKey) ?? AVAILABLE_MODELS.find((m) => m.id === model)?.provider ?? "openrouter";
+}
+const PROVIDER_NAME = {
+  openrouter: "OpenRouter",
+  openai: "OpenAI",
+  anthropic: "Anthropic"
+};
+const KEY_HINT = {
+  openrouter: "an OpenRouter key (sk-or-…)",
+  anthropic: "an Anthropic key (sk-ant-…)"
+};
+function modelProviderMismatch(provider, model) {
+  const known = AVAILABLE_MODELS.find((m) => m.id === model);
+  if (!known || known.provider === provider) return null;
+  return `Model "${model}" runs on ${PROVIDER_NAME[known.provider]}, but the saved API key is a ${PROVIDER_NAME[provider]} key. Paste ${KEY_HINT[known.provider] ?? "a matching key"} in the extension settings, or pick one of the ${PROVIDER_NAME[provider]} models.`;
+}
+function resolveEndpointAndHeaders(apiKey, model) {
+  const provider = resolveProvider(apiKey, model);
+  const headers = {
+    "Authorization": `Bearer ${apiKey}`,
+    "Content-Type": "application/json"
+  };
+  if (provider === "openrouter") {
+    headers["HTTP-Referer"] = "https://www.pokernow.com";
+    headers["X-Title"] = "PokerNow Copilot";
+    return { provider, url: OPENROUTER_BASE_URL, headers, modelId: model };
+  }
+  const modelId = model.startsWith("openai/") ? model.slice(7) : model;
+  return { provider, url: OPENAI_BASE_URL, headers, modelId };
+}
+function buildBody(provider, modelId, system, user, maxTokens, temperature) {
+  const base = {
+    model: modelId,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user }
+    ],
+    stream: true,
+    temperature
+  };
+  if (provider === "openrouter" && hasReasoningOnByDefault(modelId)) {
+    base.reasoning = { enabled: false };
+  }
+  return { ...base, max_tokens: maxTokens };
+}
+function parseApiError(text) {
+  try {
+    const parsed = JSON.parse(text);
+    const err = parsed?.error ?? parsed;
+    const retryAfterSec = err?.metadata?.retry_after_seconds ?? err?.metadata?.retry_after_seconds_raw ?? void 0;
+    return {
+      type: typeof err?.type === "string" ? err.type : void 0,
+      message: typeof err?.message === "string" ? err.message : void 0,
+      retryAfterSec: typeof retryAfterSec === "number" ? retryAfterSec : void 0
+    };
+  } catch {
+    return {};
+  }
+}
+function describeStatus(status, model) {
+  switch (status) {
+    case 400:
+      return "Bad request — the model rejected the payload.";
+    case 401:
+      return "Invalid or missing API key. Check the key in the extension settings.";
+    case 402:
+      return "Insufficient credits on the API account.";
+    case 403:
+      return "Forbidden — this key is not allowed to use this model.";
+    case 404:
+      return `Model "${model}" not found on this provider.`;
+    case 410:
+      return `Model "${model}" is deprecated — pick another one in settings.`;
+    case 422:
+      return "Validation error — the request body was rejected.";
+    default:
+      return null;
+  }
+}
+function backoffMs(attempt, resp, parsed) {
+  const header = resp.headers.get("retry-after");
+  const headerSec = header && /^\d+$/.test(header.trim()) ? Number(header.trim()) : void 0;
+  const explicitSec = headerSec ?? parsed.retryAfterSec;
+  if (explicitSec !== void 0) {
+    return Math.min(explicitSec * 1e3, MAX_RETRY_AFTER_MS);
+  }
+  const capped = Math.min(BACKOFF_BASE_MS * 2 ** (attempt - 1), BACKOFF_CAP_MS);
+  return capped + Math.floor(Math.random() * 250);
+}
+async function fetchStreamWithRetry(url, body, headers, model, signal, onStatus, onError) {
+  const payload = JSON.stringify(body);
+  let lastDetail = "";
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    let resp;
+    try {
+      resp = await fetch(url, { method: "POST", headers, body: payload, signal });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return null;
+      lastDetail = err instanceof Error ? err.message : String(err);
+      if (err instanceof TypeError) {
+        onError(`Request rejected by the browser: ${lastDetail}`);
+        return null;
+      }
+      if (attempt >= MAX_ATTEMPTS) {
+        onError(`Network error after ${MAX_ATTEMPTS} attempts: ${lastDetail}`);
+        return null;
+      }
+      const waitMs2 = backoffMs(attempt, new Response(), {});
+      onStatus(`🔌 Network error — retrying in ${Math.round(waitMs2 / 1e3)}s… (${attempt}/${MAX_ATTEMPTS - 1})`);
+      await sleep(waitMs2);
+      continue;
+    }
+    if (resp.ok) return resp;
+    const text = await resp.text();
+    const parsed = parseApiError(text);
+    lastDetail = parsed.message ?? text.slice(0, 300) ?? "";
+    if (!RETRYABLE_STATUSES.includes(resp.status)) {
+      const label = describeStatus(resp.status, model) ?? `API error ${resp.status}`;
+      onError(lastDetail ? `${label} (${lastDetail})` : label);
+      return null;
+    }
+    if (attempt >= MAX_ATTEMPTS) {
+      if (resp.status === 429) {
+        onError(
+          `Rate limited — ${MAX_ATTEMPTS} attempts exhausted. Free usage is capped (OpenRouter's free models: 20 requests/min and 50/day, 1000/day once 10 credits have been bought), and a busy model can be limited upstream too. Wait a moment or pick another model.` + (lastDetail ? ` (${lastDetail})` : "")
+        );
+      } else {
+        onError(
+          `Upstream error ${resp.status} on "${model}" after ${MAX_ATTEMPTS} attempts. This model's provider route is likely down — switch model in the extension settings.` + (lastDetail ? ` (${lastDetail})` : "")
+        );
+      }
+      return null;
+    }
+    const waitMs = backoffMs(attempt, resp, parsed);
+    const icon = resp.status === 429 ? "⏳" : "♻️";
+    const what = resp.status === 429 ? "Rate limited" : `Upstream ${resp.status}`;
+    onStatus(`${icon} ${what} — retrying in ${Math.round(waitMs / 1e3)}s… (${attempt}/${MAX_ATTEMPTS - 1})`);
+    await sleep(waitMs);
+  }
+  onError(`Request failed after ${MAX_ATTEMPTS} attempts${lastDetail ? `: ${lastDetail}` : ""}`);
+  return null;
+}
+function extractStreamChunk(payload) {
+  const choice = payload?.choices?.[0];
+  return {
+    text: typeof choice?.delta?.content === "string" ? choice.delta.content : "",
+    // Some upstreams close the stream after a chunk carrying finish_reason
+    // instead of sending the [DONE] sentinel, so treat that as terminal too.
+    final: Boolean(choice?.finish_reason)
+  };
+}
+async function readSSEStream(body, onChunk, onDone, onError) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const handleLine = (line) => {
+    const trimmed = line.trim();
+    const data = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : "";
+    if (!data) return false;
+    if (data === "[DONE]") {
+      onDone();
+      return true;
+    }
+    let payload;
+    try {
+      payload = JSON.parse(data);
+    } catch {
+      return false;
+    }
+    if (payload?.error) {
+      onError(payload.error.message ?? `Stream error: ${JSON.stringify(payload.error)}`);
+      return true;
+    }
+    const { text, final } = extractStreamChunk(payload);
+    if (text) onChunk(text);
+    if (final) {
+      onDone();
+      return true;
+    }
+    return false;
+  };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (handleLine(line)) return;
+      }
+    }
+    if (buffer.trim() && handleLine(buffer)) return;
+    onDone();
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") return;
+    onError(err instanceof Error ? err.message : String(err));
+  } finally {
+    reader.releaseLock();
+  }
+}
+async function analyzeHand(gameState, stats, onChunk, onDone, onError, onStatus) {
+  const { system, user } = buildPrompt(gameState, stats);
+  await run("hand", system, user, 600, 0.3, { onChunk, onDone, onError, onStatus });
+}
+async function analyzeExploit(target, gameState, onChunk, onDone, onError, onStatus) {
+  const { system, user } = buildExploitPrompt(target, gameState);
+  await run("exploit", system, user, 400, 0.25, { onChunk, onDone, onError, onStatus });
+}
+async function run(kind, system, user, maxTokens, temperature, cb) {
+  currentAbortController?.abort();
+  currentAbortController = new AbortController();
+  const signal = currentAbortController.signal;
+  const settings = await getSettings();
+  const apiKey = sanitizeApiKey(settings.apiKey);
+  if (!apiKey && (await cloudStatus().catch(() => null))?.crewId) {
+    await streamCrewAi({ kind, system, user, signal, onChunk: cb.onChunk, onDone: cb.onDone, onError: cb.onError });
+    return;
+  }
+  const keyProblem = apiKeyProblem(apiKey);
+  if (keyProblem) {
+    cb.onError(keyProblem);
+    return;
+  }
+  const staleKey = directCallKeyProblem(apiKey);
+  if (staleKey) {
+    cb.onError(staleKey);
+    return;
+  }
+  const { provider, url, headers, modelId } = resolveEndpointAndHeaders(apiKey, settings.model);
+  const mismatch = modelProviderMismatch(provider, settings.model);
+  if (mismatch) {
+    cb.onError(mismatch);
+    return;
+  }
+  if (provider === "anthropic") {
+    await streamAnthropic({
+      apiKey,
+      model: modelId,
+      system,
+      user,
+      signal,
+      effort: kind === "hand" ? "low" : "medium",
+      onChunk: cb.onChunk,
+      onDone: cb.onDone,
+      onError: cb.onError
+    });
+    return;
+  }
+  try {
+    const resp = await fetchStreamWithRetry(
+      url,
+      buildBody(provider, modelId, system, user, maxTokens, temperature),
+      headers,
+      modelId,
+      signal,
+      cb.onStatus,
+      cb.onError
+    );
+    if (!resp) return;
+    if (!resp.body) {
+      cb.onError("No response body");
+      return;
+    }
+    await readSSEStream(resp.body, cb.onChunk, cb.onDone, cb.onError);
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") return;
+    cb.onError(err instanceof Error ? err.message : String(err));
+  }
+}
+function cancelAnalysis() {
+  currentAbortController?.abort();
+  currentAbortController = null;
+}
+function sleep(ms2) {
+  return new Promise((resolve) => setTimeout(resolve, ms2));
+}
+function parseRecommendedKind(actionLine) {
+  const text = actionLine.toLowerCase();
+  if (/all\s*-?\s*in/.test(text)) return "allin";
+  let best = null;
+  for (const kind of ["fold", "check", "call", "bet", "raise"]) {
+    const at2 = text.search(new RegExp(`\\b${kind}`));
+    if (at2 !== -1 && (best === null || at2 < best.at)) best = { kind, at: at2 };
+  }
+  return best?.kind ?? null;
 }
 const overlayPorts = /* @__PURE__ */ new Set();
 let lastGameState = null;
