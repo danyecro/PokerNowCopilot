@@ -15,8 +15,6 @@ import {
 import { apiKeyProblem, directCallKeyProblem, providerFromKey, sanitizeApiKey } from '../shared/apiKey';
 import { buildPrompt, buildExploitPrompt } from './promptBuilder';
 import { streamAnthropic } from './anthropicClient';
-import { streamCrewAi } from './crewAiClient';
-import { cloudStatus } from './cloudSync';
 
 let currentAbortController: AbortController | null = null;
 
@@ -381,11 +379,6 @@ async function run(
 
   const settings = await getSettings();
   const apiKey = sanitizeApiKey(settings.apiKey);
-  // No key of your own: in a crew, the crew AI answers (the owner's key, in the cloud).
-  if (!apiKey && (await cloudStatus().catch(() => null))?.crewId) {
-    await streamCrewAi({ kind, system, user, signal, onChunk: cb.onChunk, onDone: cb.onDone, onError: cb.onError });
-    return;
-  }
   const keyProblem = apiKeyProblem(apiKey);
   if (keyProblem) { cb.onError(keyProblem); return; }
 

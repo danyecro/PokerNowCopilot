@@ -20,7 +20,7 @@ export function sanitizeApiKey(raw: string): string {
 
 /** Human-readable reason the key cannot be used, or null when it is fine. */
 export function apiKeyProblem(key: string): string | null {
-  if (!key) return 'No API key configured. Add one in the settings, or join a crew to use the crew AI.';
+  if (!key) return 'No API key configured. Please add it in the extension settings.';
   const match = NON_LATIN1.exec(key);
   if (match) {
     const cp = match[0].codePointAt(0) ?? 0;

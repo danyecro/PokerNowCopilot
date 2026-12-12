@@ -2470,7 +2470,7 @@ function initSettings() {
     const provider = providerFromKey(key);
     const modelProvider = AVAILABLE_MODELS.find((m) => m.id === modelSelect.value)?.provider;
     const problem = directCallKeyProblem(key);
-    keyProviderHint.textContent = apiKeyInput.value.trim() === "" ? "No key: in a crew, the AI runs through the crew (the owner pays; model set by the owner)." : problem ? problem : provider ? `Detected: ${PROVIDER_LABEL[provider]}` + (modelProvider && modelProvider !== provider ? ` — pick one of its models below.` : "") : "Unrecognised key prefix — the model’s provider will be used.";
+    keyProviderHint.textContent = apiKeyInput.value.trim() === "" ? "" : problem ? problem : provider ? `Detected: ${PROVIDER_LABEL[provider]}` + (modelProvider && modelProvider !== provider ? ` — pick one of its models below.` : "") : "Unrecognised key prefix — the model’s provider will be used.";
   }
   apiKeyInput.addEventListener("input", paintKeyHint);
   modelSelect.addEventListener("change", paintKeyHint);

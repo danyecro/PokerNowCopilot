@@ -14,7 +14,6 @@
   "host_permissions": [
     "https://*.pokernow.com/*",
     "https://*.googleapis.com/*",
-    "https://*.cloudfunctions.net/*",
     "https://openrouter.ai/*",
     "https://api.openai.com/*",
     "https://api.anthropic.com/*"
