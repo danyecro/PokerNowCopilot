@@ -1,6 +1,6 @@
-import type { ExtMessage, ExploitRequestMessage } from '../shared/messages';
+import type { ExtMessage, ExploitRequestMessage, ReviewAsk, ReviewEvent } from '../shared/messages';
 import type { GameState, PlayerStats } from '../shared/types';
-import { analyzeHand, analyzeExploit, cancelAnalysis } from './aiClient';
+import { analyzeHand, analyzeExploit, analyzeReview, cancelAnalysis } from './aiClient';
 import { parseRecommendedKind } from '../content/actionReader';
 import { keepHand, keepTournament, noteTableSeen } from './handKeeper';
 import { handleCloud } from './cloudSync';
@@ -17,6 +17,20 @@ chrome.runtime.onConnect.addListener(port => {
     // the request is looked at.
     port.onMessage.addListener((msg: ExtMessage) => { handleMessage(msg).catch(console.error); });
     port.onDisconnect.addListener(() => { overlayPorts.delete(port); });
+  }
+  if (port.name === 'review') {
+    // The page closed or pressed Stop: the request is cancelled with the port.
+    const stop = new AbortController();
+    port.onDisconnect.addListener(() => stop.abort());
+    const send = (e: ReviewEvent): void => { try { port.postMessage(e); } catch { /* page gone */ } };
+    port.onMessage.addListener((ask: ReviewAsk) => {
+      void analyzeReview(ask.system, ask.user, stop.signal, {
+        onChunk: chunk => send({ chunk }),
+        onDone: () => send({ done: true }),
+        onError: error => send({ error }),
+        onStatus: status => send({ status }),
+      });
+    });
   }
 });
 

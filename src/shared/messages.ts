@@ -133,6 +133,13 @@ export interface CloudMessage {
   note?: CrewNoteInput;
 }
 
+/**
+ * The AI review of your hands runs over a port named 'review': the page sends
+ * one ReviewAsk, the worker answers with ReviewEvents; closing the port cancels.
+ */
+export interface ReviewAsk { system: string; user: string }
+export type ReviewEvent = { chunk: string } | { status: string } | { done: true } | { error: string };
+
 /** Who is signed in changed; sent to open pages. */
 export interface CloudStatusMessage {
   type: 'CLOUD_STATUS';

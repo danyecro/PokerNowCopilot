@@ -359,6 +359,15 @@ export async function analyzeExploit(
 }
 
 /**
+ * A review of your own hands, from the player database. The prompt is built
+ * there; it runs on its own signal, so a live analysis at a table and a review
+ * never cancel each other.
+ */
+export async function analyzeReview(system: string, user: string, signal: AbortSignal, cb: Callbacks): Promise<void> {
+  await run('review', system, user, 1500, 0.3, cb, signal);
+}
+
+/**
  * One request, to whichever backend the settings point at.
  *
  * The two paths differ in more than the URL: a deployed agent already carries
@@ -366,16 +375,22 @@ export async function analyzeExploit(
  * system prompt too would fight with the agent's own.
  */
 async function run(
-  kind: 'hand' | 'exploit',
+  kind: 'hand' | 'exploit' | 'review',
   system: string,
   user: string,
   maxTokens: number,
   temperature: number,
   cb: Callbacks,
+  ownSignal?: AbortSignal,
 ): Promise<void> {
-  currentAbortController?.abort();
-  currentAbortController = new AbortController();
-  const signal = currentAbortController.signal;
+  let signal: AbortSignal;
+  if (ownSignal) {
+    signal = ownSignal;
+  } else {
+    currentAbortController?.abort();
+    currentAbortController = new AbortController();
+    signal = currentAbortController.signal;
+  }
 
   const settings = await getSettings();
   const apiKey = sanitizeApiKey(settings.apiKey);
@@ -396,7 +411,9 @@ async function run(
     // instead: quick on a live decision, more thought for a player read.
     await streamAnthropic({
       apiKey, model: modelId, system, user, signal,
-      effort: kind === 'hand' ? 'low' : 'medium',
+      effort: kind === 'hand' ? 'low' : kind === 'exploit' ? 'medium' : 'high',
+      // A review thinks longer; streaming keeps a long answer from timing out.
+      maxTokens: kind === 'review' ? 16000 : undefined,
       onChunk: cb.onChunk, onDone: cb.onDone, onError: cb.onError,
     });
     return;

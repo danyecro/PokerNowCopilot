@@ -30298,7 +30298,7 @@ async function streamAnthropic(c2) {
   try {
     const stream = client.beta.messages.stream({
       model: c2.model,
-      max_tokens: MAX_TOKENS,
+      max_tokens: c2.maxTokens ?? MAX_TOKENS,
       system: c2.system,
       messages: [{ role: "user", content: c2.user }],
       output_config: { effort: c2.effort },
@@ -30549,10 +30549,18 @@ async function analyzeExploit(target, gameState, onChunk, onDone, onError, onSta
   const { system, user } = buildExploitPrompt(target, gameState);
   await run("exploit", system, user, 400, 0.25, { onChunk, onDone, onError, onStatus });
 }
-async function run(kind, system, user, maxTokens, temperature, cb) {
-  currentAbortController?.abort();
-  currentAbortController = new AbortController();
-  const signal = currentAbortController.signal;
+async function analyzeReview(system, user, signal, cb) {
+  await run("review", system, user, 1500, 0.3, cb, signal);
+}
+async function run(kind, system, user, maxTokens, temperature, cb, ownSignal) {
+  let signal;
+  if (ownSignal) {
+    signal = ownSignal;
+  } else {
+    currentAbortController?.abort();
+    currentAbortController = new AbortController();
+    signal = currentAbortController.signal;
+  }
   const settings = await getSettings();
   const apiKey = sanitizeApiKey(settings.apiKey);
   const keyProblem = apiKeyProblem(apiKey);
@@ -30578,7 +30586,9 @@ async function run(kind, system, user, maxTokens, temperature, cb) {
       system,
       user,
       signal,
-      effort: kind === "hand" ? "low" : "medium",
+      effort: kind === "hand" ? "low" : kind === "exploit" ? "medium" : "high",
+      // A review thinks longer; streaming keeps a long answer from timing out.
+      maxTokens: kind === "review" ? 16e3 : void 0,
       onChunk: cb.onChunk,
       onDone: cb.onDone,
       onError: cb.onError
@@ -45683,6 +45693,24 @@ chrome.runtime.onConnect.addListener((port) => {
     });
     port.onDisconnect.addListener(() => {
       overlayPorts.delete(port);
+    });
+  }
+  if (port.name === "review") {
+    const stop2 = new AbortController();
+    port.onDisconnect.addListener(() => stop2.abort());
+    const send = (e) => {
+      try {
+        port.postMessage(e);
+      } catch {
+      }
+    };
+    port.onMessage.addListener((ask) => {
+      void analyzeReview(ask.system, ask.user, stop2.signal, {
+        onChunk: (chunk) => send({ chunk }),
+        onDone: () => send({ done: true }),
+        onError: (error) => send({ error }),
+        onStatus: (status) => send({ status })
+      });
     });
   }
 });

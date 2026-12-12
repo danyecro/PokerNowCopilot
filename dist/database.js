@@ -1,5 +1,5 @@
-import { S as STORAGE_KEYS, j as getSettings, p as setSettings, A as AVAILABLE_MODELS } from "./chunks/storage.js";
-import { j as cardToString, d as allHands, e as allTables, f as allTournaments, p as fillDeadSmallBlinds, r as getTable, F as putTable, J as sanitizeApiKey, E as providerFromKey, n as directCallKeyProblem, a as CREW_NOTE_MAX, L as watchCrewNotes, D as parseCrewTags, u as inCrew, m as crewNoteOf, b as ago$1, A as normalizeStats, k as clearHandDb, c as allCrewNotes, t as importHands, I as putTournaments, z as mergeTournament, G as putTables } from "./chunks/metrics.js";
+import { S as STORAGE_KEYS, j as getSettings, A as AVAILABLE_MODELS, p as setSettings } from "./chunks/storage.js";
+import { j as cardToString, h as apiKeyProblem, J as sanitizeApiKey, d as allHands, e as allTables, f as allTournaments, p as fillDeadSmallBlinds, r as getTable, F as putTable, E as providerFromKey, n as directCallKeyProblem, a as CREW_NOTE_MAX, L as watchCrewNotes, D as parseCrewTags, u as inCrew, m as crewNoteOf, b as ago$1, A as normalizeStats, k as clearHandDb, c as allCrewNotes, t as importHands, I as putTournaments, z as mergeTournament, G as putTables } from "./chunks/metrics.js";
 const MIN_HANDS_FOR_TYPE = 20;
 const MIN_POSTFLOP_ACTIONS = 10;
 const TYPE_INFO = {
@@ -158,7 +158,7 @@ const TENDENCY_MARGIN = 2;
 const SELF_MIN = 8;
 const SELF_MARGIN = 0.1;
 const n$3 = (v) => v ?? 0;
-const pct$3 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
+const pct$4 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
 function wilson(num, den) {
   if (den <= 0) return [0, 1];
   const p = num / den;
@@ -279,7 +279,7 @@ function selfReads(t) {
         scope: `from ${seat}`,
         num: n$3(c.vpip),
         den: n$3(c.hands),
-        detail: `${pct$3(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$3(restVpip, restHands)}% elsewhere`,
+        detail: `${pct$4(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$4(restVpip, restHands)}% elsewhere`,
         title: `Looser from ${seat} than from later seats`,
         advice: `Their ${seat} hands are weaker than an ${seat} range should be: isolate and value-bet them there.`,
         edge: `Isolate their ${seat} entries`
@@ -294,7 +294,7 @@ function selfReads(t) {
         scope: `from ${seat}`,
         num: n$3(c.vpip),
         den: n$3(c.hands),
-        detail: `${pct$3(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$3(restVpip, restHands)}% elsewhere`,
+        detail: `${pct$4(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$4(restVpip, restHands)}% elsewhere`,
         title: `Tighter from ${seat} than from earlier seats`,
         advice: `They do not use position: when they play from ${seat}, give them credit.`,
         edge: `Respect their ${seat} entries`
@@ -313,7 +313,7 @@ function selfReads(t) {
         scope: "in vs out of position",
         num: a,
         den: an,
-        detail: `${pct$3(a, an)}% in position vs ${pct$3(b, bn)}% out of position`,
+        detail: `${pct$4(a, an)}% in position vs ${pct$4(b, bn)}% out of position`,
         title: "Folds to bets far more in position",
         advice: "Lead into them when you are out of position; they let go when they act last.",
         edge: "Lead into them"
@@ -327,7 +327,7 @@ function selfReads(t) {
         scope: "out of vs in position",
         num: b,
         den: bn,
-        detail: `${pct$3(b, bn)}% out of position vs ${pct$3(a, an)}% in position`,
+        detail: `${pct$4(b, bn)}% out of position vs ${pct$4(a, an)}% in position`,
         title: "Folds to bets far more out of position",
         advice: "Bet when you have position on them.",
         edge: "Bet in position on them"
@@ -344,7 +344,7 @@ function comboReads(t) {
   const actions = t.post.aggr + t.post.calls;
   const aggr = actions > 0 ? t.post.aggr / actions : 0;
   const vpipSure = wilson(t.vpip, t.hands)[0];
-  const fvbText = `FvB ${pct$3(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
+  const fvbText = `FvB ${pct$4(t.post.fvb, t.post.facing)}% (${t.post.fvb}/${t.post.facing})`;
   if (t.hands >= 15 && vpip >= 0.4 && raiseShare < 0.35 && t.post.facing >= MIN_TENDENCY && fvb >= 0.5) {
     out.push({
       id: "combo:loose-folder",
@@ -352,7 +352,7 @@ function comboReads(t) {
       level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[0] >= 0.4 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct$3(t.vpip, t.hands)}%, PFR ${pct$3(t.pfr, t.hands)}%, ${fvbText}`,
+      detail: `VPIP ${pct$4(t.vpip, t.hands)}%, PFR ${pct$4(t.pfr, t.hands)}%, ${fvbText}`,
       title: "Calls a lot before the flop, then folds to bets",
       advice: "C-bet and bet when they check; do not slowplay against them.",
       edge: "Bet when they check"
@@ -365,7 +365,7 @@ function comboReads(t) {
       level: vpipSure >= 0.4 && wilson(t.post.fvb, t.post.facing)[1] <= 0.4 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct$3(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$3(t.post.aggr, actions)}%`,
+      detail: `VPIP ${pct$4(t.vpip, t.hands)}%, ${fvbText}, aggression ${pct$4(t.post.aggr, actions)}%`,
       title: "Calls a lot and rarely folds to a bet",
       advice: "Value-bet thin over several streets; never bluff them.",
       edge: "Thin value, no bluffs"
@@ -378,7 +378,7 @@ function comboReads(t) {
       level: wilson(t.post.aggr, actions)[0] >= 0.65 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `VPIP ${pct$3(t.vpip, t.hands)}%, aggression ${pct$3(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
+      detail: `VPIP ${pct$4(t.vpip, t.hands)}%, aggression ${pct$4(t.post.aggr, actions)}% (${t.post.aggr}/${actions})`,
       title: "Plays many hands and bets or raises most of them",
       advice: "Call down lighter and trap with strong hands; do not bluff into them.",
       edge: "Trap, call down light"
@@ -395,7 +395,7 @@ function comboReads(t) {
       scope: `from ${seat}`,
       num: played,
       den: hands2,
-      detail: `VPIP ${pct$3(played, hands2)}% (${played}/${hands2}), PFR ${pct$3(raised, hands2)}% from ${seat}`,
+      detail: `VPIP ${pct$4(played, hands2)}% (${played}/${hands2}), PFR ${pct$4(raised, hands2)}% from ${seat}`,
       title: `Plays almost every hand from ${seat}, rarely with a raise`,
       advice: `Raise to isolate them when they limp or call from ${seat}; that range is wide and weak.`,
       edge: `Isolate their ${seat} limps`
@@ -410,7 +410,7 @@ function comboReads(t) {
       level: wilson(t.vs3betFold, t.vs3betOpp)[0] >= 0.55 ? "notable" : "tendency",
       label: "Style",
       scope: "all seats",
-      detail: `RFI ${pct$3(t.rfi, t.rfiOpp)}%, F3B ${pct$3(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
+      detail: `RFI ${pct$4(t.rfi, t.rfiOpp)}%, F3B ${pct$4(t.vs3betFold, t.vs3betOpp)}% (${t.vs3betFold}/${t.vs3betOpp})`,
       title: "Opens wide but gives up to 3-bets",
       advice: "3-bet their opens, light too.",
       edge: "3-bet their opens"
@@ -502,7 +502,7 @@ function summarizeReads(reads) {
 }
 function readValue(r) {
   if (r.kind !== "stat" || r.num === void 0 || !r.den) return r.detail ?? "";
-  return `${pct$3(r.num, r.den)}% (${r.num}/${r.den})`;
+  return `${pct$4(r.num, r.den)}% (${r.num}/${r.den})`;
 }
 const GRID_STAT = {
   VPIP: "VPIP",
@@ -1539,7 +1539,7 @@ summary small { color: var(--muted); font-weight: 400; }
 .cw.busy .cw-title::after { content: ' ●'; color: #60a5fa; }
 `;
 const VERDICT_MARGIN = 0.05;
-const pct$2 = (x) => `${Math.round(x * 100)}%`;
+const pct$3 = (x) => `${Math.round(x * 100)}%`;
 function judgedEquity(d) {
   return d.vsRange ? d.vsRange.equity : d.equity;
 }
@@ -1555,7 +1555,7 @@ function judgeDecision(d) {
   if (d.street === "preflop" && d.toCall > 0 && !d.vsRange && (d.action === "call" || d.action === "fold")) {
     return {
       kind: "info",
-      text: `${d.action === "call" ? "Called" : "Folded"} with ${pct$2(eq)} against a random hand; not judged, because before the flop only a raiser's range says what that is worth.`
+      text: `${d.action === "call" ? "Called" : "Folded"} with ${pct$3(eq)} against a random hand; not judged, because before the flop only a raiser's range says what that is worth.`
     };
   }
   if (d.toCall > 0) {
@@ -1563,31 +1563,31 @@ function judgeDecision(d) {
     const evCall = eq * (d.potTotal + d.toCall) - d.toCall;
     if (d.action === "call") {
       if (eq < needed - VERDICT_MARGIN) {
-        return { kind: "loose-call", text: `Called with ${pct$2(eq)} ${basis}; the price needed ${pct$2(needed)}.`, evLoss: -evCall };
+        return { kind: "loose-call", text: `Called with ${pct$3(eq)} ${basis}; the price needed ${pct$3(needed)}.`, evLoss: -evCall };
       }
-      if (eq < needed) return { kind: "close", text: `Called with ${pct$2(eq)}, just under the ${pct$2(needed)} the price needed.`, evLoss: -evCall };
-      return { kind: "good", text: `Called with ${pct$2(eq)} ${basis}; the price needed ${pct$2(needed)}.` };
+      if (eq < needed) return { kind: "close", text: `Called with ${pct$3(eq)}, just under the ${pct$3(needed)} the price needed.`, evLoss: -evCall };
+      return { kind: "good", text: `Called with ${pct$3(eq)} ${basis}; the price needed ${pct$3(needed)}.` };
     }
     if (d.action === "fold") {
       if (eq > needed + VERDICT_MARGIN) {
-        return { kind: "tight-fold", text: `Folded ${pct$2(eq)} ${basis}; a call needed only ${pct$2(needed)}.`, evLoss: evCall };
+        return { kind: "tight-fold", text: `Folded ${pct$3(eq)} ${basis}; a call needed only ${pct$3(needed)}.`, evLoss: evCall };
       }
-      if (eq > needed) return { kind: "close", text: `Folded ${pct$2(eq)}, a little over the ${pct$2(needed)} a call needed.`, evLoss: evCall };
-      return { kind: "good", text: `Folded ${pct$2(eq)} ${basis}; a call needed ${pct$2(needed)}.` };
+      if (eq > needed) return { kind: "close", text: `Folded ${pct$3(eq)}, a little over the ${pct$3(needed)} a call needed.`, evLoss: evCall };
+      return { kind: "good", text: `Folded ${pct$3(eq)} ${basis}; a call needed ${pct$3(needed)}.` };
     }
     return {
       kind: "info",
-      text: eq >= needed ? `Raised with ${pct$2(eq)} ${basis}; a call alone needed ${pct$2(needed)}.` : `Raised with ${pct$2(eq)} ${basis}, less than the ${pct$2(needed)} a call needed: a bluff that needs folds.`
+      text: eq >= needed ? `Raised with ${pct$3(eq)} ${basis}; a call alone needed ${pct$3(needed)}.` : `Raised with ${pct$3(eq)} ${basis}, less than the ${pct$3(needed)} a call needed: a bluff that needs folds.`
     };
   }
   if (d.action === "fold") {
-    return { kind: "tight-fold", text: `Folded when checking was free, giving up ${pct$2(eq)} of the pot.`, evLoss: eq * d.potTotal };
+    return { kind: "tight-fold", text: `Folded when checking was free, giving up ${pct$3(eq)} of the pot.`, evLoss: eq * d.potTotal };
   }
   if (d.action === "check") {
-    return { kind: "info", text: eq >= 0.7 ? `Checked ${pct$2(eq)} ${basis}: strong enough to bet for value, unless trapping.` : `Checked with ${pct$2(eq)} ${basis}.` };
+    return { kind: "info", text: eq >= 0.7 ? `Checked ${pct$3(eq)} ${basis}: strong enough to bet for value, unless trapping.` : `Checked with ${pct$3(eq)} ${basis}.` };
   }
   const what = eq >= 0.6 ? "for value" : eq >= 0.4 ? "thin" : "as a bluff";
-  return { kind: "info", text: `Bet ${what} with ${pct$2(eq)} ${basis}.` };
+  return { kind: "info", text: `Bet ${what} with ${pct$3(eq)} ${basis}.` };
 }
 function rejudged(rec) {
   if (!rec.decisions.length) return rec;
@@ -1795,6 +1795,141 @@ function handsTotals(list) {
   }
   return t;
 }
+const MAX_DECISIONS = 12;
+const MAX_LOSSES = 6;
+const SYSTEM = `You are a poker coach reviewing one player's own hands from PokerNow (No-Limit Hold'em).
+Each decision below was judged by the extension by pot odds alone: the player's equity against the price of a call. Equity is against a random hand before the flop, against random hands after it, or against the opponent's likely range when one was known. That is rough: random hands overstate the value of marginal hands against real ranges, and implied odds, position and fold equity are not in it. Weigh it accordingly.
+Give 3 to 5 learning points, most costly first. For each: a short bold title, one or two sentences on what the hands show (cite them as #number), and one sentence on what to do instead. Look for patterns across hands rather than retelling single hands. If the sample is too small to say anything, say so in one line.
+No preamble, no closing summary. Plain markdown, English.`;
+const pct$2 = (x) => `${Math.round(x * 100)}%`;
+const cards = (c) => c?.length ? c.map((x) => x.rank + x.suit).join(" ") : "-";
+const inBB = (chips, bb2) => bb2 > 0 ? `${(chips / bb2).toFixed(1)} BB` : `${chips}`;
+function seatOf(h) {
+  return h.players.find((p) => p.id === h.heroId)?.pos ?? "?";
+}
+function decisionLine(d, h) {
+  const bb2 = d.bb || h.bb;
+  const eq = judgedEquity(d);
+  const basis = d.vsRange ? `vs ${d.vsRange.name}'s likely ${d.vsRange.kind.toLowerCase()} range (${d.vsRange.text})` : d.street === "preflop" ? "vs a random hand" : `vs ${d.opponents} random hand${d.opponents === 1 ? "" : "s"}`;
+  const price = d.toCall > 0 ? `${inBB(d.toCall, bb2)} to call into ${inBB(d.potTotal, bb2)} (needs ${pct$2(d.toCall / (d.potTotal + d.toCall))})` : `pot ${inBB(d.potTotal, bb2)}, nothing to call`;
+  const did = d.action ? `${d.action}${d.amount ? ` ${inBB(d.amount, bb2)}` : ""}` : "unknown";
+  const reads = d.reads.slice(0, 2).map((r) => `${r.name}${r.type ? ` (${r.type})` : ""} ${Math.round(r.vpip * 100)}/${Math.round(r.pfr * 100)} over ${r.n} hands${r.read ? `, ${r.read}` : ""}`);
+  return `#${h.handNumber} ${seatOf(h)} ${d.cards}, ${d.street}, board ${cards(d.board)}: ${price}; equity ${pct$2(eq)} ${basis}; stack ${inBB(d.stack, bb2)}; you ${did}. Judged: ${d.verdict?.text ?? d.verdict?.kind ?? "-"}` + (reads.length ? ` Opponents: ${reads.join("; ")}.` : "");
+}
+function actionsLine(h) {
+  const name = (id) => id === h.heroId ? "you" : h.players.find((p) => p.id === id)?.name ?? id;
+  const streets = [];
+  for (const st of ["preflop", "flop", "turn", "river"]) {
+    const acts = h.actions.filter((a) => a.st === st && a.t !== "post");
+    if (!acts.length) continue;
+    const board = st === "flop" ? cards(h.board.slice(0, 3)) : st === "turn" ? cards(h.board.slice(3, 4)) : st === "river" ? cards(h.board.slice(4, 5)) : "";
+    streets.push(`${st}${board ? ` [${board}]` : ""}: ${acts.map((a) => `${name(a.p)} ${a.t}${a.a ? ` ${inBB(a.a, h.bb)}` : ""}${a.ai ? " (all in)" : ""}`).join(", ")}`);
+  }
+  const shown = h.players.filter((p) => p.shown?.length && p.id !== h.heroId).map((p) => `${p.name} showed ${cards(p.shown)}`);
+  return streets.join(" | ") + (shown.length ? ` | ${shown.join(", ")}` : "");
+}
+function buildReviewPrompt(all, ctx = {}) {
+  const mine = all.filter((h) => h.heroId);
+  const t = handsTotals(mine);
+  const lines = [
+    `Hands dealt to the player: ${mine.length}, played (put chips in voluntarily before the flop): ${mine.filter(heroVpip).length}. Result ${t.netBB >= 0 ? "+" : ""}${t.netBB.toFixed(1)} BB. Decisions recorded: ${t.decisions}, flagged as questionable: ${t.questionable}, chips given up by the odds: ${t.evLossBB.toFixed(1)} BB.`
+  ];
+  if (ctx.tournament) lines.push(`Tournament: ${ctx.tournament}`);
+  const flagged = mine.flatMap((h) => h.decisions.filter(isQuestionable).map((d) => ({ h, d }))).sort((a, b) => (b.d.verdict?.evLoss ?? 0) / (b.d.bb || b.h.bb || 1) - (a.d.verdict?.evLoss ?? 0) / (a.d.bb || a.h.bb || 1)).slice(0, MAX_DECISIONS);
+  const shown = new Set(flagged.map((x) => x.h.key));
+  if (flagged.length) {
+    lines.push("", "Questionable decisions, most chips given up first:", ...flagged.map((x) => `- ${decisionLine(x.d, x.h)}`));
+  }
+  const losses = mine.filter((h) => heroResult(h) === "lost" && h.heroNet !== void 0 && h.bb > 0 && !shown.has(h.key)).sort((a, b) => a.heroNet / a.bb - b.heroNet / b.bb).slice(0, MAX_LOSSES);
+  for (const h of losses) shown.add(h.key);
+  if (losses.length) {
+    lines.push("", "Biggest losses not listed above:", ...losses.map((h) => `- #${h.handNumber} ${seatOf(h)} ${cards(h.heroCards)}, blinds ${h.sb}/${h.bb}, lost ${inBB(-h.heroNet, h.bb)}${evLossOf(h) > 0 ? "" : " (no decision flagged)"}. ${actionsLine(h)}`));
+  }
+  if (!flagged.length && !losses.length) lines.push("", "No decision was flagged and no hand was lost.");
+  const user = lines.join("\n");
+  return { system: SYSTEM, user, handsShown: shown.size, estTokens: Math.round((SYSTEM.length + user.length) / 4) };
+}
+let port = null;
+async function openReview(el, hands2, ctx, label) {
+  stop();
+  const p = buildReviewPrompt(hands2, ctx);
+  const settings = await getSettings();
+  const keyProblem = apiKeyProblem(sanitizeApiKey(settings.apiKey));
+  const model = AVAILABLE_MODELS.find((m) => m.id === settings.model)?.label ?? settings.model;
+  el.hidden = false;
+  el.innerHTML = `<div class="rv-head"><b>AI review</b> · ${esc(label)}<button class="rv-close" title="Close">✕</button></div>
+    <p class="small">${p.handsShown ? `${p.handsShown} hands written out (the questionable decisions and biggest losses) plus the totals` : "Only the totals: no decision was flagged and no hand lost"}.
+      About <b>${p.estTokens.toLocaleString("en")}</b> tokens in, plus thinking and the answer, with ${esc(model)}.</p>
+    ${keyProblem ? `<p class="small neg">${esc(keyProblem)}</p>` : ""}
+    <div class="row"><button class="rv-go"${keyProblem ? " disabled" : ""}>Ask the AI</button><button class="rv-stop" hidden>Stop</button></div>
+    <details class="small"><summary>What is sent</summary><pre class="rv-prompt"></pre></details>
+    <div class="rv-out"></div><p class="rv-status small muted"></p>`;
+  el.querySelector(".rv-prompt").textContent = `${p.system}
+
+${p.user}`;
+  el.querySelector(".rv-close").addEventListener("click", () => {
+    stop();
+    el.hidden = true;
+    el.innerHTML = "";
+  });
+  el.querySelector(".rv-stop").addEventListener("click", () => {
+    stop();
+    status$1(el, "Stopped.");
+    busy$2(el, false);
+  });
+  el.querySelector(".rv-go").addEventListener("click", () => ask(el, { system: p.system, user: p.user }));
+}
+function ask(el, req) {
+  stop();
+  const out = el.querySelector(".rv-out");
+  let text = "";
+  out.innerHTML = "";
+  busy$2(el, true);
+  status$1(el, "Thinking… a review can take a minute.");
+  const p = chrome.runtime.connect({ name: "review" });
+  port = p;
+  p.onMessage.addListener((e) => {
+    if ("chunk" in e) {
+      text += e.chunk;
+      out.innerHTML = paint$1(text);
+      status$1(el, "Writing…");
+    } else if ("status" in e) {
+      status$1(el, e.status);
+    } else if ("done" in e) {
+      status$1(el, "");
+      busy$2(el, false);
+      stop();
+    } else {
+      status$1(el, e.error, true);
+      busy$2(el, false);
+      stop();
+    }
+  });
+  p.onDisconnect.addListener(() => {
+    if (port === p) {
+      port = null;
+      busy$2(el, false);
+    }
+  });
+  p.postMessage(req);
+}
+function stop() {
+  const p = port;
+  port = null;
+  p?.disconnect();
+}
+function paint$1(s) {
+  return esc(s).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+}
+function busy$2(el, on) {
+  el.querySelector(".rv-go").hidden = on;
+  el.querySelector(".rv-stop").hidden = !on;
+}
+function status$1(el, text, error = false) {
+  const s = el.querySelector(".rv-status");
+  s.textContent = text;
+  s.classList.toggle("neg", error);
+}
 let hands = [];
 let tables = /* @__PURE__ */ new Map();
 let tournaments = /* @__PURE__ */ new Map();
@@ -1850,8 +1985,8 @@ const SUIT = { h: "♥", d: "♦", c: "♣", s: "♠" };
 function cardHtml(c) {
   return `<span class="cd s-${c.suit}">${c.rank === "T" ? "10" : c.rank}${SUIT[c.suit]}</span>`;
 }
-function cardsHtml(cards) {
-  return cards?.length ? cards.map(cardHtml).join("") : '<span class="dim">—</span>';
+function cardsHtml(cards2) {
+  return cards2?.length ? cards2.map(cardHtml).join("") : '<span class="dim">—</span>';
 }
 const pct$1 = (x) => `${Math.round(x * 100)}%`;
 function bb$1(chips, bigBlind, signed = false) {
@@ -1943,6 +2078,7 @@ async function renderHandsTab(el, _ctx) {
         <label class="check"><input type="checkbox" id="h-q" /> questionable decisions</label>
       </div>
       <div id="h-summary" class="hand-summary"></div>
+      <div id="h-review" class="card review" hidden></div>
       <div class="table-wrap">
         <table class="grid hands-grid">
           <thead><tr>
@@ -1988,6 +2124,9 @@ function wireHandsTab(el) {
     hv.limit += 300;
     renderHandRows();
   });
+  q("h-summary").addEventListener("click", (e) => {
+    if (e.target.closest("#h-ai")) void openReview(q("h-review"), filteredHands(), reviewContext(), reviewLabel());
+  });
   q("h-rows").addEventListener("click", (e) => {
     const key = e.target.closest("tr[data-key]")?.dataset.key;
     if (key) openHand(key);
@@ -2030,7 +2169,7 @@ function renderHandRows() {
   const list = filteredHands();
   const t = handsTotals(list);
   const summary = handsEl.querySelector("#h-summary");
-  summary.innerHTML = hands.length === 0 ? "" : `<b>${list.length.toLocaleString("en")}</b> of ${hands.length.toLocaleString("en")} hands` + (t.heroHands ? ` · you played <b>${t.heroHands}</b>: <span class="${t.netBB >= 0 ? "pos" : "neg"}">${t.netBB >= 0 ? "+" : ""}${t.netBB.toFixed(1)} BB</span> · ${t.decisions} decisions kept, <span class="${t.questionable ? "warn" : "dim"}">${t.questionable} questionable</span>` + (t.evLossBB > 0.05 ? `, <span class="neg">${t.evLossBB.toFixed(1)} BB</span> given up by the odds` : "") : "");
+  summary.innerHTML = hands.length === 0 ? "" : `<b>${list.length.toLocaleString("en")}</b> of ${hands.length.toLocaleString("en")} hands` + (t.heroHands ? ` · you played <b>${t.heroHands}</b>: <span class="${t.netBB >= 0 ? "pos" : "neg"}">${t.netBB >= 0 ? "+" : ""}${t.netBB.toFixed(1)} BB</span> · ${t.decisions} decisions kept, <span class="${t.questionable ? "warn" : "dim"}">${t.questionable} questionable</span>` + (t.evLossBB > 0.05 ? `, <span class="neg">${t.evLossBB.toFixed(1)} BB</span> given up by the odds` : "") + ' <button id="h-ai" class="small-btn" title="Ask the AI what these hands teach: your questionable decisions and biggest losses">🤖 AI review</button>' : "");
   const rows2 = list.slice(0, hv.limit).map((h) => {
     const me = h.players.find((p) => p.id === h.heroId);
     const lvl = levelsOf(h.gameId);
@@ -2042,6 +2181,29 @@ function renderHandRows() {
   empty.hidden = list.length > 0;
   empty.textContent = hands.length === 0 ? "No hands kept yet. Every hand read at a PokerNow table from now on lands here, with what you knew at each of your decisions." : "No hand matches these filters.";
   handsEl.querySelector("#h-more").hidden = list.length <= hv.limit;
+}
+function reviewLabel() {
+  const parts = [
+    hv.tournament === "__cash" ? "cash tables" : hv.tournament ? tournaments.get(hv.tournament)?.name ?? hv.tournament : "",
+    hv.table ? `table ${shortId(hv.table)}` : "",
+    hv.pos ? `from ${hv.pos}` : "",
+    hv.result ? `hands ${hv.result}` : "",
+    hv.player ? `with "${hv.player}"` : ""
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : "all kept hands";
+}
+function reviewContext() {
+  const slugs = new Set(filteredHands().filter((h) => h.heroId).map((h) => tables.get(h.gameId)?.tournament ?? ""));
+  const t = slugs.size === 1 ? tournaments.get([...slugs][0]) : void 0;
+  if (!t) return {};
+  const sp = structurePressure(t.startingStack, t.levels, t.maxPerTable ?? 9);
+  return {
+    tournament: [
+      t.name ?? t.slug,
+      sp ? `starts ${Math.round(sp.startBB)} BB deep` : "",
+      sp?.doublingMin ? `the big blind doubles every ${minutesText(sp.doublingMin)}${sp.speed ? ` (${sp.speed})` : ""}` : ""
+    ].filter(Boolean).join(", ")
+  };
 }
 function handDrawer() {
   let d = document.getElementById("hand-drawer");

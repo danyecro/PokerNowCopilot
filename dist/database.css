@@ -336,3 +336,9 @@ table.grid.struct-grid th { padding: 6px 8px; }
 .depth-push { color: #fca5a5; }
 .tables-grid select { padding: 3px 5px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); color: var(--text); }
 .small-btn { padding: 2px 8px; font-size: 11px; }
+.review { margin: 8px 0 12px; }
+.rv-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.rv-close { margin-left: auto; padding: 0 8px; }
+.rv-prompt { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: 11px; background: rgba(0, 0, 0, 0.25); padding: 8px; border-radius: 6px; }
+.rv-out { white-space: pre-wrap; line-height: 1.5; margin-top: 8px; }
+.rv-status.neg, .review .neg { color: #f87171; }

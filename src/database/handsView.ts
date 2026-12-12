@@ -9,6 +9,7 @@ import {
   type StructurePressure,
 } from '../hands/pressure';
 import { esc } from '../ui/playerView';
+import { openReview } from './reviewPanel';
 
 // The Hands and Tables tabs of the player database: every hand kept, with
 // hero's decisions judged by the odds apart from how the hand ended; and the
@@ -188,6 +189,7 @@ export async function renderHandsTab(el: HTMLElement, _ctx: HandsContext): Promi
         <label class="check"><input type="checkbox" id="h-q" /> questionable decisions</label>
       </div>
       <div id="h-summary" class="hand-summary"></div>
+      <div id="h-review" class="card review" hidden></div>
       <div class="table-wrap">
         <table class="grid hands-grid">
           <thead><tr>
@@ -218,6 +220,9 @@ function wireHandsTab(el: HTMLElement): void {
   q<HTMLInputElement>('h-hero').addEventListener('change', e => { hv.heroOnly = (e.target as HTMLInputElement).checked; renderHandRows(); });
   q<HTMLInputElement>('h-q').addEventListener('change', e => { hv.questionable = (e.target as HTMLInputElement).checked; renderHandRows(); });
   q('h-more').addEventListener('click', () => { hv.limit += 300; renderHandRows(); });
+  q('h-summary').addEventListener('click', e => {
+    if ((e.target as Element).closest('#h-ai')) void openReview(q('h-review'), filteredHands(), reviewContext(), reviewLabel());
+  });
   q('h-rows').addEventListener('click', e => {
     const key = (e.target as Element).closest<HTMLElement>('tr[data-key]')?.dataset.key;
     if (key) openHand(key);
@@ -266,7 +271,8 @@ function renderHandRows(): void {
   summary.innerHTML = hands.length === 0 ? '' : `<b>${list.length.toLocaleString('en')}</b> of ${hands.length.toLocaleString('en')} hands`
     + (t.heroHands ? ` · you played <b>${t.heroHands}</b>: <span class="${t.netBB >= 0 ? 'pos' : 'neg'}">${t.netBB >= 0 ? '+' : ''}${t.netBB.toFixed(1)} BB</span>`
       + ` · ${t.decisions} decisions kept, <span class="${t.questionable ? 'warn' : 'dim'}">${t.questionable} questionable</span>`
-      + (t.evLossBB > 0.05 ? `, <span class="neg">${t.evLossBB.toFixed(1)} BB</span> given up by the odds` : '') : '');
+      + (t.evLossBB > 0.05 ? `, <span class="neg">${t.evLossBB.toFixed(1)} BB</span> given up by the odds` : '')
+      + ' <button id="h-ai" class="small-btn" title="Ask the AI what these hands teach: your questionable decisions and biggest losses">🤖 AI review</button>' : '');
 
   const rows = list.slice(0, hv.limit).map(h => {
     const me = h.players.find(p => p.id === h.heroId);
@@ -291,6 +297,33 @@ function renderHandRows(): void {
     ? 'No hands kept yet. Every hand read at a PokerNow table from now on lands here, with what you knew at each of your decisions.'
     : 'No hand matches these filters.';
   handsEl.querySelector<HTMLElement>('#h-more')!.hidden = list.length <= hv.limit;
+}
+
+/** What the filters picked, for the review's title. */
+function reviewLabel(): string {
+  const parts = [
+    hv.tournament === '__cash' ? 'cash tables' : hv.tournament ? tournaments.get(hv.tournament)?.name ?? hv.tournament : '',
+    hv.table ? `table ${shortId(hv.table)}` : '',
+    hv.pos ? `from ${hv.pos}` : '',
+    hv.result ? `hands ${hv.result}` : '',
+    hv.player ? `with "${hv.player}"` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'all kept hands';
+}
+
+/** The tournament's structure, when every hand of yours in the filter is from one. */
+function reviewContext(): { tournament?: string } {
+  const slugs = new Set(filteredHands().filter(h => h.heroId).map(h => tables.get(h.gameId)?.tournament ?? ''));
+  const t = slugs.size === 1 ? tournaments.get([...slugs][0]) : undefined;
+  if (!t) return {};
+  const sp = structurePressure(t.startingStack, t.levels, t.maxPerTable ?? 9);
+  return {
+    tournament: [
+      t.name ?? t.slug,
+      sp ? `starts ${Math.round(sp.startBB)} BB deep` : '',
+      sp?.doublingMin ? `the big blind doubles every ${minutesText(sp.doublingMin)}${sp.speed ? ` (${sp.speed})` : ''}` : '',
+    ].filter(Boolean).join(', '),
+  };
 }
 
 // ── One hand ─────────────────────────────────────────────────────────────────

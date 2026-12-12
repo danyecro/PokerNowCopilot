@@ -14,6 +14,8 @@ export interface AnthropicCall {
   user: string;
   /** How hard the model thinks: low for a live decision, more for reads. */
   effort: 'low' | 'medium' | 'high';
+  /** Thinking plus answer; default 4000. */
+  maxTokens?: number;
   signal: AbortSignal;
   onChunk: (text: string) => void;
   onDone: () => void;
@@ -28,7 +30,7 @@ export async function streamAnthropic(c: AnthropicCall): Promise<void> {
   try {
     const stream = client.beta.messages.stream({
       model: c.model,
-      max_tokens: MAX_TOKENS,
+      max_tokens: c.maxTokens ?? MAX_TOKENS,
       system: c.system,
       messages: [{ role: 'user', content: c.user }],
       output_config: { effort: c.effort },
