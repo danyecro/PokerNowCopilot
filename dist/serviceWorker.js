@@ -30292,9 +30292,10 @@ var Anthropic = /* @__PURE__ */ (() => {
   Anthropic2.StorageNotReadyError = StorageNotReadyError;
   return Anthropic2;
 })();
+const BASE_URL = "https://api.oneprovider.dev";
 const MAX_TOKENS = 4e3;
 async function streamAnthropic(c2) {
-  const client = new Anthropic({ apiKey: c2.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
+  const client = new Anthropic({ apiKey: c2.apiKey, baseURL: BASE_URL, dangerouslyAllowBrowser: true, maxRetries: 2 });
   try {
     const stream = client.beta.messages.stream({
       model: c2.model,

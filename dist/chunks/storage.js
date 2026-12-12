@@ -99,7 +99,7 @@ const DEFAULT_HUD = {
 };
 const DEFAULT_SETTINGS = {
   apiKey: "",
-  model: DEFAULT_MODEL,
+  model: "claude-haiku-5-5",
   autoAnalyze: false,
   showOverlays: true,
   // Never auto-acts unless you switch it on (popup or the AFK chip), and it resets

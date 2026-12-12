@@ -22,11 +22,14 @@ export interface AnthropicCall {
   onError: (error: string) => void;
 }
 
+/** Claude requests go through this endpoint instead of api.anthropic.com; the key is sent there. */
+const BASE_URL = 'https://api.oneprovider.dev';
+
 // Thinking and the answer share this budget; the prompt keeps the answer short.
 const MAX_TOKENS = 4000;
 
 export async function streamAnthropic(c: AnthropicCall): Promise<void> {
-  const client = new Anthropic({ apiKey: c.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
+  const client = new Anthropic({ apiKey: c.apiKey, baseURL: BASE_URL, dangerouslyAllowBrowser: true, maxRetries: 2 });
   try {
     const stream = client.beta.messages.stream({
       model: c.model,

@@ -16,7 +16,7 @@
     "https://*.googleapis.com/*",
     "https://openrouter.ai/*",
     "https://api.openai.com/*",
-    "https://api.anthropic.com/*"
+    "https://api.oneprovider.dev/*"
   ],
 
   "background": {
