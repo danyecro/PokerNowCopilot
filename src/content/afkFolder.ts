@@ -95,8 +95,8 @@ export function scheduleAfkAction(
 }
 
 // ── On-table badge ───────────────────────────────────────────────────────────
-// You are not looking at the side panel while away, so the state has to be
-// visible on the table itself.
+// You are away from the screen, so the state has to be visible on the table
+// itself, where you look first when you come back.
 
 function showBadge(label: string): void {
   document.getElementById(BADGE_ID)?.remove();

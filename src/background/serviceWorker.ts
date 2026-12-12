@@ -4,16 +4,13 @@ import { analyzeHand, analyzeExploit, cancelAnalysis } from './aiClient';
 import { parseRecommendedKind } from '../content/actionReader';
 import { keepHand, keepTournament, noteTableSeen } from './handKeeper';
 
-let sidePanelPort: chrome.runtime.Port | null = null;
 /** The AI windows on open tables; each content script opens one. */
 const overlayPorts = new Set<chrome.runtime.Port>();
+/** The table as last reported, for the 🎯 exploit read. */
 let lastGameState: GameState | null = null;
 
 chrome.runtime.onConnect.addListener(port => {
-  if (port.name === 'sidepanel') {
-    sidePanelPort = port;
-    port.onDisconnect.addListener(() => { sidePanelPort = null; });
-  } else if (port.name === 'overlay') {
+  if (port.name === 'overlay') {
     overlayPorts.add(port);
     // Requests from the table come over the port, so it is registered before
     // the request is looked at.
@@ -34,25 +31,16 @@ chrome.runtime.onMessage.addListener((msg: ExtMessage, _sender, sendResponse) =>
   return true;
 });
 
-// The toolbar icon opens the settings popup (manifest `default_popup`); the
-// side panel opens from its "Side panel" button.
+// The toolbar icon opens the settings popup (manifest `default_popup`).
 
 async function handleMessage(msg: ExtMessage): Promise<void> {
   switch (msg.type) {
-    case 'HAND_COMPLETE':
-      lastGameState = msg.gameState;
-      sendToSidePanel({ type: 'GAME_STATE_UPDATE', gameState: msg.gameState });
-      break;
-
-    case 'STATS_UPDATE':
     case 'GAME_STATE_UPDATE':
-    case 'HERO_STATS_UPDATE':
-    case 'LOG_PULL_PROGRESS':
-      sendToSidePanel(msg);
+      lastGameState = msg.gameState;
       break;
 
     case 'AI_ANALYZE_REQUEST':
-      if (!sidePanelPort && overlayPorts.size === 0) break; // nobody listening — don't burn API calls
+      if (overlayPorts.size === 0) break; // nobody listening — don't burn API calls
       await runAnalysis(msg.gameState, msg.stats);
       break;
 
@@ -63,53 +51,6 @@ async function handleMessage(msg: ExtMessage): Promise<void> {
       await runExploitAnalysis(target, lastGameState, exploitMsg.stats);
       break;
     }
-
-    case 'PULL_REQUEST': {
-      // Forward to the active PokerNow tab's content script
-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      const tabId = tabs.find(t => t.url?.includes('pokernow.com'))?.id
-        ?? tabs[0]?.id;
-      if (!tabId) {
-        sendToSidePanel({ type: 'AI_STREAM_ERROR', error: 'No active PokerNow tab found' });
-        return;
-      }
-      try {
-        const response = await chrome.tabs.sendMessage(tabId, msg) as { gameState: GameState };
-        if (response?.gameState) {
-          sendToSidePanel({ type: 'PULL_RESPONSE', gameState: response.gameState });
-        }
-      } catch (e) {
-        sendToSidePanel({
-          type: 'AI_STREAM_ERROR',
-          error: `Pull failed: ${e instanceof Error ? e.message : String(e)}`,
-        });
-      }
-      break;
-    }
-
-    case 'LOG_PULL_REQUEST': {
-      // Fire and forget: the content script acknowledges immediately and posts
-      // LOG_PULL_PROGRESS / LOG_PULL_RESULT on its own as the pull runs, so a
-      // long pull cannot be lost to this worker being suspended mid-await.
-      const tabId = await findPokerNowTab();
-      if (tabId == null) {
-        sendToSidePanel({ type: 'AI_STREAM_ERROR', error: 'No PokerNow tab found' });
-        return;
-      }
-      try {
-        await chrome.tabs.sendMessage(tabId, msg);
-      } catch (e) {
-        sendToSidePanel({
-          type: 'AI_STREAM_ERROR',
-          error: `Log pull failed: ${e instanceof Error ? e.message : String(e)}`,
-        });
-      }
-      break;
-    }
-
-    case 'LOG_PULL_RESULT':
-      sendToSidePanel(msg);
-      break;
 
     case 'HAND_RECORD':
       await keepHand(msg.record);
@@ -186,16 +127,9 @@ async function runExploitAnalysis(
   );
 }
 
-/** The AI stream goes to the side panel and to every AI window on the table. */
+/** The AI stream goes to every AI window on the table. */
 function broadcast(msg: ExtMessage): void {
-  sendToSidePanel(msg);
   for (const p of overlayPorts) {
     try { p.postMessage(msg); } catch { overlayPorts.delete(p); }
-  }
-}
-
-function sendToSidePanel(msg: ExtMessage): void {
-  if (sidePanelPort) {
-    try { sidePanelPort.postMessage(msg); } catch { sidePanelPort = null; }
   }
 }

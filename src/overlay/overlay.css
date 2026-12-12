@@ -211,7 +211,7 @@ summary small { color: var(--muted); font-weight: 400; }
 .rg-t small { color: #94a3b8; }
 .rd-tendency .rd-adv { color: #b8b09a; }
 
-/* ── Split tables (shared with the side panel's look) ────────────────────── */
+/* ── Split tables (shared with the player database's look) ───────────────── */
 
 .ring-chip {
   background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;

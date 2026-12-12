@@ -23,7 +23,7 @@ import { startPopoverWatcher } from './popoverWatcher';
 import { getSettings } from '../shared/storage';
 import type { ExtMessage } from '../shared/messages';
 
-/** What a log pull found — reported back to the side panel for a manual pull. */
+/** What a log pull found — reported back to the popup for a manual pull. */
 interface LogPullResult { found: number; ingested: number; }
 
 /** How long the DOM watchers wait for the seats to be drawn before starting without them. */
@@ -74,12 +74,8 @@ async function init(): Promise<void> {
     if (Date.now() - lastPullAt >= SAFETY_POLL_MS) autoPull();
   }, SAFETY_POLL_MS);
 
-  // Listen for pull requests from the side panel (routed via background)
+  // Messages from the popup (log pull) and the worker / database page.
   chrome.runtime.onMessage.addListener((msg: ExtMessage, _sender, sendResponse) => {
-    if (msg.type === 'PULL_REQUEST') {
-      handlePullRequest(sendResponse);
-      return true; // keep channel open for async response
-    }
     if (msg.type === 'LOG_PULL_REQUEST') {
       // Manual backfill — bypasses the throttle on purpose: it is a click, not
       // a hand-end trigger, and the point of it is to run right now.
@@ -137,22 +133,13 @@ function requestExploit(playerId: string): void {
 
 /**
  * Asks for an analysis of the decision on the table now. From the AI window's
- * button it always runs; automatically (on your turn) only while someone can
- * read it: the AI window on the table, or the side panel.
+ * button it always runs; automatically (on your turn) only while the AI window
+ * on the table is open.
  */
 function requestAnalysis(fromClick: boolean, snapshot?: GameState): void {
   const gameState = snapshot ?? snapshotGameState().gameState;
   const msg = { type: 'AI_ANALYZE_REQUEST', gameState, stats: getAllStats() } as ExtMessage;
   if (fromClick || aiListening()) aiRequest(msg, fromClick);
-  else chrome.runtime.sendMessage(msg);
-}
-
-function handlePullRequest(
-  sendResponse: (r: { gameState: ReturnType<typeof snapshotGameState>['gameState'] }) => void,
-): void {
-  const { gameState, nameToIdMap } = snapshotGameState();
-  updateNameMap(nameToIdMap);
-  sendResponse({ gameState });
 }
 
 // With AFK auto-fold on, hands finish every few seconds. Opening the log modal
@@ -397,16 +384,12 @@ async function pullLog(opts: { minHands?: number }): Promise<LogPullResult> {
   updateOverlayStats(opponentStats, heroStats);
   void onGameUpdate(gameState);
 
-  chrome.runtime.sendMessage({ type: 'STATS_UPDATE', stats: opponentStats } as ExtMessage);
   chrome.runtime.sendMessage({ type: 'GAME_STATE_UPDATE', gameState } as ExtMessage);
-  if (heroStats) {
-    chrome.runtime.sendMessage({ type: 'HERO_STATS_UPDATE', stats: heroStats } as ExtMessage);
-  }
   return { found: blocks.length, ingested };
 }
 
 // Fires on every preflop→flop→turn→river (and next-hand) transition. Keeps the
-// side panel's board/equity display current. Analysis is NOT triggered here —
+// overlay and the worker's last table state (for 🎯) current. Analysis is NOT triggered here —
 // see onHeroTurn: a new board card is not a decision point, hero's turn is.
 async function onStreetChange(): Promise<void> {
   const { gameState, nameToIdMap } = snapshotGameState();
@@ -438,7 +421,7 @@ async function onHeroTurn(): Promise<void> {
   updateNameMap(nameToIdMap);
   clearActionHighlight();
 
-  // Always refresh the panel so the hand bar is current even without auto-analyze.
+  // The worker keeps the last table state for the 🎯 exploit read.
   chrome.runtime.sendMessage({ type: 'GAME_STATE_UPDATE', gameState } as ExtMessage);
 
   // A strong hand switches AFK off before AFK could fold it.
@@ -497,7 +480,7 @@ async function onGameUpdate(gameState: GameState): Promise<HandInfo | null> {
 
 /**
  * Follows the AFK setting, whoever changes it (the button by your seat, the
- * side panel, the alert): switched off, a countdown in progress stops;
+ * popup, the alert): switched off, a countdown in progress stops;
  * switched on while it is your turn, it acts on this decision right away.
  */
 function watchAfkSetting(): void {

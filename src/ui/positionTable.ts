@@ -245,7 +245,7 @@ function showdowns(stats: PlayerStats, ring: RingSize): string {
 // ── Whole view ───────────────────────────────────────────────────────────────
 
 // The view comes in three parts so the table overlay can show each behind its
-// own fold-out; the side panel still shows them all at once.
+// own fold-out; the player database shows them all at once.
 
 /** Preflop by seat, facing an open, and the opener facing a 3-bet. Empty when there is nothing. */
 export function renderSeatTables(stats: PlayerStats, ring: RingSize): string {

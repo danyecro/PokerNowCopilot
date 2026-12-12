@@ -56,6 +56,9 @@ section { padding: 10px 12px; }
 .sub { margin: 0 0 4px 22px; padding: 2px 0 2px 8px; border-left: 2px solid rgba(147, 197, 253, 0.2); }
 .sub.off { opacity: 0.45; }
 .hint { color: #6b7585; font-size: 11px; margin-left: 78px; }
+.row select { background: #111827; color: inherit; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 5px; padding: 1px 4px; font: inherit; }
+.hint.busy { color: #93c5fd; }
+.hint.error { color: #fca5a5; }
 .mini { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 5px; padding: 1px 7px; }
 
 footer { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }

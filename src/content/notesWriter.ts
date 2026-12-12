@@ -105,7 +105,7 @@ let paywallReported = false;
  *
  * Detect it and say so once, instead of pretending the write worked. The stats
  * themselves are unaffected: they live in chrome.storage.local and are shown on
- * the seat overlays and in the side panel.
+ * the seat overlays and in the player database.
  */
 function notesArePaywalled(popover: Element): boolean {
   const textarea = popover.querySelector<HTMLTextAreaElement>('.player-notes textarea');
@@ -125,7 +125,7 @@ export function writeStatsToOpenPopover(
       paywallReported = true;
       console.info(
         '[Copilot] PokerNow notes are Plus-only on this account — skipping note/colour '
-        + 'sync. Stats keep updating in the side panel and the seat overlays.',
+        + 'sync. Stats keep updating in the seat overlays and the player database.',
       );
     }
     return;

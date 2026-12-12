@@ -73,13 +73,29 @@
       <p class="hint">The nuts always ring.</p>
     </div>
     <div class="checks">
-      <label><input type="checkbox" id="auto" /> <span>AI auto-analyze <small>on your turn, while the AI window or the side panel is open</small></span></label>
+      <label><input type="checkbox" id="auto" /> <span>AI auto-analyze <small>on your turn, while the AI window is open</small></span></label>
     </div>
+  </section>
+
+  <section>
+    <h2>Table log</h2>
+    <div class="row">
+      <span class="row-k">Read last</span>
+      <select id="log-count" title="How many hands to read">
+        <option value="5">5</option>
+        <option value="10">10</option>
+        <option value="20">20</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+      </select>
+      <span>hands</span>
+      <button class="mini" id="log-pull" title="Read the last hands out of the table log and count the new ones into the stats">📜 Read</button>
+    </div>
+    <p class="hint" id="log-status">For hands the automatic reading missed (a reload, a dropped connection).</p>
   </section>
 
   <footer>
     <button id="open-db" class="primary">Player database</button>
-    <button id="open-panel">Side panel</button>
     <button id="reset-layout" title="Badges, chips and windows back to where they start">Reset layout</button>
     <button id="open-options" title="API key and model">AI settings</button>
   </footer>

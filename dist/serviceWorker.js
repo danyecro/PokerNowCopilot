@@ -1,8 +1,7 @@
 import { g as getSettings } from "./chunks/storage.js";
-import { e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, f as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/constants.js";
+import { d as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, e as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS } from "./chunks/constants.js";
 import { s as sanitizeApiKey, a as apiKeyProblem, d as directCallKeyProblem, g as getSessionId, b as buildRunRequest, r as resetSession, p as providerFromKey } from "./chunks/agentEngineClient.js";
-import { c as cardToString, b as boardToString } from "./chunks/cardUtils.js";
-import { g as getTable, s as saveHand, n as noteHand, e as emptyTable, c as allTournaments, p as putTable, j as inferTournament, o as putTournament, m as mergeTournament, h as getTournament, b as allTables, l as linkFromReferrer } from "./chunks/tournament.js";
+import { e as cardToString, d as boardToString, i as getTable, t as saveHand, o as noteHand, g as emptyTable, c as allTournaments, p as putTable, l as inferTournament, r as putTournament, n as mergeTournament, j as getTournament, b as allTables, m as linkFromReferrer } from "./chunks/tournament.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s) => s.isHero);
   const activeOpponents = gameState.seats.filter((s) => !s.isHero && s.isActive);
@@ -498,16 +497,10 @@ function noteTableSeen(gameId, referrer) {
     return table.tournament ?? null;
   });
 }
-let sidePanelPort = null;
 const overlayPorts = /* @__PURE__ */ new Set();
 let lastGameState = null;
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === "sidepanel") {
-    sidePanelPort = port;
-    port.onDisconnect.addListener(() => {
-      sidePanelPort = null;
-    });
-  } else if (port.name === "overlay") {
+  if (port.name === "overlay") {
     overlayPorts.add(port);
     port.onMessage.addListener((msg) => {
       handleMessage(msg).catch(console.error);
@@ -528,18 +521,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 async function handleMessage(msg) {
   switch (msg.type) {
-    case "HAND_COMPLETE":
-      lastGameState = msg.gameState;
-      sendToSidePanel({ type: "GAME_STATE_UPDATE", gameState: msg.gameState });
-      break;
-    case "STATS_UPDATE":
     case "GAME_STATE_UPDATE":
-    case "HERO_STATS_UPDATE":
-    case "LOG_PULL_PROGRESS":
-      sendToSidePanel(msg);
+      lastGameState = msg.gameState;
       break;
     case "AI_ANALYZE_REQUEST":
-      if (!sidePanelPort && overlayPorts.size === 0) break;
+      if (overlayPorts.size === 0) break;
       await runAnalysis(msg.gameState, msg.stats);
       break;
     case "EXPLOIT_REQUEST": {
@@ -552,45 +538,6 @@ async function handleMessage(msg) {
       await runExploitAnalysis(target, lastGameState, exploitMsg.stats);
       break;
     }
-    case "PULL_REQUEST": {
-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      const tabId = tabs.find((t) => t.url?.includes("pokernow.com"))?.id ?? tabs[0]?.id;
-      if (!tabId) {
-        sendToSidePanel({ type: "AI_STREAM_ERROR", error: "No active PokerNow tab found" });
-        return;
-      }
-      try {
-        const response = await chrome.tabs.sendMessage(tabId, msg);
-        if (response?.gameState) {
-          sendToSidePanel({ type: "PULL_RESPONSE", gameState: response.gameState });
-        }
-      } catch (e) {
-        sendToSidePanel({
-          type: "AI_STREAM_ERROR",
-          error: `Pull failed: ${e instanceof Error ? e.message : String(e)}`
-        });
-      }
-      break;
-    }
-    case "LOG_PULL_REQUEST": {
-      const tabId = await findPokerNowTab();
-      if (tabId == null) {
-        sendToSidePanel({ type: "AI_STREAM_ERROR", error: "No PokerNow tab found" });
-        return;
-      }
-      try {
-        await chrome.tabs.sendMessage(tabId, msg);
-      } catch (e) {
-        sendToSidePanel({
-          type: "AI_STREAM_ERROR",
-          error: `Log pull failed: ${e instanceof Error ? e.message : String(e)}`
-        });
-      }
-      break;
-    }
-    case "LOG_PULL_RESULT":
-      sendToSidePanel(msg);
-      break;
     case "HAND_RECORD":
       await keepHand(msg.record);
       break;
@@ -651,21 +598,11 @@ async function runExploitAnalysis(target, gameState, _stats) {
   );
 }
 function broadcast(msg) {
-  sendToSidePanel(msg);
   for (const p of overlayPorts) {
     try {
       p.postMessage(msg);
     } catch {
       overlayPorts.delete(p);
-    }
-  }
-}
-function sendToSidePanel(msg) {
-  if (sidePanelPort) {
-    try {
-      sidePanelPort.postMessage(msg);
-    } catch {
-      sidePanelPort = null;
     }
   }
 }

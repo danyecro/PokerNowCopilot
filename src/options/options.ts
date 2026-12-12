@@ -7,7 +7,6 @@ import type { Settings } from '../shared/types';
 const apiKeyInput = document.getElementById('api-key') as HTMLInputElement;
 const modelSelect = document.getElementById('model') as HTMLSelectElement;
 const showOverlays = document.getElementById('show-overlays') as HTMLInputElement;
-const showSidePanel = document.getElementById('show-side-panel') as HTMLInputElement;
 const saveStatus = document.getElementById('save-status')!;
 const keyProviderHint = document.getElementById('key-provider')!;
 const agentResource = document.getElementById('agent-resource') as HTMLInputElement;
@@ -76,14 +75,13 @@ async function load(): Promise<void> {
   ensureOption(settings.model);
   modelSelect.value = settings.model;
   showOverlays.checked = settings.showOverlays;
-  showSidePanel.checked = settings.showSidePanel;
   agentResource.value = settings.agentEngineResource;
   agentMode.value = settings.agentEngineMode;
   paintKeyHint();
 }
 
 document.getElementById('btn-save')?.addEventListener('click', async () => {
-  // Re-read first: autoAnalyze is owned by the side panel's AUTO button and has
+  // Re-read first: autoAnalyze is owned by the popup and the AI window and has
   // no field here, so it must be carried over instead of overwritten.
   const current = await getSettings();
   const settings: Settings = {
@@ -91,7 +89,6 @@ document.getElementById('btn-save')?.addEventListener('click', async () => {
     apiKey: sanitizeApiKey(apiKeyInput.value),
     model: modelSelect.value,
     showOverlays: showOverlays.checked,
-    showSidePanel: showSidePanel.checked,
     // Accept the "//aiplatform.googleapis.com/projects/…" form the console shows
     // as well as the bare resource name.
     agentEngineResource: agentResource.value.trim().replace(/^\/\/[^/]+\//, ''),

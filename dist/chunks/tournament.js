@@ -1,3 +1,10 @@
+function cardToString(card) {
+  const suitSymbols = { h: "♥", d: "♦", c: "♣", s: "♠" };
+  return `${card.rank}${suitSymbols[card.suit]}`;
+}
+function boardToString(board) {
+  return board.map(cardToString).join(" ");
+}
 const DB_NAME = "copilot-hands";
 const DB_VERSION = 1;
 const STORES = { HANDS: "hands", TOURNAMENTS: "tournaments", TABLES: "tables" };
@@ -197,20 +204,22 @@ export {
   allHands as a,
   allTables as b,
   allTournaments as c,
-  clearHandDb as d,
-  emptyTable as e,
-  fillDeadSmallBlinds as f,
-  getTable as g,
-  getTournament as h,
-  importHands as i,
-  inferTournament as j,
-  putTables as k,
-  linkFromReferrer as l,
-  mergeTournament as m,
-  noteHand as n,
-  putTournament as o,
+  boardToString as d,
+  cardToString as e,
+  clearHandDb as f,
+  emptyTable as g,
+  fillDeadSmallBlinds as h,
+  getTable as i,
+  getTournament as j,
+  importHands as k,
+  inferTournament as l,
+  linkFromReferrer as m,
+  mergeTournament as n,
+  noteHand as o,
   putTable as p,
-  putTournaments as q,
-  saveHand as s
+  putTables as q,
+  putTournament as r,
+  putTournaments as s,
+  saveHand as t
 };
 //# sourceMappingURL=tournament.js.map

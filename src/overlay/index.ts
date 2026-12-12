@@ -57,7 +57,7 @@ export async function startOverlay({ onExploit, onAnalyze }: OverlayDeps): Promi
   initHeroTools();
   initAiWidget(root, { onAnalyze });
 
-  // Settings changed in the popup or the side panel: apply them at once.
+  // Settings changed in the popup: apply them at once.
   onPrefsChange((next, prev) => {
     if (next.showOverlays !== prev.showOverlays) setOverlayVisible(next.showOverlays);
     if (JSON.stringify(next.hud) !== JSON.stringify(prev.hud)) {

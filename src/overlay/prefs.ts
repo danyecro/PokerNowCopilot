@@ -4,7 +4,7 @@ import { getSettings, normalizeSettings } from '../shared/storage';
 
 // The settings as the overlay last saw them, kept in step with storage so the
 // badges can be painted without waiting on a storage read. Changed in the
-// popup, the side panel or by the overlay's own buttons.
+// popup or by the overlay's own buttons.
 
 let current: Settings = normalizeSettings(undefined);
 const listeners: Array<(next: Settings, prev: Settings) => void> = [];

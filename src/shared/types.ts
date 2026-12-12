@@ -289,7 +289,6 @@ export interface Settings {
   model: string;
   autoAnalyze: boolean;
   showOverlays: boolean;
-  showSidePanel: boolean;
   afkMode: AfkMode;
   /** Ping and switch AFK off when a strong hand comes (pocket pair, 60% equity, the nuts). */
   goodHandAlert: boolean;
@@ -300,7 +299,7 @@ export interface Settings {
   /** Ping volume, 0–1. */
   alertVolume: number;
   hud: HudSettings;
-  /** Hands a manual log pull reads — the side panel's Log dropdown. */
+  /** Hands a manual log pull reads — the popup's Table log dropdown. */
   logPullHands: number;
   /**
    * Deployed ADK agent, as `projects/{p}/locations/{l}/reasoningEngines/{id}`.

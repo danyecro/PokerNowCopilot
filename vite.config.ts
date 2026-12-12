@@ -7,7 +7,6 @@ function copyExtensionAssets() {
     name: 'copy-extension-assets',
     closeBundle() {
       const htmlFiles = [
-        ['src/sidepanel/sidepanel.html', 'dist/sidepanel.html'],
         ['src/options/options.html', 'dist/options.html'],
         ['src/popup/popup.html', 'dist/popup.html'],
         ['src/database/database.html', 'dist/database.html'],
@@ -17,7 +16,6 @@ function copyExtensionAssets() {
       }
 
       const cssFiles = [
-        ['src/sidepanel/sidepanel.css', 'dist/sidepanel.css'],
         ['src/options/options.css', 'dist/options.css'],
         ['src/popup/popup.css', 'dist/popup.css'],
         ['src/database/database.css', 'dist/database.css'],
@@ -58,7 +56,7 @@ const contentBuild = defineConfig({
   resolve: { alias: { '@': resolve(__dirname, 'src') } },
 });
 
-// Build 2: Service worker + side panel + options + popup + database as ESM
+// Build 2: Service worker + options + popup + database as ESM
 const extensionBuild = defineConfig({
   plugins: [copyExtensionAssets()],
   build: {
@@ -67,7 +65,6 @@ const extensionBuild = defineConfig({
     rollupOptions: {
       input: {
         serviceWorker: resolve(__dirname, 'src/background/serviceWorker.ts'),
-        sidepanel: resolve(__dirname, 'src/sidepanel/sidepanel.ts'),
         options: resolve(__dirname, 'src/options/options.ts'),
         popup: resolve(__dirname, 'src/popup/popup.ts'),
         database: resolve(__dirname, 'src/database/database.ts'),

@@ -1,17 +1,16 @@
 import type { HudSettings, Settings } from '../shared/types';
-import { STORAGE_KEYS } from '../shared/constants';
+import type { ExtMessage } from '../shared/messages';
+import { MANUAL_LOG_PULL_HANDS, STORAGE_KEYS } from '../shared/constants';
 import { getSettings, normalizeSettings, setSettings } from '../shared/storage';
 import { playPing, unlockAudio } from '../overlay/alerts';
 
-// The toolbar popup: settings only. What the seat badges show, their size and
-// colour, and the switches by your seat. Every change is saved at once and the
-// open tables pick it up from storage.
+// The toolbar popup: what the seat badges show, their size and colour, the
+// switches by your seat, and reading the table log by hand. Every change is
+// saved at once and the open tables pick it up from storage.
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 let settings: Settings = normalizeSettings(undefined);
-/** The window the popup belongs to; the side panel opens there. */
-let windowId: number | undefined;
 
 async function save(patch: Partial<Settings>): Promise<void> {
   // Read again first: the table may have changed something (AFK) meanwhile.
@@ -48,6 +47,7 @@ function paint(): void {
   $<HTMLInputElement>('alert-pairs').checked = s.alertPairs;
   $<HTMLInputElement>('alert-volume').value = String(Math.round(s.alertVolume * 100));
   $<HTMLInputElement>('auto').checked = s.autoAnalyze;
+  $<HTMLSelectElement>('log-count').value = String(s.logPullHands || MANUAL_LOG_PULL_HANDS);
 
   paintPreview(hud);
 }
@@ -119,11 +119,6 @@ function wire(): void {
     void chrome.tabs.create({ url: chrome.runtime.getURL('database.html') });
     window.close();
   });
-  $('open-panel').addEventListener('click', () => {
-    // Straight from the click: the side panel only opens from a user gesture.
-    if (windowId === undefined) return;
-    void chrome.sidePanel.open({ windowId }).then(() => window.close());
-  });
   $('open-options').addEventListener('click', () => {
     void chrome.runtime.openOptionsPage();
     window.close();
@@ -156,10 +151,71 @@ function wire(): void {
   });
 }
 
+// ── Table log ────────────────────────────────────────────────────────────────
+// For hands the automatic per-hand reading missed (a reload, a dropped socket):
+// the table opens its log, reads the last N hands and counts the new ones. The
+// table reports progress and the result to every extension page, this one too.
+
+let logTimer: ReturnType<typeof setTimeout> | null = null;
+
+function logStatus(text: string, kind: '' | 'busy' | 'error' = ''): void {
+  const el = $('log-status');
+  el.textContent = text;
+  el.className = `hint${kind ? ` ${kind}` : ''}`;
+}
+
+function logBusy(on: boolean): void {
+  $<HTMLButtonElement>('log-pull').disabled = on;
+  $<HTMLSelectElement>('log-count').disabled = on;
+  if (!on && logTimer) { clearTimeout(logTimer); logTimer = null; }
+}
+
+function wireLogPull(): void {
+  $<HTMLSelectElement>('log-count').addEventListener('change', e =>
+    void save({ logPullHands: Number((e.target as HTMLSelectElement).value) || MANUAL_LOG_PULL_HANDS }));
+
+  $('log-pull').addEventListener('click', () => void startLogPull());
+
+  chrome.runtime.onMessage.addListener((msg: ExtMessage) => {
+    if (msg.type === 'LOG_PULL_PROGRESS') {
+      logStatus(`Reading the table log — ${msg.done}/${msg.total} hands…`, 'busy');
+    } else if (msg.type === 'LOG_PULL_RESULT') {
+      logBusy(false);
+      logStatus(msg.found === 0
+        ? 'No completed hand in the log yet.'
+        : msg.ingested === 0
+          ? `${msg.found} hands read — all already counted.`
+          : `+${msg.ingested} new of ${msg.found} hands.`);
+    }
+  });
+}
+
+async function startLogPull(): Promise<void> {
+  const hands = Number($<HTMLSelectElement>('log-count').value) || MANUAL_LOG_PULL_HANDS;
+  // The table in front if it is one, else any open PokerNow tab.
+  const tabs = await chrome.tabs.query({ url: 'https://*.pokernow.com/*' });
+  const tab = tabs.find(t => t.active) ?? tabs[0];
+  if (tab?.id == null) { logStatus('Open a PokerNow table first.', 'error'); return; }
+  logBusy(true);
+  logStatus(`Reading the table log (${hands} hands)…`, 'busy');
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: 'LOG_PULL_REQUEST', minHands: hands } as ExtMessage);
+  } catch {
+    logBusy(false);
+    logStatus('The table did not answer — reload the PokerNow tab and try again.', 'error');
+    return;
+  }
+  // One request per hand, four at a time; the table answers on its own when done.
+  logTimer = setTimeout(() => {
+    logBusy(false);
+    logStatus('No answer from the table — is the PokerNow tab still open?', 'error');
+  }, 10_000 + hands * 700);
+}
+
 async function init(): Promise<void> {
   settings = await getSettings();
-  windowId = (await chrome.windows.getCurrent()).id;
   wire();
+  wireLogPull();
   paint();
 }
 

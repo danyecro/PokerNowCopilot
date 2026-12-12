@@ -1,13 +1,10 @@
-import type { Hand, GameState, PlayerStats, Settings } from './types';
+import type { GameState, PlayerStats, Settings } from './types';
 
 import type { ActionOption } from './types';
 import type { HandRecord, TournamentRecord } from '../hands/types';
 
 export type MessageType =
-  | 'HAND_COMPLETE'
   | 'GAME_STATE_UPDATE'
-  | 'STATS_UPDATE'
-  | 'HERO_STATS_UPDATE'
   | 'AI_ANALYZE_REQUEST'
   | 'AI_STREAM_START'
   | 'AI_STREAM_CHUNK'
@@ -15,8 +12,6 @@ export type MessageType =
   | 'AI_STREAM_ERROR'
   | 'AI_RECOMMENDATION'
   | 'SETTINGS_UPDATED'
-  | 'PULL_REQUEST'
-  | 'PULL_RESPONSE'
   | 'LOG_PULL_REQUEST'
   | 'LOG_PULL_PROGRESS'
   | 'LOG_PULL_RESULT'
@@ -27,22 +22,10 @@ export type MessageType =
   | 'TABLE_SEEN'
   | 'HANDS_CHANGED';
 
-export interface HandCompleteMessage {
-  type: 'HAND_COMPLETE';
-  hand: Hand;
-  gameState: GameState;
-}
+/** The table now; the worker keeps the last one for the 🎯 exploit read. */
 export interface GameStateUpdateMessage {
   type: 'GAME_STATE_UPDATE';
   gameState: GameState;
-}
-export interface StatsUpdateMessage {
-  type: 'STATS_UPDATE';
-  stats: Record<string, PlayerStats>;
-}
-export interface HeroStatsUpdateMessage {
-  type: 'HERO_STATS_UPDATE';
-  stats: PlayerStats;
 }
 export interface AiAnalyzeRequestMessage {
   type: 'AI_ANALYZE_REQUEST';
@@ -55,19 +38,10 @@ export interface AiStreamDoneMessage    { type: 'AI_STREAM_DONE'; }
 export interface AiStreamErrorMessage   { type: 'AI_STREAM_ERROR'; error: string; }
 export interface SettingsUpdatedMessage { type: 'SETTINGS_UPDATED'; settings: Settings; }
 
-export interface PullRequestMessage {
-  type: 'PULL_REQUEST';
-  target: 'hand' | 'board' | 'pot' | 'bets' | 'all';
-}
-export interface PullResponseMessage {
-  type: 'PULL_RESPONSE';
-  gameState: GameState;
-}
-
 /**
- * Manual backfill: open the table log and ingest the completed hands in it,
- * for when the automatic per-hand pull collected nothing (page reloaded, panel
- * opened mid-session, a pull that ran into a dropped socket).
+ * Manual backfill from the popup: read the completed hands in the table log,
+ * for when the automatic per-hand pull collected nothing (page reloaded, a
+ * pull that ran into a dropped socket).
  */
 export interface LogPullRequestMessage {
   type: 'LOG_PULL_REQUEST';
@@ -141,18 +115,13 @@ export interface HandsChangedMessage {
 }
 
 export type ExtMessage =
-  | HandCompleteMessage
   | GameStateUpdateMessage
-  | StatsUpdateMessage
-  | HeroStatsUpdateMessage
   | AiAnalyzeRequestMessage
   | AiStreamStartMessage
   | AiStreamChunkMessage
   | AiStreamDoneMessage
   | AiStreamErrorMessage
   | SettingsUpdatedMessage
-  | PullRequestMessage
-  | PullResponseMessage
   | LogPullRequestMessage
   | LogPullProgressMessage
   | LogPullResultMessage

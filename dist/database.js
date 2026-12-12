@@ -1,7 +1,5 @@
 import { S as STORAGE_KEYS } from "./chunks/constants.js";
-import { T as THIN, e as ringsWithData, p as positionalHands, R as RING_LABEL, b as renderSeatTables, a as renderPostflopTables, c as renderShowdownTable, P as POSITION_LEGEND } from "./chunks/positionTable.js";
-import { a as allHands, b as allTables, c as allTournaments, f as fillDeadSmallBlinds, g as getTable, p as putTable, d as clearHandDb, i as importHands, q as putTournaments, m as mergeTournament, k as putTables } from "./chunks/tournament.js";
-import "./chunks/cardUtils.js";
+import { e as cardToString, a as allHands, b as allTables, c as allTournaments, h as fillDeadSmallBlinds, i as getTable, p as putTable, f as clearHandDb, k as importHands, s as putTournaments, n as mergeTournament, q as putTables } from "./chunks/tournament.js";
 function ratio(numerator, denominator) {
   if (denominator === 0) return 0;
   return Math.round(numerator / denominator * 1e3) / 1e3;
@@ -123,10 +121,10 @@ function playerType(stats2) {
   const pfr = stats2.pfr * 100;
   const raiseShare = vpip > 0 ? pfr / vpip : 0;
   const c = stats2.counters;
-  const postflopActions = c.bets + c.raises + c.calls;
+  const postflopActions2 = c.bets + c.raises + c.calls;
   if (vpip >= 40 && pfr >= 28) return "Maniac";
   if (vpip >= 35 && raiseShare < 0.4) {
-    return postflopActions >= MIN_POSTFLOP_ACTIONS && stats2.af < 1.2 ? "Station" : "Fish";
+    return postflopActions2 >= MIN_POSTFLOP_ACTIONS && stats2.af < 1.2 ? "Station" : "Fish";
   }
   if (vpip >= 28 && raiseShare >= 0.6) return "LAG";
   if (vpip <= 12) return "Nit";
@@ -242,7 +240,7 @@ const MIN_TENDENCY = 5;
 const TENDENCY_MARGIN = 2;
 const SELF_MIN = 8;
 const SELF_MARGIN = 0.1;
-const n$2 = (v) => v ?? 0;
+const n$3 = (v) => v ?? 0;
 const pct$2 = (num, den) => den > 0 ? Math.round(num / den * 100) : 0;
 function wilson(num, den) {
   if (den <= 0) return [0, 1];
@@ -288,20 +286,20 @@ function ringTotals(stats2, ring) {
     const c = stats2.positional?.[`${ring}:${seat}`];
     if (!c) continue;
     t.seats.push({ seat, c });
-    t.hands += n$2(c.hands);
-    t.vpip += n$2(c.vpip);
-    t.pfr += n$2(c.pfr);
-    t.limp += n$2(c.limp);
-    t.rfi += n$2(c.rfi);
-    t.rfiOpp += n$2(c.rfiOpp);
-    t.vs3betOpp += n$2(c.vs3betOpp);
-    t.vs3betFold += n$2(c.vs3betFold);
+    t.hands += n$3(c.hands);
+    t.vpip += n$3(c.vpip);
+    t.pfr += n$3(c.pfr);
+    t.limp += n$3(c.limp);
+    t.rfi += n$3(c.rfi);
+    t.rfiOpp += n$3(c.rfiOpp);
+    t.vs3betOpp += n$3(c.vs3betOpp);
+    t.vs3betFold += n$3(c.vs3betFold);
     for (const v of Object.values(c.vsOpen ?? {})) {
-      t.vsOpenOpp += n$2(v?.opp);
-      t.threeBet += n$2(v?.threeBet);
+      t.vsOpenOpp += n$3(v?.opp);
+      t.threeBet += n$3(v?.threeBet);
       if (seat === "BB") {
-        t.bbOpp += n$2(v?.opp);
-        t.bbFold += n$2(v?.fold);
+        t.bbOpp += n$3(v?.opp);
+        t.bbFold += n$3(v?.fold);
       }
     }
   }
@@ -309,14 +307,14 @@ function ringTotals(stats2, ring) {
     const c = stats2.postflop?.[`${ring}:${role}`];
     if (!c) continue;
     t.roles[role] = c;
-    t.post.cbet += n$2(c.cbet);
-    t.post.cbetOpp += n$2(c.cbetOpp);
-    t.post.fcb += n$2(c.foldToCbet);
-    t.post.fcbOpp += n$2(c.foldToCbetOpp);
-    t.post.fvb += n$2(c.foldToBet);
-    t.post.facing += n$2(c.facingBet);
-    t.post.aggr += n$2(c.bets) + n$2(c.raises);
-    t.post.calls += n$2(c.calls);
+    t.post.cbet += n$3(c.cbet);
+    t.post.cbetOpp += n$3(c.cbetOpp);
+    t.post.fcb += n$3(c.foldToCbet);
+    t.post.fcbOpp += n$3(c.foldToCbetOpp);
+    t.post.fvb += n$3(c.foldToBet);
+    t.post.facing += n$3(c.facingBet);
+    t.post.aggr += n$3(c.bets) + n$3(c.raises);
+    t.post.calls += n$3(c.calls);
   }
   return t;
 }
@@ -354,32 +352,32 @@ function clearlyAbove(a, an, b, bn) {
 function selfReads(t) {
   const out = [];
   for (const { seat, c } of t.seats) {
-    const restHands = t.hands - n$2(c.hands), restVpip = t.vpip - n$2(c.vpip);
-    if ((seat === "EP" || seat === "MP") && clearlyAbove(n$2(c.vpip), n$2(c.hands), restVpip, restHands)) {
+    const restHands = t.hands - n$3(c.hands), restVpip = t.vpip - n$3(c.vpip);
+    if ((seat === "EP" || seat === "MP") && clearlyAbove(n$3(c.vpip), n$3(c.hands), restVpip, restHands)) {
       out.push({
         id: `self:vpip:${seat}`,
         kind: "self",
         level: "notable",
         label: `VPIP ${seat}`,
         scope: `from ${seat}`,
-        num: n$2(c.vpip),
-        den: n$2(c.hands),
-        detail: `${pct$2(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
+        num: n$3(c.vpip),
+        den: n$3(c.hands),
+        detail: `${pct$2(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
         title: `Looser from ${seat} than from later seats`,
         advice: `Their ${seat} hands are weaker than an ${seat} range should be: isolate and value-bet them there.`,
         edge: `Isolate their ${seat} entries`
       });
     }
-    if ((seat === "CO" || seat === "BTN") && clearlyAbove(restVpip, restHands, n$2(c.vpip), n$2(c.hands))) {
+    if ((seat === "CO" || seat === "BTN") && clearlyAbove(restVpip, restHands, n$3(c.vpip), n$3(c.hands))) {
       out.push({
         id: `self:vpip:${seat}`,
         kind: "self",
         level: "notable",
         label: `VPIP ${seat}`,
         scope: `from ${seat}`,
-        num: n$2(c.vpip),
-        den: n$2(c.hands),
-        detail: `${pct$2(n$2(c.vpip), n$2(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
+        num: n$3(c.vpip),
+        den: n$3(c.hands),
+        detail: `${pct$2(n$3(c.vpip), n$3(c.hands))}% from ${seat} vs ${pct$2(restVpip, restHands)}% elsewhere`,
         title: `Tighter from ${seat} than from earlier seats`,
         advice: `They do not use position: when they play from ${seat}, give them credit.`,
         edge: `Respect their ${seat} entries`
@@ -388,7 +386,7 @@ function selfReads(t) {
   }
   const ip = t.roles.ip, oop = t.roles.oop;
   if (ip && oop) {
-    const a = n$2(ip.foldToBet), an = n$2(ip.facingBet), b = n$2(oop.foldToBet), bn = n$2(oop.facingBet);
+    const a = n$3(ip.foldToBet), an = n$3(ip.facingBet), b = n$3(oop.foldToBet), bn = n$3(oop.facingBet);
     if (clearlyAbove(a, an, b, bn)) {
       out.push({
         id: "self:fvb:ip",
@@ -470,7 +468,7 @@ function comboReads(t) {
     });
   }
   for (const { seat, c } of t.seats) {
-    const hands2 = n$2(c.hands), played = n$2(c.vpip), raised = n$2(c.pfr);
+    const hands2 = n$3(c.hands), played = n$3(c.vpip), raised = n$3(c.pfr);
     if (seat === "BB" || hands2 < MIN_TENDENCY || played / hands2 < 0.6 || raised / Math.max(played, 1) >= 0.25) continue;
     out.push({
       id: `seat-loose:${seat}`,
@@ -518,14 +516,14 @@ function computeReads(stats2, ring) {
     statRead("f3b", "F3B", "all seats", t.vs3betFold, t.vs3betOpp, ring),
     statRead("limp", "Limp", "all seats", t.limp, t.hands, ring),
     statRead("bbf", "BBF", "in the big blind", t.bbFold, t.bbOpp, ring),
-    ...t.seats.map(({ seat, c: s }) => statRead(`rfi:${seat}`, "RFI", `from ${seat}`, n$2(s.rfi), n$2(s.rfiOpp), ring, seat)),
+    ...t.seats.map(({ seat, c: s }) => statRead(`rfi:${seat}`, "RFI", `from ${seat}`, n$3(s.rfi), n$3(s.rfiOpp), ring, seat)),
     statRead("cb", "CB", "flop", t.post.cbet, t.post.cbetOpp, ring),
     statRead("fcb", "FCB", "flop", t.post.fcb, t.post.fcbOpp, ring),
     statRead("fvb", "FvB", "after the flop", t.post.fvb, t.post.facing, ring),
     statRead("agg", "AGG", "after the flop", t.post.aggr, t.post.aggr + t.post.calls, ring),
     // Showdowns are not split by table size; judged against this size's range.
-    statRead("wtsd", "WTSD", "all tables", n$2(c.showdowns), n$2(c.sawFlop), ring),
-    statRead("wsd", "W$SD", "all tables", n$2(c.showdownWins), n$2(c.showdowns), ring)
+    statRead("wtsd", "WTSD", "all tables", n$3(c.showdowns), n$3(c.sawFlop), ring),
+    statRead("wsd", "W$SD", "all tables", n$3(c.showdownWins), n$3(c.showdowns), ring)
   ];
   const reads = stat.filter((r) => r !== null);
   for (const role of ["ip", "oop"]) {
@@ -533,8 +531,8 @@ function computeReads(stats2, ring) {
     if (!cell) continue;
     const scope = role === "ip" ? "in position" : "out of position";
     for (const r of [
-      statRead(`fvb:${role}`, "FvB", scope, n$2(cell.foldToBet), n$2(cell.facingBet), ring),
-      statRead(`cb:${role}`, "CB", scope, n$2(cell.cbet), n$2(cell.cbetOpp), ring)
+      statRead(`fvb:${role}`, "FvB", scope, n$3(cell.foldToBet), n$3(cell.facingBet), ring),
+      statRead(`cb:${role}`, "CB", scope, n$3(cell.cbet), n$3(cell.cbetOpp), ring)
     ]) {
       if (!r) continue;
       const whole = reads.find((x) => x.kind === "stat" && x.stat === r.stat && x.scope !== scope && !x.scope.includes("position"));
@@ -554,14 +552,14 @@ function handsByRing(stats2) {
   const out = {};
   for (const [key, cell] of Object.entries(stats2.positional ?? {})) {
     const ring = key.split(":")[0];
-    out[ring] = n$2(out[ring]) + n$2(cell.hands);
+    out[ring] = n$3(out[ring]) + n$3(cell.hands);
   }
   return out;
 }
 const PREFER_TABLE_RING = 8;
 function readRing(stats2, tableRing) {
   const byRing = handsByRing(stats2);
-  if (tableRing && n$2(byRing[tableRing]) >= PREFER_TABLE_RING) return tableRing;
+  if (tableRing && n$3(byRing[tableRing]) >= PREFER_TABLE_RING) return tableRing;
   let best, most = 0;
   for (const [ring, hands2] of Object.entries(byRing)) {
     if (hands2 > most) {
@@ -573,10 +571,10 @@ function readRing(stats2, tableRing) {
 }
 function dominantRing(stats2, share = 0.8) {
   const byRing = handsByRing(stats2);
-  const total = Object.values(byRing).reduce((s, v) => s + n$2(v), 0);
+  const total = Object.values(byRing).reduce((s, v) => s + n$3(v), 0);
   if (total === 0) return void 0;
   const ring = readRing(stats2);
-  return ring && n$2(byRing[ring]) / total >= share ? ring : void 0;
+  return ring && n$3(byRing[ring]) / total >= share ? ring : void 0;
 }
 function summarizeReads(reads) {
   return {
@@ -879,6 +877,189 @@ function handClass(r1, r2, suited) {
   const [a, b] = rankAt(r1) <= rankAt(r2) ? [r1, r2] : [r2, r1];
   return a === b ? a + b : a + b + (suited ? "s" : "o");
 }
+const SEAT_ORDER = ["EP", "MP", "CO", "BTN", "SB", "BB"];
+const RING_ORDER = ["full", "short", "hu"];
+const RING_LABEL = {
+  full: "Full ring 7+",
+  short: "Short 3–6",
+  hu: "Heads-up"
+};
+const THIN = 5;
+const n$2 = (v) => v ?? 0;
+function esc$2(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function rate$1(num, den) {
+  if (den <= 0) return '<td class="none">–</td>';
+  const pct2 = Math.round(num / den * 100);
+  return `<td class="rate${den < THIN ? " thin" : ""}"><b>${pct2}%</b> <small>${num}/${den}</small></td>`;
+}
+const count$1 = (v) => `<td class="num">${n$2(v)}</td>`;
+function table(title, head, body, foot = "") {
+  if (body.length === 0) return "";
+  const cols = head.map((h) => typeof h === "string" ? `<th>${h}</th>` : `<th title="${esc$2(h[1])}">${h[0]}</th>`).join("");
+  return `<table class="pos-table"><caption>${esc$2(title)}</caption><thead><tr>${cols}</tr></thead><tbody>${body.join("")}</tbody>` + (foot ? `<tfoot>${foot}</tfoot>` : "") + "</table>";
+}
+function ringsWithData(stats2) {
+  const hands2 = {};
+  for (const [key, cell] of Object.entries(stats2.positional ?? {})) {
+    const ring = key.split(":")[0];
+    hands2[ring] = n$2(hands2[ring]) + n$2(cell.hands);
+  }
+  for (const key of Object.keys(stats2.postflop ?? {})) {
+    const ring = key.split(":")[0];
+    if (hands2[ring] === void 0) hands2[ring] = 0;
+  }
+  return RING_ORDER.filter((r) => hands2[r] !== void 0).map((ring) => ({ ring, hands: n$2(hands2[ring]) }));
+}
+function positionalHands(stats2) {
+  return Object.values(stats2.positional ?? {}).reduce((sum, cell) => sum + n$2(cell.hands), 0);
+}
+function seatCells(stats2, ring) {
+  const out = [];
+  for (const seat of SEAT_ORDER) {
+    const c = stats2.positional?.[`${ring}:${seat}`];
+    if (c) out.push({ seat, c });
+  }
+  return out;
+}
+function preflopBySeat(cells) {
+  const dealt = cells.filter((x) => n$2(x.c.hands) > 0);
+  const sum = { hands: 0, vpip: 0, pfr: 0, rfi: 0, rfiOpp: 0, limp: 0 };
+  const body = dealt.map(({ seat, c }) => {
+    sum.hands += n$2(c.hands);
+    sum.vpip += n$2(c.vpip);
+    sum.pfr += n$2(c.pfr);
+    sum.rfi += n$2(c.rfi);
+    sum.rfiOpp += n$2(c.rfiOpp);
+    sum.limp += n$2(c.limp);
+    return `<tr><th>${seat}</th>${count$1(c.hands)}${rate$1(n$2(c.vpip), n$2(c.hands))}${rate$1(n$2(c.pfr), n$2(c.hands))}${rate$1(n$2(c.rfi), n$2(c.rfiOpp))}${rate$1(n$2(c.limp), n$2(c.hands))}</tr>`;
+  });
+  const foot = dealt.length > 1 ? `<tr><th>All</th>${count$1(sum.hands)}${rate$1(sum.vpip, sum.hands)}${rate$1(sum.pfr, sum.hands)}${rate$1(sum.rfi, sum.rfiOpp)}${rate$1(sum.limp, sum.hands)}</tr>` : "";
+  return table("Preflop by seat", [
+    "Seat",
+    ["Hands", "Hands dealt in from this seat"],
+    ["VPIP", "Put money in voluntarily (a call or a raise, not a blind posted)"],
+    ["PFR", "Raised preflop"],
+    ["RFI", "Raised first in: opened a pot nobody had entered. The opportunity is every time the action reached him with nobody in yet (never counted for the big blind)."],
+    ["Limp", "Called into a pot nobody had raised, or completed from the small blind"]
+  ], body, foot);
+}
+const zeroOpen = () => ({ opp: 0, fold: 0, call: 0, threeBet: 0 });
+const addOpen = (a, b) => ({
+  opp: a.opp + n$2(b?.opp),
+  fold: a.fold + n$2(b?.fold),
+  call: a.call + n$2(b?.call),
+  threeBet: a.threeBet + n$2(b?.threeBet)
+});
+const openCells = (o) => `${count$1(o.opp)}${rate$1(o.fold, o.opp)}${rate$1(o.call, o.opp)}${rate$1(o.threeBet, o.opp)}`;
+function facingAnOpen(cells) {
+  const body = [];
+  let total = zeroOpen();
+  let groups = 0;
+  for (const opener of SEAT_ORDER) {
+    const defenders = cells.map(({ seat, c }) => ({ seat, v: addOpen(zeroOpen(), c.vsOpen?.[opener]) })).filter((x) => x.v.opp > 0);
+    if (defenders.length === 0) continue;
+    const sum = defenders.reduce((acc, x) => addOpen(acc, x.v), zeroOpen());
+    total = addOpen(total, sum);
+    groups++;
+    body.push(`<tr class="grp"><th>vs ${opener} open</th>${openCells(sum)}</tr>`);
+    for (const d of defenders) body.push(`<tr class="sub"><th>in ${d.seat}</th>${openCells(d.v)}</tr>`);
+  }
+  return table("Facing a raise (3-bet spot)", [
+    "Raiser",
+    ["Faced", "First decision facing exactly one raise"],
+    "Fold",
+    "Call",
+    ["3-bet", "Re-raised"]
+  ], body, groups > 1 ? `<tr><th>All</th>${openCells(total)}</tr>` : "");
+}
+function facingA3bet(cells) {
+  const rows2 = cells.filter((x) => n$2(x.c.vs3betOpp) > 0);
+  const sum = { opp: 0, fold: 0, call: 0, four: 0 };
+  const line = (opp, fold2, call, four) => `${count$1(opp)}${rate$1(fold2, opp)}${rate$1(call, opp)}${rate$1(four, opp)}`;
+  const body = rows2.map(({ seat, c }) => {
+    sum.opp += n$2(c.vs3betOpp);
+    sum.fold += n$2(c.vs3betFold);
+    sum.call += n$2(c.vs3betCall);
+    sum.four += n$2(c.vs3bet4bet);
+    return `<tr><th>${seat}</th>${line(n$2(c.vs3betOpp), n$2(c.vs3betFold), n$2(c.vs3betCall), n$2(c.vs3bet4bet))}</tr>`;
+  });
+  return table("Opened, then faced a 3-bet", [
+    ["Seat", "The seat he opened from"],
+    "Faced",
+    "Fold",
+    "Call",
+    ["4-bet", "Re-raised the 3-bet"]
+  ], body, rows2.length > 1 ? `<tr><th>All</th>${line(sum.opp, sum.fold, sum.call, sum.four)}</tr>` : "");
+}
+const ROLES = [
+  { role: "ip", label: "In position" },
+  { role: "oop", label: "Out of position" }
+];
+function roleCells(stats2, ring) {
+  const out = [];
+  for (const { role, label } of ROLES) {
+    const c = stats2.postflop?.[`${ring}:${role}`];
+    if (c) out.push({ label, c });
+  }
+  return out;
+}
+const POSITION_TIP = "Worked out street by street: in position = last to act among the players still in the hand.";
+function postflopActions(rows2) {
+  const body = rows2.map(({ label, c }) => {
+    const aggressive = n$2(c.bets) + n$2(c.raises);
+    const af = n$2(c.calls) === 0 ? aggressive > 0 ? "∞" : "–" : (aggressive / n$2(c.calls)).toFixed(1);
+    return `<tr><th>${label}</th>${count$1(c.bets)}${count$1(c.raises)}${count$1(c.calls)}${count$1(c.checks)}${count$1(c.folds)}<td class="num" title="(bets + raises) / calls">${af}</td></tr>`;
+  });
+  return table("Postflop actions", [
+    ["Role", POSITION_TIP],
+    "Bet",
+    "Raise",
+    "Call",
+    "Check",
+    "Fold",
+    ["AF", "(bets + raises) / calls"]
+  ], body);
+}
+function postflopRates(rows2) {
+  const body = rows2.map(({ label, c }) => `<tr><th>${label}</th>${rate$1(n$2(c.cbet), n$2(c.cbetOpp))}${rate$1(n$2(c.foldToCbet), n$2(c.foldToCbetOpp))}${rate$1(n$2(c.foldToBet), n$2(c.facingBet))}</tr>`);
+  return table("Postflop rates", [
+    ["Role", POSITION_TIP],
+    ["C-bet", "Preflop aggressor, first to act on the flop with nobody having bet: how often he bet"],
+    ["Fold to c-bet", "Facing the preflop aggressor's first flop bet: how often he folded"],
+    ["Fold to bet", "Any street: folded when facing a bet or raise"]
+  ], body);
+}
+function cardHtml$1(card) {
+  const red = card.suit === "h" || card.suit === "d";
+  return `<span class="${red ? "red" : "blk"}">${esc$2(cardToString(card))}</span>`;
+}
+function showdowns(stats2, ring) {
+  const records = (stats2.showdowns ?? []).filter((r) => r.ring === ring).slice(-12).reverse();
+  const body = records.map((r) => `<tr><td class="num">#${n$2(r.handNum)}</td><td class="cards">${r.cards.map(cardHtml$1).join(" ")}</td><th>${esc$2(String(r.pos))}</th><td>${esc$2(String(r.entry))}</td><td>${esc$2(r.aggressionStreet ?? "–")}</td><td class="${r.won ? "win" : "loss"}">${r.won ? "won" : "lost"}</td><td class="num">${n$2(r.potBB)}</td></tr>`);
+  return table("Showdowns, latest first", [
+    ["Hand", "Hand number in the table log"],
+    "Cards",
+    ["Seat", "Where he sat"],
+    ["Entry", "How he got into the pot: his highest preflop raise (open, 3bet, 4bet), else call, limp or check"],
+    ["Last bet", "Last street he bet or raised on"],
+    "Result",
+    ["Pot", "Pot in big blinds"]
+  ], body);
+}
+function renderSeatTables(stats2, ring) {
+  const cells = seatCells(stats2, ring);
+  return preflopBySeat(cells) + facingAnOpen(cells) + facingA3bet(cells);
+}
+function renderPostflopTables(stats2, ring) {
+  const roles = roleCells(stats2, ring);
+  return postflopActions(roles) + postflopRates(roles);
+}
+function renderShowdownTable(stats2, ring) {
+  return showdowns(stats2, ring);
+}
+const POSITION_LEGEND = `EP = UTG and UTG+1, MP = the seats in between (MP, HJ), then CO, BTN, SB, BB. Dimmed = fewer than ${THIN} samples. Counted from the table log, so hands seen before the position rework are in the totals above but not in these tables.`;
 const n$1 = (v) => v ?? 0;
 function foldToBet(stats2) {
   let num = 0, den = 0;
@@ -1324,7 +1505,7 @@ summary small { color: var(--muted); font-weight: 400; }
 .rg-t small { color: #94a3b8; }
 .rd-tendency .rd-adv { color: #b8b09a; }
 
-/* ── Split tables (shared with the side panel's look) ────────────────────── */
+/* ── Split tables (shared with the player database's look) ───────────────── */
 
 .ring-chip {
   background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;
@@ -1630,8 +1811,8 @@ function levelStartAt(t, level, earliestSeen) {
   }
   return earliestSeen;
 }
-function inferredLevels(table) {
-  const seen = table.levels;
+function inferredLevels(table2) {
+  const seen = table2.levels;
   if (seen.length < 2) return null;
   return seen.map((l, i) => ({
     sb: l.sb,
@@ -1722,8 +1903,8 @@ function tournamentOf(gameId) {
 function levelsOf(gameId) {
   const t = tournamentOf(gameId);
   if (t) return t.levels;
-  const table = tables.get(gameId);
-  return table ? inferredLevels(table) : null;
+  const table2 = tables.get(gameId);
+  return table2 ? inferredLevels(table2) : null;
 }
 function levelFirstSeen(t) {
   const out = /* @__PURE__ */ new Map();

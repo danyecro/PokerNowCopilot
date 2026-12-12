@@ -67,13 +67,6 @@ const RETRYABLE_STATUSES = [408, 429, 500, 502, 503, 504];
 const BACKOFF_BASE_MS = 1e3;
 const BACKOFF_CAP_MS = 8e3;
 const MAX_RETRY_AFTER_MS = 6e4;
-const THRESHOLDS = {
-  VPIP_TIGHT: 20,
-  VPIP_LOOSE: 40,
-  AF_PASSIVE: 1.5,
-  AF_AGGRESSIVE: 3.5
-};
-const MIN_HANDS_FOR_STATS = 5;
 const MANUAL_LOG_PULL_HANDS = 10;
 const STORAGE_KEYS = {
   SETTINGS: "copilot_settings",
@@ -97,13 +90,11 @@ export {
   OPENAI_BASE_URL as O,
   RETIRED_MODELS as R,
   STORAGE_KEYS as S,
-  THRESHOLDS as T,
   BACKOFF_CAP_MS as a,
   MAX_ATTEMPTS as b,
   MAX_RETRY_AFTER_MS as c,
-  MIN_HANDS_FOR_STATS as d,
-  OPENROUTER_BASE_URL as e,
-  RETRYABLE_STATUSES as f,
+  OPENROUTER_BASE_URL as d,
+  RETRYABLE_STATUSES as e,
   hasReasoningOnByDefault as h,
   isKnownModel as i
 };

@@ -796,8 +796,7 @@
     model: DEFAULT_MODEL,
     autoAnalyze: false,
     showOverlays: true,
-    showSidePanel: true,
-    // Never auto-acts unless you switch it on in the side panel, and it resets
+    // Never auto-acts unless you switch it on (popup or the AFK chip), and it resets
     // to 'off' the moment you touch the table again.
     afkMode: "off",
     goodHandAlert: false,
@@ -2380,7 +2379,7 @@ summary small { color: var(--muted); font-weight: 400; }
 .rg-t small { color: #94a3b8; }
 .rd-tendency .rd-adv { color: #b8b09a; }
 
-/* ── Split tables (shared with the side panel's look) ────────────────────── */
+/* ── Split tables (shared with the player database's look) ───────────────── */
 
 .ring-chip {
   background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 10px;
@@ -5718,7 +5717,7 @@ Drag to move.`;
       if (!paywallReported) {
         paywallReported = true;
         console.info(
-          "[Copilot] PokerNow notes are Plus-only on this account — skipping note/colour sync. Stats keep updating in the side panel and the seat overlays."
+          "[Copilot] PokerNow notes are Plus-only on this account — skipping note/colour sync. Stats keep updating in the seat overlays and the player database."
         );
       }
       return;
@@ -5791,10 +5790,6 @@ Drag to move.`;
       if (Date.now() - lastPullAt >= SAFETY_POLL_MS) autoPull();
     }, SAFETY_POLL_MS);
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-      if (msg.type === "PULL_REQUEST") {
-        handlePullRequest(sendResponse);
-        return true;
-      }
       if (msg.type === "LOG_PULL_REQUEST") {
         const { minHands } = msg;
         sendResponse({ started: true });
@@ -5838,12 +5833,6 @@ Drag to move.`;
     const gameState = snapshot ?? snapshotGameState().gameState;
     const msg = { type: "AI_ANALYZE_REQUEST", gameState, stats: getAllStats() };
     if (fromClick || aiListening()) aiRequest(msg, fromClick);
-    else chrome.runtime.sendMessage(msg);
-  }
-  function handlePullRequest(sendResponse) {
-    const { gameState, nameToIdMap: nameToIdMap2 } = snapshotGameState();
-    updateNameMap(nameToIdMap2);
-    sendResponse({ gameState });
   }
   const MIN_PULL_INTERVAL_MS = 6e3;
   const SAFETY_POLL_MS = 2e4;
@@ -5979,11 +5968,7 @@ Drag to move.`;
     if (gameId && log.cursor !== null) await setHandCursor(gameId, log.cursor);
     updateOverlayStats(opponentStats, heroStats2);
     void onGameUpdate(gameState);
-    chrome.runtime.sendMessage({ type: "STATS_UPDATE", stats: opponentStats });
     chrome.runtime.sendMessage({ type: "GAME_STATE_UPDATE", gameState });
-    if (heroStats2) {
-      chrome.runtime.sendMessage({ type: "HERO_STATS_UPDATE", stats: heroStats2 });
-    }
     return { found: blocks.length, ingested };
   }
   async function onStreetChange() {

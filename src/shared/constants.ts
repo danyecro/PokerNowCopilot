@@ -125,7 +125,7 @@ export const MIN_HANDS_FOR_TAGS = 10;
 export const HAND_END_DEBOUNCE_MS = 600;
 export const LOG_MODAL_TIMEOUT_MS = 3000;
 
-// Default hand count of a manual log pull (the side panel's Log dropdown).
+// Default hand count of a manual log pull (the popup's Table log dropdown).
 export const MANUAL_LOG_PULL_HANDS = 10;
 
 // Ingested hand ids kept on disk. Enough to cover any realistic backfill; the

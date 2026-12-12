@@ -6,7 +6,6 @@
 
   "permissions": [
     "storage",
-    "sidePanel",
     "activeTab",
     "tabs"
   ],
@@ -30,10 +29,6 @@
       "run_at": "document_idle"
     }
   ],
-
-  "side_panel": {
-    "default_path": "sidepanel.html"
-  },
 
   "options_ui": {
     "page": "options.html",

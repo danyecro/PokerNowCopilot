@@ -15,8 +15,7 @@ const DEFAULT_SETTINGS = {
   model: DEFAULT_MODEL,
   autoAnalyze: false,
   showOverlays: true,
-  showSidePanel: true,
-  // Never auto-acts unless you switch it on in the side panel, and it resets
+  // Never auto-acts unless you switch it on (popup or the AFK chip), and it resets
   // to 'off' the moment you touch the table again.
   afkMode: "off",
   goodHandAlert: false,

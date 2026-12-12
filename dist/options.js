@@ -4,7 +4,6 @@ import { s as sanitizeApiKey, e as engineBaseUrl, p as providerFromKey, d as dir
 const apiKeyInput = document.getElementById("api-key");
 const modelSelect = document.getElementById("model");
 const showOverlays = document.getElementById("show-overlays");
-const showSidePanel = document.getElementById("show-side-panel");
 const saveStatus = document.getElementById("save-status");
 const keyProviderHint = document.getElementById("key-provider");
 const agentResource = document.getElementById("agent-resource");
@@ -53,7 +52,6 @@ async function load() {
   ensureOption(settings.model);
   modelSelect.value = settings.model;
   showOverlays.checked = settings.showOverlays;
-  showSidePanel.checked = settings.showSidePanel;
   agentResource.value = settings.agentEngineResource;
   agentMode.value = settings.agentEngineMode;
   paintKeyHint();
@@ -65,7 +63,6 @@ document.getElementById("btn-save")?.addEventListener("click", async () => {
     apiKey: sanitizeApiKey(apiKeyInput.value),
     model: modelSelect.value,
     showOverlays: showOverlays.checked,
-    showSidePanel: showSidePanel.checked,
     // Accept the "//aiplatform.googleapis.com/projects/…" form the console shows
     // as well as the bare resource name.
     agentEngineResource: agentResource.value.trim().replace(/^\/\/[^/]+\//, ""),

@@ -6,7 +6,7 @@ import { playPing, unlockAudio } from './alerts';
 
 // Two buttons beside your seat, above the action bar:
 //  - AFK: check when it is free, fold otherwise, while you are away. The same
-//    setting as the side panel's AFK mode, so both stay in step; touching the
+//    setting as the popup's AFK switch, so both stay in step; touching the
 //    table during the countdown switches it off again.
 //  - 🔔: ping and switch AFK off when a strong hand comes (a pocket pair, the
 //    equity set in the popup, or the nuts).

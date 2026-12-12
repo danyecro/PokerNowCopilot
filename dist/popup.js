@@ -1,4 +1,4 @@
-import { S as STORAGE_KEYS } from "./chunks/constants.js";
+import { S as STORAGE_KEYS, M as MANUAL_LOG_PULL_HANDS } from "./chunks/constants.js";
 import { n as normalizeSettings, g as getSettings, s as setSettings } from "./chunks/storage.js";
 let audio = null;
 function unlockAudio() {
@@ -36,7 +36,6 @@ function tones(audio2, volume) {
 }
 const $ = (id) => document.getElementById(id);
 let settings = normalizeSettings(void 0);
-let windowId;
 async function save(patch) {
   settings = { ...await getSettings(), ...patch };
   await setSettings(settings);
@@ -65,6 +64,7 @@ function paint() {
   $("alert-pairs").checked = s.alertPairs;
   $("alert-volume").value = String(Math.round(s.alertVolume * 100));
   $("auto").checked = s.autoAnalyze;
+  $("log-count").value = String(s.logPullHands || MANUAL_LOG_PULL_HANDS);
   paintPreview(hud);
 }
 function paintPreview(hud) {
@@ -111,10 +111,6 @@ function wire() {
     void chrome.tabs.create({ url: chrome.runtime.getURL("database.html") });
     window.close();
   });
-  $("open-panel").addEventListener("click", () => {
-    if (windowId === void 0) return;
-    void chrome.sidePanel.open({ windowId }).then(() => window.close());
-  });
   $("open-options").addEventListener("click", () => {
     void chrome.runtime.openOptionsPage();
     window.close();
@@ -146,10 +142,58 @@ function wire() {
     paint();
   });
 }
+let logTimer = null;
+function logStatus(text, kind = "") {
+  const el = $("log-status");
+  el.textContent = text;
+  el.className = `hint${kind ? ` ${kind}` : ""}`;
+}
+function logBusy(on) {
+  $("log-pull").disabled = on;
+  $("log-count").disabled = on;
+  if (!on && logTimer) {
+    clearTimeout(logTimer);
+    logTimer = null;
+  }
+}
+function wireLogPull() {
+  $("log-count").addEventListener("change", (e) => void save({ logPullHands: Number(e.target.value) || MANUAL_LOG_PULL_HANDS }));
+  $("log-pull").addEventListener("click", () => void startLogPull());
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.type === "LOG_PULL_PROGRESS") {
+      logStatus(`Reading the table log — ${msg.done}/${msg.total} hands…`, "busy");
+    } else if (msg.type === "LOG_PULL_RESULT") {
+      logBusy(false);
+      logStatus(msg.found === 0 ? "No completed hand in the log yet." : msg.ingested === 0 ? `${msg.found} hands read — all already counted.` : `+${msg.ingested} new of ${msg.found} hands.`);
+    }
+  });
+}
+async function startLogPull() {
+  const hands = Number($("log-count").value) || MANUAL_LOG_PULL_HANDS;
+  const tabs = await chrome.tabs.query({ url: "https://*.pokernow.com/*" });
+  const tab = tabs.find((t) => t.active) ?? tabs[0];
+  if (tab?.id == null) {
+    logStatus("Open a PokerNow table first.", "error");
+    return;
+  }
+  logBusy(true);
+  logStatus(`Reading the table log (${hands} hands)…`, "busy");
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: "LOG_PULL_REQUEST", minHands: hands });
+  } catch {
+    logBusy(false);
+    logStatus("The table did not answer — reload the PokerNow tab and try again.", "error");
+    return;
+  }
+  logTimer = setTimeout(() => {
+    logBusy(false);
+    logStatus("No answer from the table — is the PokerNow tab still open?", "error");
+  }, 1e4 + hands * 700);
+}
 async function init() {
   settings = await getSettings();
-  windowId = (await chrome.windows.getCurrent()).id;
   wire();
+  wireLogPull();
   paint();
 }
 void init();

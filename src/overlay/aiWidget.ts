@@ -6,7 +6,7 @@ import { Widget } from './widget';
 
 // The AI window on the table: the hand analysis and the exploit reads stream
 // in here, with the Analyze button and the Auto switch (the same setting as
-// the side panel's AUTO). It collapses to a "+ AI" button and never closes,
+// the popup's AI auto-analyze). It collapses to a "+ AI" button and never closes,
 // so the button is always there to open it again.
 //
 // Talks to the service worker over its own port. A worker that went idle
