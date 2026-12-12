@@ -4,16 +4,71 @@
 // everything there with this file, then "Publish". Re-publish whenever this
 // file changes (each cloud stage says so in its commit).
 //
-// Stage F1: your own account data only. Crew collections come with F3;
-// until then anything not listed here is closed.
+// F1/F2: your own account data. F3: crews, invites and shared hands.
+// Anything not listed here is closed.
 
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // users/{uid} and everything below it: only that signed-in user.
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function crew(c) { return get(/databases/$(database)/documents/crews/$(c)).data; }
+    function isMember(c) { return exists(/databases/$(database)/documents/crews/$(c)/members/$(me())); }
+    function isOwner(c) { return crew(c).owner == me(); }
+
+    // users/{uid} and everything below it (profile, private backup): only that user.
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if signedIn() && me() == uid;
+    }
+
+    // An invite code points at one crew. Read only by its exact code, never listed.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && isOwner(request.resource.data.crewId)
+        && request.resource.data.keys().hasOnly(['crewId']);
+      allow delete: if signedIn() && isOwner(resource.data.crewId);
+      allow update: if false;
+    }
+
+    match /crews/{c} {
+      allow create: if signedIn() && request.resource.data.owner == me()
+        && request.resource.data.keys().hasOnly(['name', 'owner', 'code', 'createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60;
+      allow read: if signedIn() && (isMember(c) || resource.data.owner == me());
+      // The owner renames or renews the code; the owner never changes.
+      allow update: if signedIn() && resource.data.owner == me()
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'code']);
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if signedIn() && isMember(c);
+        // Yourself only: as the owner, or with a code that points at this crew.
+        allow create: if signedIn() && uid == me()
+          && request.resource.data.keys().hasOnly(['name', 'code', 'joinedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 40
+          && (isOwner(c)
+              || get(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.crewId == c);
+        allow update: if false;
+        // Leave yourself, or the owner takes you out.
+        allow delete: if signedIn() && (uid == me() || isOwner(c));
+      }
+
+      // One member's copy of a hand. The private parts (your cards, decisions,
+      // result) are taken out by the extension before upload; the rules make
+      // sure nobody writes under another member's name.
+      match /hands/{h} {
+        allow read: if signedIn() && isMember(c);
+        allow create, update: if signedIn() && isMember(c)
+          && h.matches('^' + me() + '_.+')
+          && request.resource.data.keys().hasOnly(['j', 'by', 'uploadedAt'])
+          && request.resource.data.by == me()
+          && request.resource.data.uploadedAt == request.time
+          && request.resource.data.j is string && request.resource.data.j.size() < 200000;
+        allow delete: if signedIn() && (resource.data.by == me() || isOwner(c));
+      }
     }
   }
 }

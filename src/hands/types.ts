@@ -127,8 +127,10 @@ export interface HandRecord {
   /** Hero's result in chips. */
   heroNet?: number;
   decisions: DecisionRec[];
-  /** Who stored it (hero's id), for the crew later. */
+  /** Who stored it (hero's id). */
   by?: string;
+  /** Shared by a crew member: their name. Such a hand has no hero part and is never shared again. */
+  from?: string;
   savedAt: number;
 }
 

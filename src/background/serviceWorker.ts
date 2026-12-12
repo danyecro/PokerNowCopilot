@@ -28,7 +28,7 @@ chrome.runtime.onMessage.addListener((msg: ExtMessage, _sender, sendResponse) =>
     return true;
   }
   if (msg.type === 'CLOUD') {
-    void handleCloud(msg.op, msg.email, msg.password, msg.force).then(sendResponse);
+    void handleCloud(msg.op, msg.email, msg.password, msg.force, msg.arg).then(sendResponse);
     return true;
   }
   handleMessage(msg).catch(console.error);

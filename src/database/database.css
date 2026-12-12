@@ -160,6 +160,11 @@ td small { color: var(--dim); }
 #cloud-msg { margin: 8px 0 0; min-height: 16px; }
 #cloud-msg.neg { color: #f87171; }
 .cloud-progress { height: 8px; margin: 8px 0; border-radius: 4px; background: var(--soft); overflow: hidden; max-width: 360px; }
+.crew-members { list-style: none; padding: 0; margin: 6px 0 10px; max-width: 360px; }
+.crew-members li { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+#crew-msg { margin: 8px 0 0; min-height: 16px; }
+#crew-msg.neg { color: #f87171; }
+#crew-code-v { user-select: all; letter-spacing: 0.08em; }
 .cloud-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #22c55e, #86efac); transition: width 0.3s; }
 main button:not(.chip):not(.icon):not([data-tab]):not([data-cols]):not([data-sort]),
 .drawer button:not(.chip):not(.icon) {
@@ -324,3 +329,4 @@ table.grid.struct-grid th { padding: 6px 8px; }
 .depth-short { color: #fdba74; }
 .depth-push { color: #fca5a5; }
 .tables-grid select { padding: 3px 5px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); color: var(--text); }
+.small-btn { padding: 2px 8px; font-size: 11px; }

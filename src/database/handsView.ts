@@ -139,7 +139,10 @@ function resultCell(h: HandRecord): string {
 const STREET_LETTER: Record<string, string> = { preflop: 'P', flop: 'F', turn: 'T', river: 'R', showdown: 'R' };
 
 function decisionDots(h: HandRecord): string {
-  if (!h.decisions.length) return h.heroId ? '<span class="dim small">no snapshot</span>' : '';
+  if (!h.decisions.length) {
+    if (h.from) return `<span class="dim small" title="Shared by your crew">crew · ${esc(h.from)}</span>`;
+    return h.heroId ? '<span class="dim small">no snapshot</span>' : '';
+  }
   return h.decisions.map(d =>
     `<span class="dv dv-${d.verdict?.kind ?? 'info'}" title="${esc(`${d.street}: ${d.verdict?.text ?? actionText(d)}`)}">${STREET_LETTER[d.street]}</span>`).join('');
 }

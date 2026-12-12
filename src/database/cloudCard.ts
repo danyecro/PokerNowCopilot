@@ -1,5 +1,6 @@
 import type { ExtMessage } from '../shared/messages';
 import type { CloudOp, CloudProgress, CloudReply, CloudStatus } from '../cloud/types';
+import { initCrewCard, paintStatus as paintCrewStatus } from './crewCard';
 
 // The Cloud card in the Data tab: sign in, create the account, reset the
 // password, sign out. The worker holds the session; this page only asks.
@@ -37,6 +38,7 @@ export function initCloudCard(onLoaded: (json: string) => void): void {
     if (reply?.backup) onLoaded(reply.backup);
   })());
 
+  initCrewCard();
   chrome.runtime.onMessage.addListener((msg: ExtMessage) => {
     if (msg.type === 'CLOUD_STATUS') paint(msg.status);
     if (msg.type === 'CLOUD_PROGRESS') paintProgress(msg.progress);
@@ -72,6 +74,7 @@ async function run(op: CloudOp, email?: string, password?: string, force?: boole
 
 function paint(s: CloudStatus): void {
   current = s;
+  paintCrewStatus(s);
   $('cloud-out').hidden = s.signedIn;
   $('cloud-in').hidden = !s.signedIn;
   if (!s.signedIn) return;

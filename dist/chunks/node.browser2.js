@@ -1,6 +1,6 @@
 import { A as AnthropicError } from "../serviceWorker.js";
 import "./storage.js";
-import "./tournament.js";
+import "./metrics.js";
 function unavailable(module) {
   return new Proxy({}, {
     get(_target, property) {

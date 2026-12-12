@@ -1,6 +1,6 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["chunks/node.browser.js","chunks/storage.js","chunks/tournament.js","chunks/node.browser2.js"])))=>i.map(i=>d[i]);
-import { g as getSettings, d as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, h as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS, S as STORAGE_KEYS } from "./chunks/storage.js";
-import { f as cardToString, e as boardToString, w as sanitizeApiKey, d as apiKeyProblem, h as directCallKeyProblem, r as providerFromKey, a as allHands, b as allTables, c as allTournaments, k as getTable, x as saveHand, q as noteHand, i as emptyTable, s as putTable, n as inferTournament, u as putTournament, p as mergeTournament, l as getTournament, o as linkFromReferrer } from "./chunks/tournament.js";
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["chunks/node.browser.js","chunks/storage.js","chunks/metrics.js","chunks/node.browser2.js"])))=>i.map(i=>d[i]);
+import { j as getSettings, e as OPENROUTER_BASE_URL, O as OPENAI_BASE_URL, A as AVAILABLE_MODELS, b as MAX_ATTEMPTS, R as RETRYABLE_STATUSES, k as hasReasoningOnByDefault, c as MAX_RETRY_AFTER_MS, B as BACKOFF_BASE_MS, a as BACKOFF_CAP_MS, d as MIN_HANDS_FOR_TAGS, m as saveSeenHandIds, l as saveHeroStats, s as saveAllPlayerStats, g as getAllPlayerStats, f as getHeroStats, i as getSessionNameMap, h as getSeenHandIds, o as setSessionNameMap, S as STORAGE_KEYS } from "./chunks/storage.js";
+import { g as cardToString, f as boardToString, C as sanitizeApiKey, e as apiKeyProblem, j as directCallKeyProblem, x as providerFromKey, n as getTable, k as emptyTable, s as linkFromReferrer, y as putTable, A as putTournament, u as mergeTournament, o as getTournament, c as allTournaments, b as allTables, q as inferTournament, D as saveHand, w as noteHand, a as allHands, m as getHand, d as analyzeHand$1, r as ingestHandForPlayer, i as createEmptyStats, v as normalizeStats, t as mergeStats } from "./chunks/metrics.js";
 function buildPrompt(gameState, stats) {
   const hero = gameState.seats.find((s2) => s2.isHero);
   const activeOpponents = gameState.seats.filter((s2) => !s2.isHero && s2.isActive);
@@ -499,7 +499,7 @@ const safeJSON = (text) => {
 };
 function checkNever(_value) {
 }
-const sleep$1 = (ms, signal) => new Promise((resolve) => {
+const sleep$1 = (ms2, signal) => new Promise((resolve) => {
   if (signal?.aborted)
     return resolve();
   const onAbort = () => {
@@ -509,18 +509,18 @@ const sleep$1 = (ms, signal) => new Promise((resolve) => {
   const timer = setTimeout(() => {
     signal?.removeEventListener("abort", onAbort);
     resolve();
-  }, ms);
+  }, ms2);
   signal?.addEventListener("abort", onAbort, { once: true });
 });
-function withTimeout(promise, ms, controller, message) {
-  if (ms === void 0)
+function withTimeout(promise, ms2, controller, message) {
+  if (ms2 === void 0)
     return promise;
   let timer;
   const timeout = new Promise((_2, reject) => {
     timer = setTimeout(() => {
       reject(new APIConnectionTimeoutError({ message }));
       controller.abort();
-    }, ms);
+    }, ms2);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
@@ -788,11 +788,11 @@ async function* iterBody(body, controller, idleTimeout) {
     throw err;
   }
 }
-function limitReads(chunks, controller, ms) {
-  const message = `Received no data from the stream for ${ms / 1e3}s (streamIdleTimeout)`;
+function limitReads(chunks, controller, ms2) {
+  const message = `Received no data from the stream for ${ms2 / 1e3}s (streamIdleTimeout)`;
   return {
     [Symbol.asyncIterator]: () => ({
-      next: () => withTimeout(chunks.next(), ms, controller, message),
+      next: () => withTimeout(chunks.next(), ms2, controller, message),
       return: () => chunks.return()
     })
   };
@@ -2397,29 +2397,29 @@ function recordAttempt(call, method, url, recordsContent = false) {
   call.span.setAttribute(ATTR_HTTP_REQUEST_METHOD, method);
   try {
     const { protocol, host, pathname, search } = new URL(url);
-    const query = definedQuery(search.slice(1), call.queryParams, call.contentQueryParams);
+    const query2 = definedQuery(search.slice(1), call.queryParams, call.contentQueryParams);
     call.span.setAttributes({
       [ATTR_URL_SCHEME]: protocol.slice(0, -1),
       [ATTR_URL_PATH]: pathname
     });
-    if (query?.content && !recordsContent) {
+    if (query2?.content && !recordsContent) {
       return;
     }
     call.span.setAttributes({
-      ...query !== void 0 ? { [ATTR_URL_QUERY]: query.value } : void 0,
+      ...query2 !== void 0 ? { [ATTR_URL_QUERY]: query2.value } : void 0,
       // With the recorded query, not the one sent.
-      [ATTR_URL_FULL]: `${protocol}//${host}${pathname}${query !== void 0 ? `?${query.value}` : ""}`
+      [ATTR_URL_FULL]: `${protocol}//${host}${pathname}${query2 !== void 0 ? `?${query2.value}` : ""}`
     });
   } catch {
   }
 }
 const CONTENT_QUERY_PARAMS = ["email", "path_prefix", "expected_content_sha256"];
-function definedQuery(query, defined, contentParams) {
-  if (!query || !defined?.length) {
+function definedQuery(query2, defined, contentParams) {
+  if (!query2 || !defined?.length) {
     return void 0;
   }
   let content = false;
-  const parts = query.split("&").filter((part) => {
+  const parts = query2.split("&").filter((part) => {
     try {
       const name2 = decodeURIComponent(part.split("=", 1)[0]);
       const param = defined.includes(name2) || !name2.endsWith("[]") ? name2 : name2.slice(0, -2);
@@ -3727,7 +3727,7 @@ const hex_table = /* @__PURE__ */ (() => {
   }
   return array;
 })();
-const limit = 1024;
+const limit$1 = 1024;
 const encode$1 = (str, _defaultEncoder, charset, _kind, format) => {
   if (str.length === 0) {
     return str;
@@ -3744,8 +3744,8 @@ const encode$1 = (str, _defaultEncoder, charset, _kind, format) => {
     });
   }
   let out = "";
-  for (let j2 = 0; j2 < string.length; j2 += limit) {
-    const segment = string.length >= limit ? string.slice(j2, j2 + limit) : string;
+  for (let j2 = 0; j2 < string.length; j2 += limit$1) {
+    const segment = string.length >= limit$1 ? string.slice(j2, j2 + limit$1) : string;
     const arr = [];
     for (let i = 0; i < segment.length; ++i) {
       let c2 = segment.charCodeAt(i);
@@ -4072,8 +4072,8 @@ function stringify(object, opts = {}) {
   }
   return joined.length > 0 ? prefix + joined : "";
 }
-function stringifyQuery(query) {
-  return stringify(query, { arrayFormat: "brackets" });
+function stringifyQuery(query2) {
+  return stringify(query2, { arrayFormat: "brackets" });
 }
 class APIResource {
   constructor(client) {
@@ -4377,9 +4377,9 @@ var Files$1 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { workspace_id, ...query } = params ?? {};
+      const { workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/files", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { ...workspace_id != null ? { "anthropic-workspace-id": workspace_id } : void 0 },
@@ -4707,9 +4707,9 @@ class DeploymentRuns extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/deployment_runs", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -4855,9 +4855,9 @@ class Deployments extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/deployments", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -5091,9 +5091,9 @@ class Dreams extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/dreams", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -5202,9 +5202,9 @@ class Files extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/files", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -5415,9 +5415,9 @@ let Models$1 = class Models extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/models", Page, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -6251,9 +6251,9 @@ let Versions$3 = class Versions extends APIResource {
    * ```
    */
   list(agentID, params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/agents/${agentID}/versions`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -6326,9 +6326,9 @@ var Agents = /* @__PURE__ */ (() => {
      * ```
      */
     retrieve(agentID, params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.get(path`/v1/agents/${agentID}`, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -6390,9 +6390,9 @@ var Agents = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/agents", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -6501,9 +6501,9 @@ class Cases extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/compliance/review/cases", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
@@ -6640,9 +6640,9 @@ class Notices extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/compliance/review/notices", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
@@ -6690,13 +6690,13 @@ var Compliance = /* @__PURE__ */ (() => {
   return Compliance2;
 })();
 let uuid4 = function() {
-  const { crypto } = globalThis;
-  if (crypto?.randomUUID) {
-    uuid4 = crypto.randomUUID.bind(crypto);
-    return crypto.randomUUID();
+  const { crypto: crypto2 } = globalThis;
+  if (crypto2?.randomUUID) {
+    uuid4 = crypto2.randomUUID.bind(crypto2);
+    return crypto2.randomUUID();
   }
   const u8 = new Uint8Array(1);
-  const randomByte = crypto ? () => crypto.getRandomValues(u8)[0] : () => Math.random() * 255 & 255;
+  const randomByte = crypto2 ? () => crypto2.getRandomValues(u8)[0] : () => Math.random() * 255 & 255;
   return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c2) => (+c2 ^ randomByte() & 15 >> +c2 / 4).toString(16));
 };
 function promiseWithResolvers() {
@@ -6725,10 +6725,10 @@ function linkAbort(external, controller, afterMs) {
     external?.removeEventListener("abort", onAbort);
   };
 }
-async function withDeadline(ms, run2, external) {
+async function withDeadline(ms2, run2, external) {
   const controller = new AbortController();
   const detach = linkAbort(external, controller);
-  const timer = setTimeout(() => controller.abort(), ms);
+  const timer = setTimeout(() => controller.abort(), ms2);
   try {
     return await run2(controller.signal);
   } finally {
@@ -8084,9 +8084,9 @@ var Lease = /* @__PURE__ */ (() => {
 })();
 const DEFAULT_MEMORY_SYNC_INTERVAL_MS = 15e3;
 const MIN_MEMORY_SYNC_INTERVAL_MS = 5e3;
-function checkMemorySyncInterval(ms, option) {
-  if (!(ms >= MIN_MEMORY_SYNC_INTERVAL_MS)) {
-    throw new AnthropicError(`${option} must be at least ${MIN_MEMORY_SYNC_INTERVAL_MS}ms (got ${ms}); to run without memory sync, pass \`memorySyncIntervalMs: null\` to the worker instead`);
+function checkMemorySyncInterval(ms2, option) {
+  if (!(ms2 >= MIN_MEMORY_SYNC_INTERVAL_MS)) {
+    throw new AnthropicError(`${option} must be at least ${MIN_MEMORY_SYNC_INTERVAL_MS}ms (got ${ms2}); to run without memory sync, pass \`memorySyncIntervalMs: null\` to the worker instead`);
   }
 }
 var _EnvironmentWorker_instances, _EnvironmentWorker_maxConcurrentCalls, _EnvironmentWorker_signal, _EnvironmentWorker_handlePolled, _WorkItemRun_instances, _WorkItemRun_options, _WorkItemRun_sessionId, _WorkItemRun_hasSessionsToken, _WorkItemRun_client, _WorkItemRun_logger, _WorkItemRun_logFields, _WorkItemRun_serveSession, _WorkItemRun_readSession, _WorkItemRun_memoryStoresFor, _WorkItemRun_runTools, _WorkItemRun_saveAndRemoveMemory, _WorkItemRun_saveWithinTimeout, _BackgroundSaves_controller, _BackgroundSaves_waiting, _BackgroundSaves_last;
@@ -8557,9 +8557,9 @@ var Work = /* @__PURE__ */ (() => {
      * ```
      */
     list(environmentID, params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList(path`/v1/environments/${environmentID}/work`, PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "managed-agents-2026-04-01"].toString() },
@@ -8659,9 +8659,9 @@ var Work = /* @__PURE__ */ (() => {
      * ```
      */
     poll(environmentID, params = {}, options) {
-      const { betas, "Anthropic-Worker-ID": anthropicWorkerID, ...query } = params ?? {};
+      const { betas, "Anthropic-Worker-ID": anthropicWorkerID, ...query2 } = params ?? {};
       return this._client.get(path`/v1/environments/${environmentID}/work/poll`, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -8933,9 +8933,9 @@ var Environments = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/environments", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -9075,9 +9075,9 @@ class Memories extends APIResource {
    * ```
    */
   retrieve(memoryID, params, options) {
-    const { memory_store_id, betas, workspace_id, ...query } = params;
+    const { memory_store_id, betas, workspace_id, ...query2 } = params;
     return this._client.get(path`/v1/memory_stores/${memory_store_id}/memories/${memoryID}`, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -9141,9 +9141,9 @@ class Memories extends APIResource {
    * ```
    */
   list(memoryStoreID, params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/memory_stores/${memoryStoreID}/memories`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -9208,9 +9208,9 @@ class MemoryVersions extends APIResource {
    * ```
    */
   retrieve(memoryVersionID, params, options) {
-    const { memory_store_id, betas, workspace_id, ...query } = params;
+    const { memory_store_id, betas, workspace_id, ...query2 } = params;
     return this._client.get(path`/v1/memory_stores/${memory_store_id}/memory_versions/${memoryVersionID}`, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -9244,9 +9244,9 @@ class MemoryVersions extends APIResource {
    * ```
    */
   list(memoryStoreID, params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/memory_stores/${memoryStoreID}/memory_versions`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -9415,9 +9415,9 @@ var MemoryStores = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/memory_stores", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -9647,9 +9647,9 @@ let Batches$1 = class Batches extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/messages/batches", Page, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -10972,9 +10972,9 @@ let APIKeys$1 = class APIKeys extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/api_keys", Page, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.api_keys.list", options, {
@@ -11003,9 +11003,9 @@ let Artifacts$1 = class Artifacts extends APIResource {
    * }
    * ```
    */
-  list(query, options) {
+  list(query2, options) {
     return this._client.getAPIList("/v1/organizations/analytics/artifacts", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.artifacts.list", options, {
@@ -11035,9 +11035,9 @@ let Connectors$2 = class Connectors extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/connectors", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.connectors.list", options, {
@@ -11086,9 +11086,9 @@ class Cost extends APIResource {
    * ```
    */
   list(params, options) {
-    const { betas, ...query } = params;
+    const { betas, ...query2 } = params;
     return this._client.getAPIList("/v1/organizations/analytics/cost", ReportPageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "analytics-usage-cost-2026-08-24"].toString() },
@@ -11160,9 +11160,9 @@ class CostReport extends APIResource {
    * }
    * ```
    */
-  list(query, options) {
+  list(query2, options) {
     return this._client.getAPIList("/v1/organizations/analytics/cost_report", ReportPageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.cost_report.list", options, {
@@ -11226,9 +11226,9 @@ let Plugins$3 = class Plugins extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/plugins", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.plugins.list", options, {
@@ -11268,9 +11268,9 @@ let Projects$4 = class Projects extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/projects", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.projects.list", options, {
@@ -11308,9 +11308,9 @@ let Skills$3 = class Skills extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/skills", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.skills.list", options, {
@@ -11355,9 +11355,9 @@ let Summaries$1 = class Summaries extends APIResource {
    * }
    * ```
    */
-  list(query, options) {
+  list(query2, options) {
     return this._client.getAPIList("/v1/organizations/analytics/summaries", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.summaries.list", options, {
@@ -11395,9 +11395,9 @@ class Usage extends APIResource {
    * ```
    */
   list(params, options) {
-    const { betas, ...query } = params;
+    const { betas, ...query2 } = params;
     return this._client.getAPIList("/v1/organizations/analytics/usage", ReportPageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "analytics-usage-cost-2026-08-24"].toString() },
@@ -11469,9 +11469,9 @@ class UsageReport extends APIResource {
    * }
    * ```
    */
-  list(query, options) {
+  list(query2, options) {
     return this._client.getAPIList("/v1/organizations/analytics/usage_report", ReportPageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.usage_report.list", options, {
@@ -11529,9 +11529,9 @@ class UserCostReport extends APIResource {
    * }
    * ```
    */
-  list(query, options) {
+  list(query2, options) {
     return this._client.getAPIList("/v1/organizations/analytics/user_cost_report", ReportPageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.user_cost_report.list", options, {
@@ -11592,9 +11592,9 @@ class UserUsageReport extends APIResource {
    * }
    * ```
    */
-  list(query, options) {
+  list(query2, options) {
     return this._client.getAPIList("/v1/organizations/analytics/user_usage_report", ReportPageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.user_usage_report.list", options, {
@@ -11642,9 +11642,9 @@ let Users$3 = class Users extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/users", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.users.list", options, {
@@ -11683,9 +11683,9 @@ let Projects$3 = class Projects2 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/apps/chat/projects", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.apps.chat.projects.list", options, {
@@ -11845,9 +11845,9 @@ class Values extends APIResource {
    * ```
    */
   list(projectTagKeyID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/apps/project_tag_keys/${projectTagKeyID}/values`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-project-tags-2026-10-09"].toString() },
@@ -11972,9 +11972,9 @@ var ProjectTagKeys = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/apps/project_tag_keys", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "ce-project-tags-2026-10-09"].toString() },
@@ -12241,9 +12241,9 @@ var ConnectorRequestBlocks = /* @__PURE__ */ (() => {
      * ```
      */
     retrieve(directoryConnectorID, params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.get(path`/v1/organizations/connector_request_blocks/${directoryConnectorID}`, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "ce-connectors-2026-09-16"].toString() },
@@ -12290,9 +12290,9 @@ var ConnectorRequestBlocks = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/connector_request_blocks", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "ce-connectors-2026-09-16"].toString() },
@@ -12505,9 +12505,9 @@ let ExternalKeys$1 = class ExternalKeys extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/external_keys", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.external_keys.list", options, {
@@ -12770,9 +12770,9 @@ var ExternalStorage = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/external_storage", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "efs-2026-10-01"].toString() },
@@ -12944,9 +12944,9 @@ let Invites$1 = class Invites extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/invites", Page, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.invites.list", options, {
@@ -13192,9 +13192,9 @@ class PluginMarketplaces extends APIResource {
    * ```
    */
   retrieve(marketplaceID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.get(path`/v1/organizations/plugin_marketplaces/${marketplaceID}`, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-plugins-2026-09-01"].toString() },
@@ -13282,9 +13282,9 @@ class PluginMarketplaces extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/organizations/plugin_marketplaces", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-plugins-2026-09-01"].toString() },
@@ -13432,9 +13432,9 @@ let RateLimits$3 = class RateLimits extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/rate_limits", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.rate_limits.list", options, {
@@ -13536,9 +13536,9 @@ var Users$2 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/users", Page, {
-        query,
+        query: query2,
         ...options,
         __qualifiers: { beta: "true" },
         __span: startApiCallSpan(this._client, "anthropic.organization.users.list", options, {
@@ -13778,9 +13778,9 @@ class Webhooks2 extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/organizations/webhooks", Page, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "webhooks-2026-10-07"].toString() },
@@ -14105,9 +14105,9 @@ let RBACGroups$2 = class RBACGroups extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/organizations/claude_code/managed_settings/rbac_groups", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-claude-code-managed-settings-2026-10-06"].toString() },
@@ -14370,9 +14370,9 @@ class SlackChannels extends APIResource {
    * ```
    */
   retrieve(id2, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.get(path`/v1/organizations/claude_tag/slack_channels/${id2}`, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "experimental-claude-tag-2026-10-21"].toString() },
@@ -14453,9 +14453,9 @@ class SlackChannels extends APIResource {
    * ```
    */
   list(params, options) {
-    const { betas, ...query } = params;
+    const { betas, ...query2 } = params;
     return this._client.getAPIList("/v1/organizations/claude_tag/slack_channels", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "experimental-claude-tag-2026-10-21"].toString() },
@@ -14538,9 +14538,9 @@ class SlackWorkspaces extends APIResource {
    * ```
    */
   retrieve(id2, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.get(path`/v1/organizations/claude_tag/slack_workspaces/${id2}`, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "experimental-claude-tag-2026-10-21"].toString() },
@@ -14621,9 +14621,9 @@ class SlackWorkspaces extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/organizations/claude_tag/slack_workspaces", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "experimental-claude-tag-2026-10-21"].toString() },
@@ -14901,9 +14901,9 @@ class Targets extends APIResource {
    * ```
    */
   list(bundleID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/claude_tag/bundles/${bundleID}/targets`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "experimental-claude-tag-2026-10-21"].toString() },
@@ -15052,9 +15052,9 @@ var Bundles = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/claude_tag/bundles", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "experimental-claude-tag-2026-10-21"].toString() },
@@ -15227,9 +15227,9 @@ class Requesters extends APIResource {
    * ```
    */
   list(directoryConnectorID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/connector_requests/${directoryConnectorID}/requesters`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-connectors-2026-09-16"].toString() },
@@ -15296,9 +15296,9 @@ var ConnectorRequests = /* @__PURE__ */ (() => {
      * ```
      */
     retrieve(directoryConnectorID, params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.get(path`/v1/organizations/connector_requests/${directoryConnectorID}`, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "ce-connectors-2026-09-16"].toString() },
@@ -15353,9 +15353,9 @@ var ConnectorRequests = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/connector_requests", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "ce-connectors-2026-09-16"].toString() },
@@ -15557,9 +15557,9 @@ let RBACRoles$2 = class RBACRoles extends APIResource {
    * ```
    */
   list(connectorID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/connectors/${connectorID}/rbac_roles`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-connectors-2026-09-16"].toString() },
@@ -15629,9 +15629,9 @@ var Connectors$1 = /* @__PURE__ */ (() => {
      * ```
      */
     retrieve(connectorID, params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.get(path`/v1/organizations/connectors/${connectorID}`, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "ce-connectors-2026-09-16"].toString() },
@@ -15678,9 +15678,9 @@ var Connectors$1 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/connectors", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "ce-connectors-2026-09-16"].toString() },
@@ -15850,9 +15850,9 @@ let Issuers$1 = class Issuers extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/organizations/federation_issuers", PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
@@ -15930,9 +15930,9 @@ let Workspaces$6 = class Workspaces extends APIResource {
    * ```
    */
   list(federationRuleID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/federation_rules/${federationRuleID}/workspaces`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
@@ -16194,9 +16194,9 @@ var Rules$1 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/federation_rules", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
@@ -16296,9 +16296,9 @@ class InstallationSettings extends APIResource {
    * ```
    */
   list(pluginID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/plugins/${pluginID}/installation_settings`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-plugins-2026-09-01"].toString() },
@@ -16460,9 +16460,9 @@ class Shares extends APIResource {
    * ```
    */
   list(pluginID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/plugins/${pluginID}/shares`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-plugins-2026-09-01"].toString() },
@@ -16566,9 +16566,9 @@ let Versions$2 = class Versions2 extends APIResource {
    * ```
    */
   retrieve(version2, params, options) {
-    const { plugin_id, betas, ...query } = params;
+    const { plugin_id, betas, ...query2 } = params;
     return this._client.get(path`/v1/organizations/plugins/${plugin_id}/versions/${version2}`, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-plugins-2026-09-01"].toString() },
@@ -16613,9 +16613,9 @@ let Versions$2 = class Versions2 extends APIResource {
    * ```
    */
   list(pluginID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/plugins/${pluginID}/versions`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "ce-plugins-2026-09-01"].toString() },
@@ -16679,9 +16679,9 @@ let Versions$2 = class Versions2 extends APIResource {
    * ```
    */
   download(version2, params, options) {
-    const { plugin_id, betas, ...query } = params;
+    const { plugin_id, betas, ...query2 } = params;
     return this._client.get(path`/v1/organizations/plugins/${plugin_id}/versions/${version2}/content`, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -16834,9 +16834,9 @@ var Plugins$1 = /* @__PURE__ */ (() => {
      * ```
      */
     retrieve(pluginID, params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.get(path`/v1/organizations/plugins/${pluginID}`, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "ce-plugins-2026-09-01"].toString() },
@@ -16954,9 +16954,9 @@ var Plugins$1 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/plugins", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "ce-plugins-2026-09-01"].toString() },
@@ -17170,9 +17170,9 @@ let Members$3 = class Members extends APIResource {
    * }
    * ```
    */
-  list(rbacGroupID, query = {}, options) {
+  list(rbacGroupID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/rbac_groups/${rbacGroupID}/members`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.rbac_groups.members.list", options, {
@@ -17351,9 +17351,9 @@ var RBACGroups$1 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/rbac_groups", PageCursor, {
-        query,
+        query: query2,
         ...options,
         __qualifiers: { beta: "true" },
         __span: startApiCallSpan(this._client, "anthropic.organization.rbac_groups.list", options, {
@@ -17415,9 +17415,9 @@ let Permissions$1 = class Permissions extends APIResource {
    * }
    * ```
    */
-  list(rbacRoleID, query = {}, options) {
+  list(rbacRoleID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/rbac_roles/${rbacRoleID}/permissions`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.rbac_roles.permissions.list", options, {
@@ -17477,9 +17477,9 @@ var RBACRoles$1 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/rbac_roles", PageCursor, {
-        query,
+        query: query2,
         ...options,
         __qualifiers: { beta: "true" },
         __span: startApiCallSpan(this._client, "anthropic.organization.rbac_roles.list", options, {
@@ -17524,9 +17524,9 @@ let Workspaces$5 = class Workspaces2 extends APIResource {
    * ```
    */
   list(serviceAccountID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/service_accounts/${serviceAccountID}/workspaces`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
@@ -17771,9 +17771,9 @@ var ServiceAccounts$3 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/service_accounts", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
@@ -17848,9 +17848,9 @@ let Effective$1 = class Effective extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/spend_limits/effective", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.spend_limits.effective.list", options, {
@@ -17901,9 +17901,9 @@ let IncreaseRequests$1 = class IncreaseRequests extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/spend_limit_increase_requests", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.spend_limits.increase_requests.list", options, {
@@ -18031,9 +18031,9 @@ var SpendLimits$1 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/spend_limits", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "spend-limit-reads-2026-09-26"].toString() },
@@ -18146,9 +18146,9 @@ let Workspaces$4 = class Workspaces3 extends APIResource {
    * ```
    */
   list(destinationID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/telemetry_destinations/${destinationID}/workspaces`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { "anthropic-beta": [...betas ?? [], "telemetry-destinations-2026-08-11"].toString() },
@@ -18378,9 +18378,9 @@ var TelemetryDestinations = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/telemetry_destinations", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { "anthropic-beta": [...betas ?? [], "telemetry-destinations-2026-08-11"].toString() },
@@ -18537,9 +18537,9 @@ let Members$2 = class Members2 extends APIResource {
    * }
    * ```
    */
-  list(workspaceID, query = {}, options) {
+  list(workspaceID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/workspaces/${workspaceID}/members`, Page, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.workspaces.members.list", options, {
@@ -18673,9 +18673,9 @@ let RateLimits$2 = class RateLimits2 extends APIResource {
    * }
    * ```
    */
-  list(workspaceID, query = {}, options) {
+  list(workspaceID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/workspaces/${workspaceID}/rate_limits`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       __qualifiers: { beta: "true" },
       __span: startApiCallSpan(this._client, "anthropic.organization.workspaces.rate_limits.list", options, {
@@ -18800,9 +18800,9 @@ let ServiceAccounts$2 = class ServiceAccounts extends APIResource {
    * ```
    */
   list(workspaceID, params = {}, options) {
-    const { betas, ...query } = params ?? {};
+    const { betas, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/organizations/workspaces/${workspaceID}/service_accounts`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
@@ -19078,9 +19078,9 @@ var Workspaces$3 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, ...query } = params ?? {};
+      const { betas, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/organizations/workspaces", Page, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
@@ -19353,9 +19353,9 @@ var Events$1 = /* @__PURE__ */ (() => {
      * ```
      */
     list(sessionID, params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList(path`/v1/sessions/${sessionID}/events`, PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -19444,9 +19444,9 @@ var Events$1 = /* @__PURE__ */ (() => {
      * ```
      */
     stream(sessionID, params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.get(path`/v1/sessions/${sessionID}/events/stream`, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -19569,9 +19569,9 @@ class Resources extends APIResource {
    * ```
    */
   list(sessionID, params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/sessions/${sessionID}/resources`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -19670,9 +19670,9 @@ class Events extends APIResource {
    * ```
    */
   list(threadID, params, options) {
-    const { session_id, betas, workspace_id, ...query } = params;
+    const { session_id, betas, workspace_id, ...query2 } = params;
     return this._client.getAPIList(path`/v1/sessions/${session_id}/threads/${threadID}/events`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -19711,9 +19711,9 @@ class Events extends APIResource {
    * ```
    */
   stream(threadID, params, options) {
-    const { session_id, betas, workspace_id, ...query } = params;
+    const { session_id, betas, workspace_id, ...query2 } = params;
     return this._client.get(path`/v1/sessions/${session_id}/threads/${threadID}/stream`, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -19783,9 +19783,9 @@ var Threads = /* @__PURE__ */ (() => {
      * ```
      */
     list(sessionID, params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList(path`/v1/sessions/${sessionID}/threads`, PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -19983,9 +19983,9 @@ var Sessions = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/sessions", BidirectionalPageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -20178,9 +20178,9 @@ let Versions$1 = class Versions3 extends APIResource {
    * ```
    */
   list(skillID, params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/skills/${skillID}/versions`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -20351,9 +20351,9 @@ var Skills$2 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/skills", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -20499,9 +20499,9 @@ class Certificates extends APIResource {
    * ```
    */
   list(tunnelID, params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/tunnels/${tunnelID}/certificates`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -20650,9 +20650,9 @@ var Tunnels = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/tunnels", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -20884,9 +20884,9 @@ var EligibilityLists = /* @__PURE__ */ (() => {
      * ```
      */
     list(params, options) {
-      const { betas, workspace_id, ...query } = params;
+      const { betas, workspace_id, ...query2 } = params;
       return this._client.getAPIList("/v1/user_profiles/eligibility_lists", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -21164,9 +21164,9 @@ var UserProfiles$1 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/user_profiles", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -21385,9 +21385,9 @@ class Credentials extends APIResource {
    * ```
    */
   list(vaultID, params = {}, options) {
-    const { betas, workspace_id, ...query } = params ?? {};
+    const { betas, workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/vaults/${vaultID}/credentials`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         {
@@ -21611,9 +21611,9 @@ var Vaults = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { betas, workspace_id, ...query } = params ?? {};
+      const { betas, workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/vaults", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           {
@@ -24375,9 +24375,9 @@ class Batches2 extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { workspace_id, ...query } = params ?? {};
+    const { workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/messages/batches", Page, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { ...workspace_id != null ? { "anthropic-workspace-id": workspace_id } : void 0 },
@@ -24875,9 +24875,9 @@ var APIKeys2 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/api_keys", Page, {
-        query,
+        query: query2,
         ...options,
         __span: startApiCallSpan(this._client, "anthropic.organization.api_keys.list", options, {
           route: "/v1/organizations/api_keys",
@@ -25078,9 +25078,9 @@ var ExternalKeys2 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/external_keys", PageCursor, {
-        query,
+        query: query2,
         ...options,
         __span: startApiCallSpan(this._client, "anthropic.organization.external_keys.list", options, {
           route: "/v1/organizations/external_keys",
@@ -25238,9 +25238,9 @@ var Invites2 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/invites", Page, {
-        query,
+        query: query2,
         ...options,
         __span: startApiCallSpan(this._client, "anthropic.organization.invites.list", options, {
           route: "/v1/organizations/invites",
@@ -25295,9 +25295,9 @@ let RateLimits$1 = class RateLimits3 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/rate_limits", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.rate_limits.list", options, {
         route: "/v1/organizations/rate_limits",
@@ -25366,9 +25366,9 @@ var Users$1 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/users", Page, {
-        query,
+        query: query2,
         ...options,
         __span: startApiCallSpan(this._client, "anthropic.organization.users.list", options, {
           route: "/v1/organizations/users",
@@ -25423,9 +25423,9 @@ class Artifacts2 extends APIResource {
    * }
    * ```
    */
-  list(query, options) {
+  list(query2, options) {
     return this._client.getAPIList("/v1/organizations/analytics/artifacts", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.artifacts.list", options, {
         route: "/v1/organizations/analytics/artifacts",
@@ -25454,9 +25454,9 @@ class Connectors2 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/connectors", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.connectors.list", options, {
         route: "/v1/organizations/analytics/connectors",
@@ -25513,9 +25513,9 @@ class Plugins3 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/plugins", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.plugins.list", options, {
         route: "/v1/organizations/analytics/plugins",
@@ -25553,9 +25553,9 @@ let Skills$1 = class Skills2 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/skills", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.skills.list", options, {
         route: "/v1/organizations/analytics/skills",
@@ -25599,9 +25599,9 @@ class Summaries2 extends APIResource {
    * }
    * ```
    */
-  list(query, options) {
+  list(query2, options) {
     return this._client.getAPIList("/v1/organizations/analytics/summaries", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.summaries.list", options, {
         route: "/v1/organizations/analytics/summaries",
@@ -25628,9 +25628,9 @@ class Users2 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/users", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.users.list", options, {
         route: "/v1/organizations/analytics/users",
@@ -25668,9 +25668,9 @@ class Projects3 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/analytics/apps/chat/projects", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.analytics.apps.chat.projects.list", options, {
         route: "/v1/organizations/analytics/apps/chat/projects",
@@ -25850,9 +25850,9 @@ class Issuers2 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/federation_issuers", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.federation.issuers.list", options, {
         route: "/v1/organizations/federation_issuers",
@@ -25918,9 +25918,9 @@ let Workspaces$2 = class Workspaces4 extends APIResource {
    * }
    * ```
    */
-  list(federationRuleID, query = {}, options) {
+  list(federationRuleID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/federation_rules/${federationRuleID}/workspaces`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.federation.rules.workspaces.list", options, {
         route: "/v1/organizations/federation_rules/{federation_rule_id}/workspaces",
@@ -26147,9 +26147,9 @@ var Rules = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/federation_rules", PageCursor, {
-        query,
+        query: query2,
         ...options,
         __span: startApiCallSpan(this._client, "anthropic.organization.federation.rules.list", options, {
           route: "/v1/organizations/federation_rules",
@@ -26223,9 +26223,9 @@ let Members$1 = class Members3 extends APIResource {
    * }
    * ```
    */
-  list(rbacGroupID, query = {}, options) {
+  list(rbacGroupID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/rbac_groups/${rbacGroupID}/members`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.rbac_groups.members.list", options, {
         route: "/v1/organizations/rbac_groups/{rbac_group_id}/members",
@@ -26404,9 +26404,9 @@ var RBACGroups2 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/rbac_groups", PageCursor, {
-        query,
+        query: query2,
         ...options,
         __span: startApiCallSpan(this._client, "anthropic.organization.rbac_groups.list", options, {
           route: "/v1/organizations/rbac_groups",
@@ -26467,9 +26467,9 @@ class Permissions2 extends APIResource {
    * }
    * ```
    */
-  list(rbacRoleID, query = {}, options) {
+  list(rbacRoleID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/rbac_roles/${rbacRoleID}/permissions`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.rbac_roles.permissions.list", options, {
         route: "/v1/organizations/rbac_roles/{rbac_role_id}/permissions",
@@ -26527,9 +26527,9 @@ var RBACRoles2 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/rbac_roles", PageCursor, {
-        query,
+        query: query2,
         ...options,
         __span: startApiCallSpan(this._client, "anthropic.organization.rbac_roles.list", options, {
           route: "/v1/organizations/rbac_roles",
@@ -26572,9 +26572,9 @@ let Workspaces$1 = class Workspaces5 extends APIResource {
    * }
    * ```
    */
-  list(serviceAccountID, query = {}, options) {
+  list(serviceAccountID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/service_accounts/${serviceAccountID}/workspaces`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.service_accounts.workspaces.list", options, {
         route: "/v1/organizations/service_accounts/{service_account_id}/workspaces",
@@ -26784,9 +26784,9 @@ var ServiceAccounts$1 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/service_accounts", PageCursor, {
-        query,
+        query: query2,
         ...options,
         __span: startApiCallSpan(this._client, "anthropic.organization.service_accounts.list", options, {
           route: "/v1/organizations/service_accounts",
@@ -26850,9 +26850,9 @@ class Effective2 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/spend_limits/effective", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.spend_limits.effective.list", options, {
         route: "/v1/organizations/spend_limits/effective",
@@ -26901,9 +26901,9 @@ class IncreaseRequests2 extends APIResource {
    * }
    * ```
    */
-  list(query = {}, options) {
+  list(query2 = {}, options) {
     return this._client.getAPIList("/v1/organizations/spend_limit_increase_requests", PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.spend_limits.increase_requests.list", options, {
         route: "/v1/organizations/spend_limit_increase_requests",
@@ -27054,9 +27054,9 @@ class Members4 extends APIResource {
    * }
    * ```
    */
-  list(workspaceID, query = {}, options) {
+  list(workspaceID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/workspaces/${workspaceID}/members`, Page, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.workspaces.members.list", options, {
         route: "/v1/organizations/workspaces/{workspace_id}/members",
@@ -27186,9 +27186,9 @@ class RateLimits4 extends APIResource {
    * }
    * ```
    */
-  list(workspaceID, query = {}, options) {
+  list(workspaceID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/workspaces/${workspaceID}/rate_limits`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.workspaces.rate_limits.list", options, {
         route: "/v1/organizations/workspaces/{workspace_id}/rate_limits",
@@ -27301,9 +27301,9 @@ class ServiceAccounts2 extends APIResource {
    * }
    * ```
    */
-  list(workspaceID, query = {}, options) {
+  list(workspaceID, query2 = {}, options) {
     return this._client.getAPIList(path`/v1/organizations/workspaces/${workspaceID}/service_accounts`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       __span: startApiCallSpan(this._client, "anthropic.organization.workspaces.service_accounts.list", options, {
         route: "/v1/organizations/workspaces/{workspace_id}/service_accounts",
@@ -27544,9 +27544,9 @@ var Workspaces6 = /* @__PURE__ */ (() => {
      * }
      * ```
      */
-    list(query = {}, options) {
+    list(query2 = {}, options) {
       return this._client.getAPIList("/v1/organizations/workspaces", Page, {
-        query,
+        query: query2,
         ...options,
         __span: startApiCallSpan(this._client, "anthropic.organization.workspaces.list", options, {
           route: "/v1/organizations/workspaces",
@@ -27787,9 +27787,9 @@ class Versions4 extends APIResource {
    * ```
    */
   list(skillID, params = {}, options) {
-    const { workspace_id, ...query } = params ?? {};
+    const { workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList(path`/v1/skills/${skillID}/versions`, PageCursor, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { ...workspace_id != null ? { "anthropic-workspace-id": workspace_id } : void 0 },
@@ -27914,9 +27914,9 @@ var Skills3 = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { workspace_id, ...query } = params ?? {};
+      const { workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/skills", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { ...workspace_id != null ? { "anthropic-workspace-id": workspace_id } : void 0 },
@@ -28125,9 +28125,9 @@ var UserProfiles = /* @__PURE__ */ (() => {
      * ```
      */
     list(params = {}, options) {
-      const { workspace_id, ...query } = params ?? {};
+      const { workspace_id, ...query2 } = params ?? {};
       return this._client.getAPIList("/v1/user_profiles", PageCursor, {
-        query,
+        query: query2,
         ...options,
         headers: buildHeaders([
           { ...workspace_id != null ? { "anthropic-workspace-id": workspace_id } : void 0 },
@@ -29221,9 +29221,9 @@ class Models2 extends APIResource {
    * ```
    */
   list(params = {}, options) {
-    const { workspace_id, ...query } = params ?? {};
+    const { workspace_id, ...query2 } = params ?? {};
     return this._client.getAPIList("/v1/models", Page, {
-      query,
+      query: query2,
       ...options,
       headers: buildHeaders([
         { ...workspace_id != null ? { "anthropic-workspace-id": workspace_id } : void 0 },
@@ -29626,8 +29626,8 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
       }
       return buildHeaders([{ Authorization: `Bearer ${this.authToken}` }]);
     }
-    stringifyQuery(query) {
-      return stringifyQuery(query);
+    stringifyQuery(query2) {
+      return stringifyQuery(query2);
     }
     getUserAgent() {
       return `Anthropic/JS ${VERSION$1}`;
@@ -29641,16 +29641,16 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
       }
       return APIError.generate(status, error, message, headers, options);
     }
-    buildURL(path2, query, defaultBaseURL) {
+    buildURL(path2, query2, defaultBaseURL) {
       const baseURL = !__classPrivateFieldGet$1(this, _BaseAnthropic_instances, "m", _BaseAnthropic_baseURLOverridden).call(this) && defaultBaseURL || this.baseURL;
       const url = isAbsoluteURL(path2) ? new URL(path2) : new URL(baseURL + (baseURL.endsWith("/") && path2.startsWith("/") ? path2.slice(1) : path2));
       const defaultQuery = this.defaultQuery();
       const pathQuery = Object.fromEntries(url.searchParams);
       if (!isEmptyObj(defaultQuery) || !isEmptyObj(pathQuery)) {
-        query = { ...pathQuery, ...defaultQuery, ...query };
+        query2 = { ...pathQuery, ...defaultQuery, ...query2 };
       }
-      if (typeof query === "object" && query && !Array.isArray(query)) {
-        url.search = this.stringifyQuery(query);
+      if (typeof query2 === "object" && query2 && !Array.isArray(query2)) {
+        url.search = this.stringifyQuery(query2);
       }
       return url.toString();
     }
@@ -29795,7 +29795,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
       }
       const controller = new AbortController();
       let bodyTimeout = timeout;
-      const onFetched = (ms) => bodyTimeout = timeout - ms;
+      const onFetched = (ms2) => bodyTimeout = timeout - ms2;
       const response = await this.fetchWithTimeout(url, req, timeout, controller, options, { requestLogID, retryOfRequestLogID }, onFetched).catch(castToError);
       const headersTime = Date.now();
       if (continuedCalls.has(options))
@@ -29930,7 +29930,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
       const request = this.makeTracedRequest(options, null);
       return new PagePromise(this, request, Page2);
     }
-    async fetchWithTimeout(url, init, ms, controller, requestOptions, logCtx, onFetched) {
+    async fetchWithTimeout(url, init, ms2, controller, requestOptions, logCtx, onFetched) {
       const { signal, method, ...options } = init || {};
       const abort = this._makeAbort(controller);
       if (signal) {
@@ -29961,7 +29961,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
           controller.signal.addEventListener("abort", abortAttempt, { once: true });
           innerInit = { ...innerInit, signal: attempt.signal };
         }
-        const timeout = setTimeout(abortAttempt, ms);
+        const timeout = setTimeout(abortAttempt, ms2);
         const fetchStart = performance.now();
         try {
           return await baseFetch.call(void 0, innerUrl, innerInit);
@@ -30075,14 +30075,14 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
     }
     async buildRequest(inputOptions, { retryCount = 0 } = {}) {
       const options = { ...inputOptions };
-      const { method, path: path2, query, defaultBaseURL } = options;
+      const { method, path: path2, query: query2, defaultBaseURL } = options;
       if (this._authState.resolution) {
         await this._authState.resolution;
       }
       if (!this._baseURLIsExplicit && this._authState.baseURL && this.baseURL !== this._authState.baseURL) {
         this.baseURL = this._authState.baseURL;
       }
-      const url = this.buildURL(path2, query, defaultBaseURL);
+      const url = this.buildURL(path2, query2, defaultBaseURL);
       if ("timeout" in options)
         validatePositiveInteger("timeout", options.timeout);
       options.timeout = options.timeout ?? this.timeout;
@@ -30610,8 +30610,8 @@ function cancelAnalysis() {
   currentAbortController?.abort();
   currentAbortController = null;
 }
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms2) {
+  return new Promise((resolve) => setTimeout(resolve, ms2));
 }
 function parseRecommendedKind(actionLine) {
   const text = actionLine.toLowerCase();
@@ -30622,6 +30622,80 @@ function parseRecommendedKind(actionLine) {
     if (at2 !== -1 && (best === null || at2 < best.at)) best = { kind, at: at2 };
   }
   return best?.kind ?? null;
+}
+let chain = Promise.resolve();
+let afterChange = () => {
+};
+function onHandsStored(fn) {
+  afterChange = fn;
+}
+function serial(task) {
+  const run2 = chain.then(task);
+  chain = run2.catch((e) => console.warn("[Copilot] Hand database:", e));
+  return run2;
+}
+let changedTimer = null;
+function announceChange() {
+  if (changedTimer) return;
+  changedTimer = setTimeout(() => {
+    changedTimer = null;
+    chrome.runtime.sendMessage({ type: "HANDS_CHANGED" }).catch(() => {
+    });
+    afterChange();
+  }, 2e3);
+}
+function keepHand(rec) {
+  return serial(async () => {
+    const prev = await getTable(rec.gameId);
+    if (!rec.sb) rec.sb = prev?.levels.find((l) => l.bb === rec.bb && l.sb)?.sb ?? 0;
+    const { isNew, saved } = await saveHand(rec);
+    const table = noteHand(prev ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
+    if (!table.tournament) linkByBlinds(table, await allTournaments());
+    await putTable(table);
+    announceChange();
+  });
+}
+function linkByBlinds(table, tournaments) {
+  const slug = inferTournament(table, tournaments);
+  if (slug) {
+    table.tournament = slug;
+    table.linkedBy = "blinds";
+  }
+}
+function keepTournament(t) {
+  return serial(async () => {
+    await putTournament(mergeTournament(await getTournament(t.slug), t));
+    const tournaments = await allTournaments();
+    const recent = (await allTables()).filter((x2) => !x2.tournament && x2.lastSeen > Date.now() - 864e5);
+    for (const table of recent) {
+      linkByBlinds(table, tournaments);
+      if (table.tournament) await putTable(table);
+    }
+    announceChange();
+  });
+}
+function noteTableSeen(gameId, referrer) {
+  return serial(async () => {
+    const now = Date.now();
+    const table = await getTable(gameId) ?? emptyTable(gameId, now);
+    table.lastSeen = Math.max(table.lastSeen, now);
+    if (!table.tournament) {
+      const { lobby, fromGame } = linkFromReferrer(referrer);
+      if (lobby) {
+        table.tournament = lobby;
+        table.linkedBy = "lobby";
+      } else if (fromGame && fromGame !== gameId) {
+        const prev = await getTable(fromGame);
+        if (prev?.tournament) {
+          table.tournament = prev.tournament;
+          table.linkedBy = "moved";
+        }
+      }
+    }
+    await putTable(table);
+    announceChange();
+    return table.tournament ?? null;
+  });
 }
 const getDefaultsFromPostinstall = () => void 0;
 var define_process_env_default = {};
@@ -33571,7 +33645,7 @@ async function _performApiRequest(auth2, method, path2, request, customErrorMap 
         };
       }
     }
-    const query = querystring({
+    const query2 = querystring({
       ...params,
       key: auth2.config.apiKey
     }).slice(1);
@@ -33597,7 +33671,7 @@ async function _performApiRequest(auth2, method, path2, request, customErrorMap 
     if (auth2.emulatorConfig && isCloudWorkstation(auth2.emulatorConfig.host)) {
       fetchArgs.credentials = "include";
     }
-    return FetchProvider.fetch()(await _getFinalTarget(auth2, auth2.config.apiHost, path2, query), fetchArgs);
+    return FetchProvider.fetch()(await _getFinalTarget(auth2, auth2.config.apiHost, path2, query2), fetchArgs);
   });
 }
 async function _performFetchWithErrorHandling(auth2, customErrorMap, fetchFn) {
@@ -33649,8 +33723,8 @@ async function _performSignInRequest(auth2, method, path2, request, customErrorM
   }
   return serverResponse;
 }
-async function _getFinalTarget(auth2, host, path2, query) {
-  const base = `${host}${path2}?${query}`;
+async function _getFinalTarget(auth2, host, path2, query2) {
+  const base = `${host}${path2}?${query2}`;
   const authInternal = auth2;
   const finalTarget = authInternal.config.emulator ? _emulatorUrl(auth2.config, base) : `${auth2.config.apiScheme}://${base}`;
   if (CookieAuthProxiedEndpoints.includes(path2)) {
@@ -41027,6 +41101,11 @@ function __PRIVATE_compareRegex(e, t) {
 function __PRIVATE_compareBsonObjectIds(e, t) {
   return __PRIVATE_compareUtf8Strings(e.mapValue.fields?.[ze]?.stringValue ?? "", t.mapValue.fields?.[ze]?.stringValue ?? "");
 }
+function __PRIVATE_refValue(e, t) {
+  return {
+    referenceValue: `projects/${e.projectId}/databases/${e.database}/documents/${t.path.canonicalString()}`
+  };
+}
 function __PRIVATE_isDecimal128Value(e) {
   if (!e.mapValue?.fields) return false;
   const t = e.mapValue.fields;
@@ -42134,6 +42213,9 @@ class __PRIVATE_QueryImpl {
     this.Jt = null, this.startAt, this.endAt;
   }
 }
+function ne(e) {
+  return null !== e.collectionGroup;
+}
 function ie(e) {
   const t = __PRIVATE_debugCast(e);
   if (null === t.Wt) {
@@ -42172,6 +42254,10 @@ function __PRIVATE__queryToTarget(e, t) {
     const r2 = e.endAt ? new Bound(e.endAt.position, e.endAt.inclusive) : null, n2 = e.startAt ? new Bound(e.startAt.position, e.startAt.inclusive) : null;
     return __PRIVATE_newTarget(e.path, e.collectionGroup, t, e.filters, e.limit, r2, n2);
   }
+}
+function __PRIVATE_queryWithAddedFilter(e, t) {
+  const r2 = e.filters.concat([t]);
+  return new __PRIVATE_QueryImpl(e.path, e.collectionGroup, e.explicitOrderBy.slice(), r2, e.limit, e.limitType, e.startAt, e.endAt);
 }
 /**
  * @license
@@ -43864,6 +43950,9 @@ function b(e, t, r2, n2, i, s2) {
   const h2 = new FieldMask(l);
   return new ParsedUpdateData(f2, h2, o2.fieldTransforms);
 }
+function __PRIVATE_parseQueryValue(e, t, r2, n2 = false) {
+  return T(r2, e.createContext(n2 ? 4 : 3, t));
+}
 function T(e, t, r2) {
   if (__PRIVATE_looksLikeJsonObject(
     // Unwrap the API type from the Compat SDK. This will return the API type
@@ -44312,6 +44401,283 @@ class QuerySnapshot {
     this._docs.forEach(e, t);
   }
 }
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+class AppliableConstraint {
+}
+class QueryConstraint extends AppliableConstraint {
+}
+function query(e, t, ...r2) {
+  let n2 = [];
+  t instanceof AppliableConstraint && n2.push(t), n2 = n2.concat(r2), function __PRIVATE_validateQueryConstraintArray(e2) {
+    const t2 = e2.filter((e3) => e3 instanceof QueryCompositeFilterConstraint).length, r3 = e2.filter((e3) => e3 instanceof QueryFieldFilterConstraint).length;
+    if (t2 > 1 || t2 > 0 && r3 > 0) throw new k(x.INVALID_ARGUMENT, "InvalidQuery. When using composite filters, you cannot use more than one filter at the top level. Consider nesting the multiple filters within an `and(...)` statement. For example: change `query(query, where(...), or(...))` to `query(query, and(where(...), or(...)))`.");
+  }(n2);
+  for (const t2 of n2) e = t2._apply(e);
+  return e;
+}
+class QueryFieldFilterConstraint extends QueryConstraint {
+  /**
+   * @internal
+   */
+  constructor(e, t, r2) {
+    super(), this._field = e, this._op = t, this._value = r2, /** The type of this query constraint */
+    this.type = "where";
+  }
+  static _create(e, t, r2) {
+    return new QueryFieldFilterConstraint(e, t, r2);
+  }
+  _apply(e) {
+    const t = this._parse(e);
+    return __PRIVATE_validateNewFieldFilter(e._query, t), new Query(e.firestore, e.converter, __PRIVATE_queryWithAddedFilter(e._query, t));
+  }
+  _parse(e) {
+    const t = p(e.firestore), r2 = function __PRIVATE_newQueryFilter(e2, t2, r3, n2, i, s2, o2) {
+      let a2;
+      if (
+        /**
+        * Validates the input string as a field comparison operator.
+        */
+        function __PRIVATE_validateQueryOperator(e3, t3) {
+          if ("number" == typeof e3 && isNaN(e3) && "==" !== t3 && "!=" !== t3 && "array-contains" !== t3) throw new Error("Invalid query. You can only perform '==' and '!=' comparisons on NaN.");
+          if (null === e3 && "==" !== t3 && "!=" !== t3 && "array-contains" !== t3) throw new Error("Invalid query. You can only perform '==' and '!=' comparisons on Null.");
+        }(o2, s2), i.isKeyField()
+      ) {
+        if ("array-contains" === s2 || "array-contains-any" === s2) throw new k(x.INVALID_ARGUMENT, `Invalid Query. You can't perform '${s2}' queries on documentId().`);
+        if ("in" === s2 || "not-in" === s2) {
+          __PRIVATE_validateDisjunctiveFilterElements(o2, s2);
+          const t3 = [];
+          for (const r4 of o2) t3.push(__PRIVATE_parseDocumentIdValue(n2, e2, r4));
+          a2 = {
+            arrayValue: {
+              values: t3
+            }
+          };
+        } else a2 = __PRIVATE_parseDocumentIdValue(n2, e2, o2);
+      } else "in" !== s2 && "not-in" !== s2 && "array-contains-any" !== s2 || __PRIVATE_validateDisjunctiveFilterElements(o2, s2), a2 = __PRIVATE_parseQueryValue(
+        r3,
+        t2,
+        o2,
+        /* allowArrays= */
+        "in" === s2 || "not-in" === s2
+      );
+      const u2 = oe.create(i, s2, a2);
+      return u2;
+    }(e._query, "where", t, e.firestore._databaseId, this._field, this._op, this._value);
+    return r2;
+  }
+}
+function where(e, t, r2) {
+  const n2 = t, i = _("where", e);
+  return QueryFieldFilterConstraint._create(i, n2, r2);
+}
+class QueryCompositeFilterConstraint extends AppliableConstraint {
+  /**
+   * @internal
+   */
+  constructor(e, t) {
+    super(), this.type = e, this._queryConstraints = t;
+  }
+  static _create(e, t) {
+    return new QueryCompositeFilterConstraint(e, t);
+  }
+  _parse(e) {
+    const t = this._queryConstraints.map((t2) => t2._parse(e)).filter((e2) => e2.getFilters().length > 0);
+    return 1 === t.length ? t[0] : ae.create(t, this._getOperator());
+  }
+  _apply(e) {
+    const t = this._parse(e);
+    return 0 === t.getFilters().length ? e : (function __PRIVATE_validateNewFilter(e2, t2) {
+      let r2 = e2;
+      const n2 = t2.getFlattenedFilters();
+      for (const e3 of n2) __PRIVATE_validateNewFieldFilter(r2, e3), r2 = __PRIVATE_queryWithAddedFilter(r2, e3);
+    }(e._query, t), new Query(e.firestore, e.converter, __PRIVATE_queryWithAddedFilter(e._query, t)));
+  }
+  _getQueryConstraints() {
+    return this._queryConstraints;
+  }
+  _getOperator() {
+    return "and" === this.type ? "and" : "or";
+  }
+}
+class QueryOrderByConstraint extends QueryConstraint {
+  /**
+   * @internal
+   */
+  constructor(e, t) {
+    super(), this._field = e, this._direction = t, /** The type of this query constraint */
+    this.type = "orderBy";
+  }
+  static _create(e, t) {
+    return new QueryOrderByConstraint(e, t);
+  }
+  _apply(e) {
+    const t = function __PRIVATE_newQueryOrderBy(e2, t2, r2) {
+      if (null !== e2.startAt) throw new k(x.INVALID_ARGUMENT, "Invalid query. You must not call startAt() or startAfter() before calling orderBy().");
+      if (null !== e2.endAt) throw new k(x.INVALID_ARGUMENT, "Invalid query. You must not call endAt() or endBefore() before calling orderBy().");
+      const n2 = new OrderBy(t2, r2);
+      return n2;
+    }(e._query, this._field, this._direction);
+    return new Query(e.firestore, e.converter, function __PRIVATE_queryWithAddedOrderBy(e2, t2) {
+      const r2 = e2.explicitOrderBy.concat([t2]);
+      return new __PRIVATE_QueryImpl(e2.path, e2.collectionGroup, r2, e2.filters.slice(), e2.limit, e2.limitType, e2.startAt, e2.endAt);
+    }(e._query, t));
+  }
+}
+function orderBy(e, t = "asc") {
+  const r2 = t, n2 = _("orderBy", e);
+  return QueryOrderByConstraint._create(n2, r2);
+}
+class QueryLimitConstraint extends QueryConstraint {
+  /**
+   * @internal
+   */
+  constructor(e, t, r2) {
+    super(), this.type = e, this._limit = t, this._limitType = r2;
+  }
+  static _create(e, t, r2) {
+    return new QueryLimitConstraint(e, t, r2);
+  }
+  _apply(e) {
+    return new Query(e.firestore, e.converter, function __PRIVATE_queryWithLimit(e2, t, r2) {
+      return new __PRIVATE_QueryImpl(e2.path, e2.collectionGroup, e2.explicitOrderBy.slice(), e2.filters.slice(), t, r2, e2.startAt, e2.endAt);
+    }(e._query, this._limit, this._limitType));
+  }
+}
+function limit(e) {
+  return QueryLimitConstraint._create(
+    "limit",
+    e,
+    "F"
+    /* LimitType.First */
+  );
+}
+class QueryStartAtConstraint extends QueryConstraint {
+  /**
+   * @internal
+   */
+  constructor(e, t, r2) {
+    super(), this.type = e, this._docOrFields = t, this._inclusive = r2;
+  }
+  static _create(e, t, r2) {
+    return new QueryStartAtConstraint(e, t, r2);
+  }
+  _apply(e) {
+    const t = __PRIVATE_newQueryBoundFromDocOrFields(e, this.type, this._docOrFields, this._inclusive);
+    return new Query(e.firestore, e.converter, function __PRIVATE_queryWithStartAt(e2, t2) {
+      return new __PRIVATE_QueryImpl(e2.path, e2.collectionGroup, e2.explicitOrderBy.slice(), e2.filters.slice(), e2.limit, e2.limitType, t2, e2.endAt);
+    }(e._query, t));
+  }
+}
+function startAfter(...e) {
+  return QueryStartAtConstraint._create(
+    "startAfter",
+    e,
+    /*inclusive=*/
+    false
+  );
+}
+function __PRIVATE_newQueryBoundFromDocOrFields(e, t, r2, n2) {
+  if (r2[0] = getModularInstance(r2[0]), r2[0] instanceof it) return function __PRIVATE_newQueryBoundFromDocument(e2, t2, r3, n3, i) {
+    if (!n3) throw new k(x.NOT_FOUND, `Can't use a DocumentSnapshot that doesn't exist for ${r3}().`);
+    const s2 = [];
+    for (const r4 of ie(e2)) if (r4.field.isKeyField()) s2.push(__PRIVATE_refValue(t2, n3.key));
+    else {
+      const e3 = n3.data.field(r4.field);
+      if (__PRIVATE_isServerTimestamp(e3)) throw new k(x.INVALID_ARGUMENT, 'Invalid query. You are trying to start or end a query using a document for which the field "' + r4.field + '" is an uncommitted server timestamp. (Since the value of this field is unknown, you cannot start/end a query with it.)');
+      if (null === e3) {
+        const e4 = r4.field.canonicalString();
+        throw new k(x.INVALID_ARGUMENT, `Invalid query. You are trying to start or end a query using a document for which the field '${e4}' (used as the orderBy) does not exist.`);
+      }
+      s2.push(e3);
+    }
+    return new Bound(s2, i);
+  }(e._query, e.firestore._databaseId, t, r2[0]._document, n2);
+  {
+    const i = p(e.firestore);
+    return function __PRIVATE_newQueryBoundFromFields(e2, t2, r3, n3, i2, s2) {
+      const o2 = e2.explicitOrderBy;
+      if (i2.length > o2.length) throw new k(x.INVALID_ARGUMENT, `Too many arguments provided to ${n3}(). The number of arguments must be less than or equal to the number of orderBy() clauses`);
+      const a2 = [];
+      for (let s3 = 0; s3 < i2.length; s3++) {
+        const u2 = i2[s3];
+        if (o2[s3].field.isKeyField()) {
+          if ("string" != typeof u2) throw new k(x.INVALID_ARGUMENT, `Invalid query. Expected a string for document ID in ${n3}(), but got a ${typeof u2}`);
+          if (!ne(e2) && -1 !== u2.indexOf("/")) throw new k(x.INVALID_ARGUMENT, `Invalid query. When querying a collection and ordering by documentId(), the value passed to ${n3}() must be a plain document ID, but '${u2}' contains a slash.`);
+          const r4 = e2.path.child(ResourcePath.fromString(u2));
+          if (!S.isDocumentKey(r4)) throw new k(x.INVALID_ARGUMENT, `Invalid query. When querying a collection group and ordering by documentId(), the value passed to ${n3}() must result in a valid document path, but '${r4}' is not because it contains an odd number of segments.`);
+          const i3 = new S(r4);
+          a2.push(__PRIVATE_refValue(t2, i3));
+        } else {
+          const e3 = __PRIVATE_parseQueryValue(r3, n3, u2);
+          a2.push(e3);
+        }
+      }
+      return new Bound(a2, s2);
+    }(e._query, e.firestore._databaseId, i, t, r2, n2);
+  }
+}
+function __PRIVATE_parseDocumentIdValue(e, t, r2) {
+  if ("string" == typeof (r2 = getModularInstance(r2))) {
+    if ("" === r2) throw new k(x.INVALID_ARGUMENT, "Invalid query. When querying with documentId(), you must provide a valid document ID, but it was an empty string.");
+    if (!ne(t) && -1 !== r2.indexOf("/")) throw new k(x.INVALID_ARGUMENT, `Invalid query. When querying a collection by documentId(), you must provide a plain document ID, but '${r2}' contains a '/' character.`);
+    const n2 = t.path.child(ResourcePath.fromString(r2));
+    if (!S.isDocumentKey(n2)) throw new k(x.INVALID_ARGUMENT, `Invalid query. When querying a collection group by documentId(), the value provided must result in a valid document path, but '${n2}' is not because it has an odd number of segments (${n2.length}).`);
+    return __PRIVATE_refValue(e, new S(n2));
+  }
+  if (r2 instanceof ue) return __PRIVATE_refValue(e, r2._key);
+  throw new k(x.INVALID_ARGUMENT, `Invalid query. When querying with documentId(), you must provide a valid string or a DocumentReference, but it was: ${__PRIVATE_valueDescription(r2)}.`);
+}
+function __PRIVATE_validateDisjunctiveFilterElements(e, t) {
+  if (!Array.isArray(e) || 0 === e.length) throw new k(x.INVALID_ARGUMENT, `Invalid Query. A non-empty array is required for '${t.toString()}' filters.`);
+}
+function __PRIVATE_validateNewFieldFilter(e, t) {
+  const r2 = function __PRIVATE_findOpInsideFilters(e2, t2) {
+    for (const r3 of e2) for (const e3 of r3.getFlattenedFilters()) if (t2.indexOf(e3.op) >= 0) return e3.op;
+    return null;
+  }(e.filters, function __PRIVATE_conflictingOps(e2) {
+    switch (e2) {
+      case "!=":
+        return [
+          "!=",
+          "not-in"
+          /* Operator.NOT_IN */
+        ];
+      case "array-contains-any":
+      case "in":
+        return [
+          "not-in"
+          /* Operator.NOT_IN */
+        ];
+      case "not-in":
+        return [
+          "array-contains-any",
+          "in",
+          "not-in",
+          "!="
+          /* Operator.NOT_EQUAL */
+        ];
+      default:
+        return [];
+    }
+  }(t.op));
+  if (null !== r2)
+    throw r2 === t.op ? new k(x.INVALID_ARGUMENT, `Invalid query. You cannot use more than one '${t.op.toString()}' filter.`) : new k(x.INVALID_ARGUMENT, `Invalid query. You cannot use '${t.op.toString()}' filters with '${r2.toString()}' filters.`);
+}
 class AbstractUserDataWriter {
   convertValue(e, t = "none") {
     switch (__PRIVATE_typeOrder(e)) {
@@ -44499,6 +44865,12 @@ function setDoc(e, t, r2) {
   const n2 = w((e = f(e, ue)).converter, t, r2), i = y(p(e.firestore), "setDoc", e._key, n2, null !== e.converter, r2);
   return O(d(e.firestore), [i.toMutation(e._key, P.none())]);
 }
+function deleteDoc(e) {
+  return O(d((e = f(e, ue)).firestore), [new F(e._key, P.none())]);
+}
+function deleteField() {
+  return new __PRIVATE_DeleteFieldValueImpl("deleteField");
+}
 function serverTimestamp() {
   return new __PRIVATE_ServerTimestampFieldValueImpl("serverTimestamp");
 }
@@ -44627,6 +44999,273 @@ const FIREBASE_CONFIG = {
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
+function toCrewHand(rec) {
+  const { heroId: _h, heroCards: _c, heroNet: _n, by: _b, from: _f, decisions: _d, ...rest } = rec;
+  return { ...rest, decisions: [] };
+}
+function fromRecord(rec) {
+  const refs = rec.players.map((p2) => p2.id);
+  const hand = {
+    handId: rec.handId,
+    handNum: rec.handNumber,
+    startedAt: rec.startedAt,
+    players: refs,
+    identities: Object.fromEntries(rec.players.map((p2) => [p2.id, { playerId: p2.id, displayName: p2.name }])),
+    positions: Object.fromEntries(rec.players.filter((p2) => p2.pos).map((p2) => [p2.id, p2.pos])),
+    seats: Object.fromEntries(rec.players.map((p2) => [p2.id, p2.seat])),
+    stacks: Object.fromEntries(rec.players.map((p2) => [p2.id, p2.stack])),
+    smallBlind: rec.sb,
+    bigBlind: rec.bb,
+    board: rec.board,
+    actions: rec.actions.map((a2, order) => {
+      const out = { player: a2.p, street: a2.st, type: a2.t, order };
+      if (a2.a !== void 0) out.amount = a2.a;
+      if (a2.ai) out.isAllIn = true;
+      return out;
+    }),
+    pot: rec.pot,
+    winner: rec.winners,
+    showdownCards: Object.fromEntries(rec.players.filter((p2) => p2.shown?.length).map((p2) => [p2.id, p2.shown]))
+  };
+  if (rec.dealer) hand.dealer = rec.dealer;
+  if (rec.ante) hand.ante = rec.ante;
+  return hand;
+}
+const SHARED_KEY = "copilot_crew_shared";
+const CURSOR_KEY = "copilot_crew_cursor";
+const BATCH$1 = 400;
+const PAGE = 300;
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function newCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return [...bytes].map((b2) => ALPHABET[b2 % ALPHABET.length]).join("");
+}
+const handDocId = (uid, key) => `${uid}_${encodeURIComponent(key)}`;
+const ms = (t) => t instanceof Timestamp ? t.toMillis() : null;
+function memberName(email) {
+  return (email ?? "member").split("@")[0].slice(0, 40);
+}
+async function createCrew(db2, uid, name2, me) {
+  const ref = se(collection(db2, "crews"));
+  const code = newCode();
+  await setDoc(ref, { name: name2.trim().slice(0, 60) || "Crew", owner: uid, code, createdAt: serverTimestamp() });
+  await setDoc(se(db2, "invites", code), { crewId: ref.id });
+  await setDoc(se(db2, "crews", ref.id, "members", uid), { name: me, code, joinedAt: serverTimestamp() });
+  await setDoc(se(db2, "users", uid), { crewId: ref.id, crewName: name2.trim().slice(0, 60) || "Crew" }, { merge: true });
+  return ref.id;
+}
+async function joinCrew(db2, uid, code, me) {
+  const clean = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const invite = await getDoc(se(db2, "invites", clean));
+  const crewId = invite.data()?.crewId;
+  if (!crewId) throw new Error("No crew has this code. Check it, or ask for a new one.");
+  await setDoc(se(db2, "crews", crewId, "members", uid), { name: me, code: clean, joinedAt: serverTimestamp() });
+  const crewName = String((await getDoc(se(db2, "crews", crewId))).data()?.name ?? "Crew");
+  await setDoc(se(db2, "users", uid), { crewId, crewName }, { merge: true });
+  return crewId;
+}
+async function leaveCrew(db2, uid, crewId) {
+  await deleteDoc(se(db2, "crews", crewId, "members", uid));
+  await setDoc(se(db2, "users", uid), { crewId: deleteField(), crewName: deleteField() }, { merge: true });
+  await chrome.storage.local.remove([SHARED_KEY, CURSOR_KEY]);
+}
+async function crewInfo(db2, uid, crewId) {
+  const crew = (await getDoc(se(db2, "crews", crewId))).data();
+  if (!crew) throw new Error("This crew no longer exists.");
+  const members = (await getDocs(collection(db2, "crews", crewId, "members"))).docs.map((d2) => ({ uid: d2.id, name: String(d2.data().name ?? ""), joinedAt: ms(d2.data().joinedAt) })).sort((a2, b2) => (a2.joinedAt ?? 0) - (b2.joinedAt ?? 0));
+  return { id: crewId, name: String(crew.name), owner: crew.owner === uid, code: String(crew.code), members };
+}
+async function removeMember(db2, crewId, member) {
+  await deleteDoc(se(db2, "crews", crewId, "members", member));
+}
+async function renewCode(db2, crewId) {
+  const crew = (await getDoc(se(db2, "crews", crewId))).data();
+  const code = newCode();
+  await setDoc(se(db2, "invites", code), { crewId });
+  await setDoc(se(db2, "crews", crewId), { code }, { merge: true });
+  if (crew?.code) await deleteDoc(se(db2, "invites", String(crew.code))).catch(() => {
+  });
+  return code;
+}
+async function shareHands(db2, uid, crewId) {
+  const stored = (await chrome.storage.local.get(SHARED_KEY))[SHARED_KEY];
+  const shared = stored?.crewId === crewId && stored.uid === uid ? stored : { crewId, uid, keys: {} };
+  const todo = (await allHands()).filter((h2) => !h2.from && shared.keys[h2.key] !== h2.savedAt);
+  for (let i = 0; i < todo.length; i += BATCH$1) {
+    const part = todo.slice(i, i + BATCH$1);
+    const batch = writeBatch(db2);
+    for (const h2 of part) {
+      batch.set(
+        se(db2, "crews", crewId, "hands", handDocId(uid, h2.key)),
+        { j: JSON.stringify(toCrewHand(h2)), by: uid, uploadedAt: serverTimestamp() }
+      );
+    }
+    await batch.commit();
+    for (const h2 of part) shared.keys[h2.key] = h2.savedAt;
+    await chrome.storage.local.set({ [SHARED_KEY]: shared });
+  }
+  return todo.length;
+}
+async function pullHands(db2, uid, crewId, names) {
+  const stored = (await chrome.storage.local.get(CURSOR_KEY))[CURSOR_KEY];
+  let at2 = stored?.crewId === crewId && stored.uid === uid ? stored.at : 0;
+  const fresh = [];
+  let last = null;
+  for (; ; ) {
+    const base = collection(db2, "crews", crewId, "hands");
+    const q2 = last ? query(base, where("uploadedAt", ">", Timestamp.fromMillis(at2)), orderBy("uploadedAt"), startAfter(last), limit(PAGE)) : query(base, where("uploadedAt", ">", Timestamp.fromMillis(at2)), orderBy("uploadedAt"), limit(PAGE));
+    const page = await getDocs(q2);
+    for (const d2 of page.docs) {
+      const data = d2.data();
+      if (data.by === uid) continue;
+      let rec;
+      try {
+        rec = JSON.parse(String(data.j));
+      } catch {
+        continue;
+      }
+      if (typeof rec?.key !== "string" || !Array.isArray(rec.players)) continue;
+      if (await getHand(rec.key)) continue;
+      if (fresh.some((h2) => h2.key === rec.key)) continue;
+      fresh.push({ ...toCrewHand(rec), from: names[String(data.by)] ?? "crew" });
+    }
+    if (page.docs.length) {
+      last = page.docs[page.docs.length - 1];
+    }
+    if (page.docs.length < PAGE) break;
+  }
+  if (last) {
+    at2 = ms(last.data().uploadedAt) ?? at2;
+    await chrome.storage.local.set({ [CURSOR_KEY]: { crewId, uid, at: at2 } });
+  }
+  return fresh;
+}
+function computeTags(stats) {
+  if (stats.handsSeen < MIN_HANDS_FOR_TAGS) return [];
+  const tags = [];
+  if (stats.vpip > 0.4 && stats.pfr < 0.12 && stats.af < 1.5) {
+    tags.push("Calling station");
+  }
+  if (stats.foldToCbet > 0.65 && stats.counters.cbetOpp >= 5) {
+    tags.push("Folds to turn pressure");
+  }
+  if (stats.af > 4 && stats.counters.bets + stats.counters.raises >= 8) {
+    tags.push("Bombs river");
+  }
+  if (stats.af > 3 && stats.pfr > 0.25 && stats.vpip > 0.35) {
+    tags.push("Bluffs draws");
+  }
+  if (stats.vpip > 0.3 && stats.pfr < 0.15 && stats.af > 2.5) {
+    tags.push("Slowplays monsters");
+  }
+  return tags;
+}
+const seenHandIds = /* @__PURE__ */ new Set();
+let statsCache = {};
+let heroStats = null;
+let heroPlayerId = null;
+let nameToIdMap = {};
+let nameMapSaveTimer = null;
+function learnIdentities(hand) {
+  let changed = false;
+  for (const ref of hand.players) {
+    const identity = hand.identities[ref];
+    if (!identity || identity.playerId === identity.displayName) continue;
+    if (nameToIdMap[identity.displayName] !== identity.playerId) changed = true;
+    delete nameToIdMap[identity.displayName];
+    nameToIdMap[identity.displayName] = identity.playerId;
+  }
+  if (changed) scheduleNameMapSave();
+}
+function scheduleNameMapSave() {
+  if (nameMapSaveTimer) return;
+  nameMapSaveTimer = setTimeout(() => {
+    nameMapSaveTimer = null;
+    const entries = Object.entries(nameToIdMap);
+    setSessionNameMap(Object.fromEntries(entries.slice(-600))).catch(() => {
+    });
+  }, 1500);
+}
+function isHeroPlayer(playerId, displayName) {
+  if (heroPlayerId !== null && playerId === heroPlayerId) return true;
+  return false;
+}
+async function reloadFromStorage() {
+  statsCache = {};
+  heroStats = null;
+  await loadFromStorage();
+}
+async function loadFromStorage() {
+  try {
+    const stored = await getAllPlayerStats();
+    statsCache = Object.fromEntries(
+      Object.entries(stored).map(([id2, s2]) => [id2, normalizeStats(s2)])
+    );
+    const hero = await getHeroStats();
+    heroStats = hero ? normalizeStats(hero) : null;
+    if (heroStats && heroStats.playerId && heroStats.playerId !== heroStats.displayName) {
+      heroPlayerId = heroStats.playerId;
+    }
+    nameToIdMap = { ...await getSessionNameMap(), ...nameToIdMap };
+    for (const id2 of await getSeenHandIds()) seenHandIds.add(id2);
+  } catch {
+    statsCache = {};
+    heroStats = null;
+  }
+}
+function resolveIdentity(logRef, hand) {
+  const fromLog = hand.identities[logRef];
+  const displayName = fromLog?.displayName ?? logRef;
+  if (fromLog && fromLog.playerId !== fromLog.displayName) return fromLog;
+  const domId = nameToIdMap[displayName];
+  return { displayName, playerId: domId ?? displayName };
+}
+function absorbLegacy(target, displayName, playerId) {
+  if (displayName === playerId) return target;
+  const legacy = statsCache[displayName];
+  if (!legacy) return target;
+  delete statsCache[displayName];
+  console.info(
+    `[Copilot] Migrated legacy stats "${displayName}" (n=${legacy.handsSeen}) → ${playerId}`
+  );
+  return mergeStats(target, legacy);
+}
+function ingestHand(hand) {
+  learnIdentities(hand);
+  if (seenHandIds.has(hand.handId)) {
+    return { opponentStats: { ...statsCache }, heroStats, ingested: false };
+  }
+  seenHandIds.add(hand.handId);
+  saveSeenHandIds([...seenHandIds]).catch(() => {
+  });
+  const facts = analyzeHand$1(hand);
+  for (const logRef of hand.players) {
+    const { playerId, displayName } = resolveIdentity(logRef, hand);
+    const isHero = isHeroPlayer(playerId);
+    if (isHero) {
+      let current = heroStats ?? createEmptyStats(playerId, displayName);
+      current = absorbLegacy(current, displayName, playerId);
+      const updated = ingestHandForPlayer(logRef, hand, current, facts);
+      heroStats = { ...updated, playerId, displayName, tags: computeTags(updated) };
+      saveHeroStats(heroStats).catch(() => {
+      });
+    } else {
+      let current = statsCache[playerId] ?? createEmptyStats(playerId, displayName);
+      current = absorbLegacy(current, displayName, playerId);
+      const updated = ingestHandForPlayer(logRef, hand, current, facts);
+      statsCache[playerId] = { ...updated, playerId, displayName, tags: computeTags(updated) };
+    }
+  }
+  saveAllPlayerStats(statsCache).catch(() => {
+  });
+  return { opponentStats: { ...statsCache }, heroStats, ingested: true };
+}
+function getAllStats() {
+  return { ...statsCache };
+}
+function getHeroStatsSnapshot() {
+  return heroStats;
+}
 const HASH_KEY = "copilot_cloud_hashes";
 const BATCH = 400;
 const MAX_DOC = 9e5;
@@ -44714,7 +45353,7 @@ async function hasBackedUpHere(uid) {
   const stored = (await chrome.storage.local.get(HASH_KEY))[HASH_KEY];
   return stored?.uid === uid;
 }
-const SIGNED_OUT = { signedIn: false, email: null, uid: null, lastBackupAt: null, crew: null, linked: false };
+const SIGNED_OUT = { signedIn: false, email: null, uid: null, lastBackupAt: null, crew: null, crewId: null, crewSync: null, linked: false };
 const ALARM = "cloud-backup";
 const AFTER_CHANGE_MS = 6e4;
 onAuthStateChanged(auth, () => {
@@ -44722,8 +45361,9 @@ onAuthStateChanged(auth, () => {
 });
 void chrome.alarms.create(ALARM, { periodInMinutes: 10 });
 chrome.alarms.onAlarm.addListener((a2) => {
-  if (a2.name === ALARM) void runBackup();
+  if (a2.name === ALARM) void runAll();
 });
+onHandsStored(() => scheduleBackup());
 let changeTimer = null;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || changeTimer) return;
@@ -44734,7 +45374,7 @@ function scheduleBackup() {
   if (changeTimer) return;
   changeTimer = setTimeout(() => {
     changeTimer = null;
-    void runBackup();
+    void runAll();
   }, AFTER_CHANGE_MS);
 }
 let running = null;
@@ -44771,6 +45411,50 @@ function runBackup(force = false) {
   });
   return running;
 }
+async function runAll() {
+  await runBackup();
+  await runCrewSync();
+}
+let crewRunning = null;
+let lastCrewSync = null;
+function runCrewSync() {
+  crewRunning ??= (async () => {
+    const status = await cloudStatus();
+    if (!status.uid || !status.crewId) return null;
+    const result = { at: Date.now(), shared: 0, pulled: 0 };
+    try {
+      result.shared = await shareHands(db, status.uid, status.crewId);
+      const info = await crewInfo(db, status.uid, status.crewId);
+      const names = Object.fromEntries(info.members.map((m) => [m.uid, m.name]));
+      const fresh = await pullHands(db, status.uid, status.crewId, names);
+      if (fresh.length) await countCrewHands(fresh);
+      result.pulled = fresh.length;
+    } catch (e) {
+      result.error = describe(e);
+      console.warn("[Copilot] Crew sync stopped:", e);
+    }
+    lastCrewSync = result;
+    if (result.shared || result.pulled || result.error) {
+      console.log(`[Copilot] Crew: ${result.shared} shared, ${result.pulled} new from the crew${result.error ? ` — ${result.error}` : ""}`);
+    }
+    void announce();
+    return result;
+  })().finally(() => {
+    crewRunning = null;
+  });
+  return crewRunning;
+}
+async function countCrewHands(hands) {
+  for (const h2 of hands) await keepHand(h2);
+  await reloadFromStorage();
+  for (const h2 of hands) ingestHand(fromRecord(h2));
+  await saveAllPlayerStats(getAllStats());
+  const hero = getHeroStatsSnapshot();
+  if (hero) await saveHeroStats(hero);
+  const tabs = await chrome.tabs.query({ url: "https://*.pokernow.com/*" });
+  const msg = { type: "STATS_RELOAD" };
+  await Promise.all(tabs.map((t) => t.id == null ? null : chrome.tabs.sendMessage(t.id, msg).catch(() => void 0)));
+}
 async function announce() {
   const status = await cloudStatus();
   chrome.runtime.sendMessage({ type: "CLOUD_STATUS", status }).catch(() => {
@@ -44790,11 +45474,13 @@ async function cloudStatus() {
     email: u2.email,
     uid: u2.uid,
     lastBackupAt: profile.lastBackupAt?.toMillis() ?? null,
-    crew: profile.crewId ?? null,
+    crew: profile.crewId ? profile.crewName ?? "Crew" : null,
+    crewId: profile.crewId ?? null,
+    crewSync: lastCrewSync,
     linked: await hasBackedUpHere(u2.uid)
   };
 }
-async function handleCloud(op, email = "", password = "", force = false) {
+async function handleCloud(op, email = "", password = "", force = false, arg = "") {
   try {
     switch (op) {
       case "signIn": {
@@ -44820,6 +45506,48 @@ async function handleCloud(op, email = "", password = "", force = false) {
         const status = await cloudStatus();
         if (!status.uid) return { status, error: "Sign in first." };
         return { status, backup: await download(db, status.uid, status.lastBackupAt) };
+      }
+      case "crewCreate":
+      case "crewJoin": {
+        const u2 = auth.currentUser;
+        if (!u2) return { status: SIGNED_OUT, error: "Sign in first." };
+        if ((await cloudStatus()).crewId) return { status: await cloudStatus(), error: "Leave your crew first." };
+        const crewId = op === "crewCreate" ? await createCrew(db, u2.uid, arg, memberName(u2.email)) : await joinCrew(db, u2.uid, arg, memberName(u2.email));
+        void runCrewSync();
+        return {
+          status: await cloudStatus(),
+          crew: await crewInfo(db, u2.uid, crewId),
+          note: op === "crewCreate" ? "Crew created. Give friends the invite code." : "Joined. Your hands are shared, the crew's are coming in."
+        };
+      }
+      case "crewInfo":
+      case "crewLeave":
+      case "crewRemove":
+      case "crewCode":
+      case "crewSync": {
+        const status = await cloudStatus();
+        if (!status.uid || !status.crewId) return { status, error: "Not in a crew." };
+        if (op === "crewLeave") {
+          const info = await crewInfo(db, status.uid, status.crewId);
+          if (info.owner && info.members.length > 1) return { status, crew: info, error: "You own this crew: remove the others first, then leave." };
+          await leaveCrew(db, status.uid, status.crewId);
+          return { status: await cloudStatus(), note: "You left the crew. Hands already counted stay." };
+        }
+        let note;
+        if (op === "crewRemove") {
+          await removeMember(db, status.crewId, arg);
+          note = "Removed.";
+        }
+        if (op === "crewCode") {
+          await renewCode(db, status.crewId);
+          note = "New code; the old one no longer works.";
+        }
+        if (op === "crewSync") {
+          const r2 = await runCrewSync();
+          if (r2?.error) return { status: await cloudStatus(), error: r2.error };
+          note = r2 ? `Shared ${r2.shared} hand${r2.shared === 1 ? "" : "s"}, ${r2.pulled} new from the crew.` : void 0;
+        }
+        return { status: await cloudStatus(), crew: await crewInfo(db, status.uid, status.crewId), note };
       }
       case "signOut":
         await signOut(auth);
@@ -44873,75 +45601,6 @@ function describe(e) {
       return e instanceof Error ? e.message : String(e);
   }
 }
-let chain = Promise.resolve();
-function serial(task) {
-  const run2 = chain.then(task);
-  chain = run2.catch((e) => console.warn("[Copilot] Hand database:", e));
-  return run2;
-}
-let changedTimer = null;
-function announceChange() {
-  if (changedTimer) return;
-  changedTimer = setTimeout(() => {
-    changedTimer = null;
-    chrome.runtime.sendMessage({ type: "HANDS_CHANGED" }).catch(() => {
-    });
-    scheduleBackup();
-  }, 2e3);
-}
-function keepHand(rec) {
-  return serial(async () => {
-    const prev = await getTable(rec.gameId);
-    if (!rec.sb) rec.sb = prev?.levels.find((l) => l.bb === rec.bb && l.sb)?.sb ?? 0;
-    const { isNew, saved } = await saveHand(rec);
-    const table = noteHand(prev ?? emptyTable(rec.gameId, rec.startedAt), saved, isNew);
-    if (!table.tournament) linkByBlinds(table, await allTournaments());
-    await putTable(table);
-    announceChange();
-  });
-}
-function linkByBlinds(table, tournaments) {
-  const slug = inferTournament(table, tournaments);
-  if (slug) {
-    table.tournament = slug;
-    table.linkedBy = "blinds";
-  }
-}
-function keepTournament(t) {
-  return serial(async () => {
-    await putTournament(mergeTournament(await getTournament(t.slug), t));
-    const tournaments = await allTournaments();
-    const recent = (await allTables()).filter((x2) => !x2.tournament && x2.lastSeen > Date.now() - 864e5);
-    for (const table of recent) {
-      linkByBlinds(table, tournaments);
-      if (table.tournament) await putTable(table);
-    }
-    announceChange();
-  });
-}
-function noteTableSeen(gameId, referrer) {
-  return serial(async () => {
-    const now = Date.now();
-    const table = await getTable(gameId) ?? emptyTable(gameId, now);
-    table.lastSeen = Math.max(table.lastSeen, now);
-    if (!table.tournament) {
-      const { lobby, fromGame } = linkFromReferrer(referrer);
-      if (lobby) {
-        table.tournament = lobby;
-        table.linkedBy = "lobby";
-      } else if (fromGame && fromGame !== gameId) {
-        const prev = await getTable(fromGame);
-        if (prev?.tournament) {
-          table.tournament = prev.tournament;
-          table.linkedBy = "moved";
-        }
-      }
-    }
-    await putTable(table);
-    announceChange();
-    return table.tournament ?? null;
-  });
-}
 const overlayPorts = /* @__PURE__ */ new Set();
 let lastGameState = null;
 chrome.runtime.onConnect.addListener((port) => {
@@ -44961,7 +45620,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg.type === "CLOUD") {
-    void handleCloud(msg.op, msg.email, msg.password, msg.force).then(sendResponse);
+    void handleCloud(msg.op, msg.email, msg.password, msg.force, msg.arg).then(sendResponse);
     return true;
   }
   handleMessage(msg).catch(console.error);

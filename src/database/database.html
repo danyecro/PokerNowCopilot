@@ -148,6 +148,33 @@
         </div>
         <p id="cloud-msg" class="muted small"></p>
       </div>
+      <div class="card" id="crew-card" hidden>
+        <h2>Crew</h2>
+        <div id="crew-none">
+          <p>Friends in a crew pool the hands they see: a friend at another table builds up numbers on players you meet later.
+            Shared is what the table showed. Your hole cards (unless shown), your decisions and your result stay private.</p>
+          <form id="crew-join-form" class="cloud-form">
+            <input id="crew-code" placeholder="Invite code" maxlength="12" autocomplete="off" required />
+            <div class="row"><button type="submit">Join</button></div>
+          </form>
+          <form id="crew-create-form" class="cloud-form">
+            <input id="crew-name" placeholder="New crew's name" maxlength="60" required />
+            <div class="row"><button type="submit">Create a crew</button></div>
+          </form>
+        </div>
+        <div id="crew-in" hidden>
+          <p><b id="crew-title"></b> · invite code <code id="crew-code-v"></code>
+            <button id="crew-copy" class="small-btn" title="Copy the code">Copy</button></p>
+          <p class="muted small" id="crew-sync-line"></p>
+          <ul id="crew-members" class="crew-members"></ul>
+          <div class="row">
+            <button id="crew-sync">Exchange hands now</button>
+            <button id="crew-renew" hidden>New code</button>
+            <button id="crew-leave">Leave</button>
+          </div>
+        </div>
+        <p id="crew-msg" class="muted small"></p>
+      </div>
       <div class="card">
         <h2>Storage</h2>
         <p id="storage-use" class="muted"></p>

@@ -71,6 +71,7 @@ const RETRYABLE_STATUSES = [408, 429, 500, 502, 503, 504];
 const BACKOFF_BASE_MS = 1e3;
 const BACKOFF_CAP_MS = 8e3;
 const MAX_RETRY_AFTER_MS = 6e4;
+const MIN_HANDS_FOR_TAGS = 10;
 const MANUAL_LOG_PULL_HANDS = 10;
 const STORAGE_KEYS = {
   SETTINGS: "copilot_settings",
@@ -137,6 +138,37 @@ function normalizeSettings(raw) {
 async function setSettings(settings) {
   await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: settings });
 }
+async function getAllPlayerStats() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.ALL_PLAYER_STATS);
+  return result[STORAGE_KEYS.ALL_PLAYER_STATS] ?? {};
+}
+async function saveAllPlayerStats(stats) {
+  await chrome.storage.local.set({ [STORAGE_KEYS.ALL_PLAYER_STATS]: stats });
+}
+async function getHeroStats() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.HERO_STATS);
+  return result[STORAGE_KEYS.HERO_STATS] ?? null;
+}
+async function saveHeroStats(stats) {
+  await chrome.storage.local.set({ [STORAGE_KEYS.HERO_STATS]: stats });
+}
+async function getSeenHandIds() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SEEN_HAND_IDS);
+  const ids = result[STORAGE_KEYS.SEEN_HAND_IDS];
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+}
+async function saveSeenHandIds(ids) {
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.SEEN_HAND_IDS]: ids.slice(-5e3)
+  });
+}
+async function getSessionNameMap() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SESSION_NAME_MAP);
+  return result[STORAGE_KEYS.SESSION_NAME_MAP] ?? {};
+}
+async function setSessionNameMap(map) {
+  await chrome.storage.local.set({ [STORAGE_KEYS.SESSION_NAME_MAP]: map });
+}
 export {
   AVAILABLE_MODELS as A,
   BACKOFF_BASE_MS as B,
@@ -147,10 +179,19 @@ export {
   BACKOFF_CAP_MS as a,
   MAX_ATTEMPTS as b,
   MAX_RETRY_AFTER_MS as c,
-  OPENROUTER_BASE_URL as d,
-  getSettings as g,
-  hasReasoningOnByDefault as h,
+  MIN_HANDS_FOR_TAGS as d,
+  OPENROUTER_BASE_URL as e,
+  getHeroStats as f,
+  getAllPlayerStats as g,
+  getSeenHandIds as h,
+  getSessionNameMap as i,
+  getSettings as j,
+  hasReasoningOnByDefault as k,
+  saveHeroStats as l,
+  saveSeenHandIds as m,
   normalizeSettings as n,
-  setSettings as s
+  setSessionNameMap as o,
+  setSettings as p,
+  saveAllPlayerStats as s
 };
 //# sourceMappingURL=storage.js.map

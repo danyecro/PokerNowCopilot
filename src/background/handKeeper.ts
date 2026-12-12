@@ -4,7 +4,6 @@ import {
 } from '../hands/handDb';
 import { emptyTable, inferTournament, linkFromReferrer, mergeTournament, noteHand } from '../hands/tournament';
 import type { ExtMessage } from '../shared/messages';
-import { scheduleBackup } from './cloudSync';
 
 // The service worker's side of the hand database: stores the hands the tables
 // send, keeps a record per table (blind levels seen, starting stack) and links
@@ -12,6 +11,10 @@ import { scheduleBackup } from './cloudSync';
 // table record it then writes back.
 
 let chain: Promise<unknown> = Promise.resolve();
+
+/** Called a moment after hands were stored; the cloud sync hooks in here. */
+let afterChange: () => void = () => {};
+export function onHandsStored(fn: () => void): void { afterChange = fn; }
 
 function serial<T>(task: () => Promise<T>): Promise<T> {
   const run = chain.then(task);
@@ -26,7 +29,7 @@ function announceChange(): void {
   changedTimer = setTimeout(() => {
     changedTimer = null;
     chrome.runtime.sendMessage({ type: 'HANDS_CHANGED' } as ExtMessage).catch(() => { /* no page open */ });
-    scheduleBackup();
+    afterChange();
   }, 2000);
 }
 

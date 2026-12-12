@@ -126,6 +126,8 @@ export interface CloudMessage {
   password?: string;
   /** 'backup': also when this browser never backed up to an account that has a backup. */
   force?: boolean;
+  /** The crew ops' one argument: crew name, invite code or member uid. */
+  arg?: string;
 }
 
 /** Who is signed in changed; sent to open pages. */

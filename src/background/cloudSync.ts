@@ -5,7 +5,16 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc, type Timestamp } from 'firebase/firestore/lite';
 import { FirebaseError } from 'firebase/app';
 import { auth, db } from '../cloud/firebase';
-import type { CloudOp, CloudProgress, CloudReply, CloudStatus } from '../cloud/types';
+import type { CloudOp, CloudProgress, CloudReply, CloudStatus, CrewSyncResult } from '../cloud/types';
+import {
+  createCrew, crewInfo, joinCrew, leaveCrew, memberName, pullHands, removeMember, renewCode, shareHands,
+} from '../cloud/crew';
+import { fromRecord } from '../cloud/convert';
+import { keepHand, onHandsStored } from './handKeeper';
+import { getAllStats, getHeroStatsSnapshot, ingestHand, reloadFromStorage } from '../stats/statsEngine';
+import { saveAllPlayerStats, saveHeroStats } from '../shared/storage';
+import type { ExtMessage } from '../shared/messages';
+import type { HandRecord } from '../hands/types';
 import { BACKUP_HASH_KEY, backUp, download, hasBackedUpHere } from '../cloud/backup';
 import { STORAGE_KEYS } from '../shared/constants';
 
@@ -16,7 +25,7 @@ import { STORAGE_KEYS } from '../shared/constants';
 // The backup runs every 10 minutes, a minute after the stored numbers or
 // hands change, right after signing in, and on the Data tab's button.
 
-const SIGNED_OUT: CloudStatus = { signedIn: false, email: null, uid: null, lastBackupAt: null, crew: null, linked: false };
+const SIGNED_OUT: CloudStatus = { signedIn: false, email: null, uid: null, lastBackupAt: null, crew: null, crewId: null, crewSync: null, linked: false };
 
 const ALARM = 'cloud-backup';
 const AFTER_CHANGE_MS = 60_000;
@@ -24,7 +33,8 @@ const AFTER_CHANGE_MS = 60_000;
 onAuthStateChanged(auth, () => { void announce(); });
 
 void chrome.alarms.create(ALARM, { periodInMinutes: 10 });
-chrome.alarms.onAlarm.addListener(a => { if (a.name === ALARM) void runBackup(); });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === ALARM) void runAll(); });
+onHandsStored(() => scheduleBackup());
 
 // Numbers and notes change at every hand; the first change starts the clock
 // and later ones ride along, so a long session still backs up each minute.
@@ -39,7 +49,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 /** Hands live in IndexedDB, which has no change event: the hand keeper calls this. */
 export function scheduleBackup(): void {
   if (changeTimer) return;
-  changeTimer = setTimeout(() => { changeTimer = null; void runBackup(); }, AFTER_CHANGE_MS);
+  changeTimer = setTimeout(() => { changeTimer = null; void runAll(); }, AFTER_CHANGE_MS);
 }
 
 let running: Promise<CloudProgress> | null = null;
@@ -78,6 +88,59 @@ function runBackup(force = false): Promise<CloudProgress> {
   return running;
 }
 
+/** The automatic round: your backup, then the hands exchanged with the crew. */
+async function runAll(): Promise<void> {
+  await runBackup();
+  await runCrewSync();
+}
+
+let crewRunning: Promise<CrewSyncResult | null> | null = null;
+let lastCrewSync: CrewSyncResult | null = null;
+
+/** Sends your new hands to the crew and counts the crew's new ones here. One at a time. */
+function runCrewSync(): Promise<CrewSyncResult | null> {
+  crewRunning ??= (async (): Promise<CrewSyncResult | null> => {
+    const status = await cloudStatus();
+    if (!status.uid || !status.crewId) return null;
+    const result: CrewSyncResult = { at: Date.now(), shared: 0, pulled: 0 };
+    try {
+      result.shared = await shareHands(db, status.uid, status.crewId);
+      const info = await crewInfo(db, status.uid, status.crewId);
+      const names = Object.fromEntries(info.members.map(m => [m.uid, m.name]));
+      const fresh = await pullHands(db, status.uid, status.crewId, names);
+      if (fresh.length) await countCrewHands(fresh);
+      result.pulled = fresh.length;
+    } catch (e) {
+      result.error = describe(e);
+      console.warn('[Copilot] Crew sync stopped:', e);
+    }
+    lastCrewSync = result;
+    if (result.shared || result.pulled || result.error) {
+      console.log(`[Copilot] Crew: ${result.shared} shared, ${result.pulled} new from the crew${result.error ? ` — ${result.error}` : ''}`);
+    }
+    void announce();
+    return result;
+  })().finally(() => { crewRunning = null; });
+  return crewRunning;
+}
+
+/**
+ * Crew hands into the hand database and the numbers. A hand id already
+ * counted here (you sat at that table) is skipped by the stats engine.
+ * Open tables then read the numbers again instead of writing theirs back.
+ */
+async function countCrewHands(hands: HandRecord[]): Promise<void> {
+  for (const h of hands) await keepHand(h);
+  await reloadFromStorage();
+  for (const h of hands) ingestHand(fromRecord(h));
+  await saveAllPlayerStats(getAllStats());
+  const hero = getHeroStatsSnapshot();
+  if (hero) await saveHeroStats(hero);
+  const tabs = await chrome.tabs.query({ url: 'https://*.pokernow.com/*' });
+  const msg: ExtMessage = { type: 'STATS_RELOAD' };
+  await Promise.all(tabs.map(t => (t.id == null ? null : chrome.tabs.sendMessage(t.id, msg).catch(() => undefined))));
+}
+
 async function announce(): Promise<void> {
   const status = await cloudStatus();
   // No page open is fine: nobody needs to hear it then.
@@ -88,7 +151,7 @@ export async function cloudStatus(): Promise<CloudStatus> {
   await auth.authStateReady();
   const u = auth.currentUser;
   if (!u) return SIGNED_OUT;
-  let profile: { lastBackupAt?: Timestamp; crewId?: string } = {};
+  let profile: { lastBackupAt?: Timestamp; crewId?: string; crewName?: string } = {};
   try {
     profile = (await getDoc(doc(db, 'users', u.uid))).data() ?? {};
   } catch {
@@ -99,12 +162,14 @@ export async function cloudStatus(): Promise<CloudStatus> {
     email: u.email,
     uid: u.uid,
     lastBackupAt: profile.lastBackupAt?.toMillis() ?? null,
-    crew: profile.crewId ?? null,
+    crew: profile.crewId ? profile.crewName ?? 'Crew' : null,
+    crewId: profile.crewId ?? null,
+    crewSync: lastCrewSync,
     linked: await hasBackedUpHere(u.uid),
   };
 }
 
-export async function handleCloud(op: CloudOp, email = '', password = '', force = false): Promise<CloudReply> {
+export async function handleCloud(op: CloudOp, email = '', password = '', force = false, arg = ''): Promise<CloudReply> {
   try {
     switch (op) {
       case 'signIn': {
@@ -130,6 +195,41 @@ export async function handleCloud(op: CloudOp, email = '', password = '', force 
         const status = await cloudStatus();
         if (!status.uid) return { status, error: 'Sign in first.' };
         return { status, backup: await download(db, status.uid, status.lastBackupAt) };
+      }
+      case 'crewCreate':
+      case 'crewJoin': {
+        const u = auth.currentUser;
+        if (!u) return { status: SIGNED_OUT, error: 'Sign in first.' };
+        if ((await cloudStatus()).crewId) return { status: await cloudStatus(), error: 'Leave your crew first.' };
+        const crewId = op === 'crewCreate'
+          ? await createCrew(db, u.uid, arg, memberName(u.email))
+          : await joinCrew(db, u.uid, arg, memberName(u.email));
+        void runCrewSync();
+        return { status: await cloudStatus(), crew: await crewInfo(db, u.uid, crewId),
+          note: op === 'crewCreate' ? 'Crew created. Give friends the invite code.' : 'Joined. Your hands are shared, the crew\'s are coming in.' };
+      }
+      case 'crewInfo':
+      case 'crewLeave':
+      case 'crewRemove':
+      case 'crewCode':
+      case 'crewSync': {
+        const status = await cloudStatus();
+        if (!status.uid || !status.crewId) return { status, error: 'Not in a crew.' };
+        if (op === 'crewLeave') {
+          const info = await crewInfo(db, status.uid, status.crewId);
+          if (info.owner && info.members.length > 1) return { status, crew: info, error: 'You own this crew: remove the others first, then leave.' };
+          await leaveCrew(db, status.uid, status.crewId);
+          return { status: await cloudStatus(), note: 'You left the crew. Hands already counted stay.' };
+        }
+        let note: string | undefined;
+        if (op === 'crewRemove') { await removeMember(db, status.crewId, arg); note = 'Removed.'; }
+        if (op === 'crewCode') { await renewCode(db, status.crewId); note = 'New code; the old one no longer works.'; }
+        if (op === 'crewSync') {
+          const r = await runCrewSync();
+          if (r?.error) return { status: await cloudStatus(), error: r.error };
+          note = r ? `Shared ${r.shared} hand${r.shared === 1 ? '' : 's'}, ${r.pulled} new from the crew.` : undefined;
+        }
+        return { status: await cloudStatus(), crew: await crewInfo(db, status.uid, status.crewId), note };
       }
       case 'signOut':
         await signOut(auth);

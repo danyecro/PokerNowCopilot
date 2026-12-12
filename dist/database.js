@@ -1,88 +1,5 @@
-import { S as STORAGE_KEYS, g as getSettings, s as setSettings, A as AVAILABLE_MODELS } from "./chunks/storage.js";
-import { f as cardToString, a as allHands, b as allTables, c as allTournaments, j as fillDeadSmallBlinds, k as getTable, s as putTable, w as sanitizeApiKey, r as providerFromKey, h as directCallKeyProblem, g as clearHandDb, m as importHands, v as putTournaments, p as mergeTournament, t as putTables } from "./chunks/tournament.js";
-function ratio(numerator, denominator) {
-  if (denominator === 0) return 0;
-  return Math.round(numerator / denominator * 1e3) / 1e3;
-}
-function createEmptyStats(playerId, displayName) {
-  return {
-    playerId,
-    displayName,
-    handsSeen: 0,
-    vpip: 0,
-    pfr: 0,
-    threeBet: 0,
-    foldToCbet: 0,
-    af: 0,
-    counters: {
-      vpipOpp: 0,
-      vpipAct: 0,
-      pfrOpp: 0,
-      pfrAct: 0,
-      threeBetOpp: 0,
-      threeBetAct: 0,
-      cbetOpp: 0,
-      cbetFold: 0,
-      bets: 0,
-      raises: 0,
-      calls: 0,
-      rfiOpp: 0,
-      rfiAct: 0,
-      limp: 0,
-      fourBetOpp: 0,
-      fourBetAct: 0,
-      foldTo3betOpp: 0,
-      foldTo3betAct: 0,
-      cbetMadeOpp: 0,
-      cbetMade: 0,
-      sawFlop: 0,
-      showdowns: 0,
-      showdownWins: 0
-    },
-    positional: {},
-    postflop: {},
-    showdowns: [],
-    showdownRanges: [],
-    tags: [],
-    lastUpdated: Date.now()
-  };
-}
-function normalizeStats(stats2) {
-  const fresh = createEmptyStats(stats2.playerId, stats2.displayName);
-  const legacy = stats2.positional === void 0;
-  const counters = { ...fresh.counters, ...stats2.counters };
-  if (legacy) {
-    counters.threeBetOpp = 0;
-    counters.threeBetAct = 0;
-    counters.cbetOpp = 0;
-    counters.cbetFold = 0;
-    counters.bets = 0;
-    counters.raises = 0;
-    counters.calls = 0;
-  }
-  return recomputeRatios({
-    ...fresh,
-    ...stats2,
-    counters,
-    positional: stats2.positional ?? {},
-    postflop: stats2.postflop ?? {},
-    showdowns: stats2.showdowns ?? [],
-    showdownRanges: stats2.showdownRanges ?? []
-  });
-}
-function recomputeRatios(stats2) {
-  const c = stats2.counters;
-  return {
-    ...stats2,
-    vpip: ratio(c.vpipAct, c.vpipOpp),
-    pfr: ratio(c.pfrAct, c.pfrOpp),
-    threeBet: ratio(c.threeBetAct, c.threeBetOpp),
-    foldToCbet: ratio(c.cbetFold, c.cbetOpp),
-    // Postflop only: bets and raises per call.
-    af: c.calls === 0 ? c.bets + c.raises : ratio(c.bets + c.raises, c.calls),
-    lastUpdated: Date.now()
-  };
-}
+import { S as STORAGE_KEYS, j as getSettings, p as setSettings, A as AVAILABLE_MODELS } from "./chunks/storage.js";
+import { g as cardToString, a as allHands, b as allTables, c as allTournaments, l as fillDeadSmallBlinds, n as getTable, y as putTable, C as sanitizeApiKey, x as providerFromKey, j as directCallKeyProblem, v as normalizeStats, h as clearHandDb, p as importHands, B as putTournaments, u as mergeTournament, z as putTables } from "./chunks/metrics.js";
 const MIN_HANDS_FOR_TYPE = 20;
 const MIN_POSTFLOP_ACTIONS = 10;
 const TYPE_INFO = {
@@ -1961,7 +1878,10 @@ function resultCell(h) {
 }
 const STREET_LETTER = { preflop: "P", flop: "F", turn: "T", river: "R", showdown: "R" };
 function decisionDots(h) {
-  if (!h.decisions.length) return h.heroId ? '<span class="dim small">no snapshot</span>' : "";
+  if (!h.decisions.length) {
+    if (h.from) return `<span class="dim small" title="Shared by your crew">crew · ${esc(h.from)}</span>`;
+    return h.heroId ? '<span class="dim small">no snapshot</span>' : "";
+  }
   return h.decisions.map((d) => `<span class="dv dv-${d.verdict?.kind ?? "info"}" title="${esc(`${d.street}: ${d.verdict?.text ?? actionText(d)}`)}">${STREET_LETTER[d.street]}</span>`).join("");
 }
 function actionText(d) {
@@ -2338,6 +2258,94 @@ async function refreshHandData() {
   }
   if (tablesEl && !tablesEl.hidden) await renderTablesTab(tablesEl, lastCursors);
 }
+const $$2 = (id) => document.getElementById(id);
+let status = null;
+let crew = null;
+function initCrewCard() {
+  $$2("crew-join-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    void run$1("crewJoin", $$2("crew-code").value);
+  });
+  $$2("crew-create-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    void run$1("crewCreate", $$2("crew-name").value);
+  });
+  $$2("crew-sync").addEventListener("click", () => void run$1("crewSync"));
+  $$2("crew-renew").addEventListener("click", () => {
+    if (confirm("Make a new invite code? The old one stops working; members stay.")) void run$1("crewCode");
+  });
+  $$2("crew-leave").addEventListener("click", () => {
+    if (confirm("Leave the crew? Hands already counted stay here; new ones are no longer shared.")) void run$1("crewLeave");
+  });
+  $$2("crew-copy").addEventListener("click", () => {
+    if (crew) void navigator.clipboard.writeText(crew.code).then(() => say$1("Code copied."));
+  });
+  $$2("crew-members").addEventListener("click", (e) => {
+    const uid = e.target.closest("button[data-uid]")?.dataset.uid;
+    const who = crew?.members.find((m) => m.uid === uid);
+    if (uid && who && confirm(`Remove ${who.name} from the crew? Hands they shared stay.`)) void run$1("crewRemove", uid);
+  });
+}
+function paintStatus(s) {
+  const crewChanged = s.crewId !== status?.crewId;
+  status = s;
+  $$2("crew-card").hidden = !s.signedIn;
+  $$2("crew-none").hidden = Boolean(s.crewId);
+  $$2("crew-in").hidden = !s.crewId;
+  if (!s.crewId) crew = null;
+  else if (crewChanged || !crew) void run$1("crewInfo", void 0, true);
+  paintSync();
+}
+async function run$1(op, arg, quiet = false) {
+  busy$1(true);
+  if (!quiet) say$1(op === "crewSync" ? "Exchanging hands…" : "Talking to Firebase…");
+  try {
+    const reply = await chrome.runtime.sendMessage({ type: "CLOUD", op, arg });
+    if (reply.crew) crew = reply.crew;
+    paintStatus(reply.status);
+    paintCrew();
+    if (reply.error) say$1(reply.error, "error");
+    else if (reply.note) say$1(reply.note);
+    else if (!quiet) say$1("");
+  } catch (e) {
+    say$1(`The extension did not answer: ${e instanceof Error ? e.message : String(e)}`, "error");
+  } finally {
+    busy$1(false);
+  }
+}
+function paintCrew() {
+  if (!crew || !status?.crewId) return;
+  $$2("crew-title").textContent = crew.name;
+  $$2("crew-code-v").textContent = crew.code;
+  $$2("crew-renew").hidden = !crew.owner;
+  const list = $$2("crew-members");
+  list.replaceChildren(...crew.members.map((m) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = m.uid === status?.uid ? `${m.name} (you)` : m.name;
+    li.append(name);
+    if (crew.owner && m.uid !== status?.uid) {
+      const b = document.createElement("button");
+      b.className = "small-btn";
+      b.dataset.uid = m.uid;
+      b.textContent = "Remove";
+      li.append(b);
+    }
+    return li;
+  }));
+}
+function paintSync() {
+  const r = status?.crewSync;
+  $$2("crew-sync-line").textContent = !r ? "Exchanges hands by itself with every backup." : r.error ? `Last exchange ${new Date(r.at).toLocaleTimeString()} failed: ${r.error}` : `Last exchange ${new Date(r.at).toLocaleTimeString()}: ${r.shared} shared, ${r.pulled} new from the crew.`;
+}
+function busy$1(on) {
+  for (const b of document.querySelectorAll("#crew-card button")) b.disabled = on;
+}
+function say$1(text, kind = "") {
+  const el = $$2("crew-msg");
+  el.textContent = text;
+  el.classList.toggle("neg", kind === "error");
+}
 const $$1 = (id) => document.getElementById(id);
 function initCloudCard(onLoaded) {
   const form = $$1("cloud-form");
@@ -2367,6 +2375,7 @@ function initCloudCard(onLoaded) {
     const reply = await run("download");
     if (reply?.backup) onLoaded(reply.backup);
   })());
+  initCrewCard();
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === "CLOUD_STATUS") paint(msg.status);
     if (msg.type === "CLOUD_PROGRESS") paintProgress(msg.progress);
@@ -2397,6 +2406,7 @@ async function run(op, email, password, force) {
 }
 function paint(s) {
   current = s;
+  paintStatus(s);
   $$1("cloud-out").hidden = s.signedIn;
   $$1("cloud-in").hidden = !s.signedIn;
   if (!s.signedIn) return;
@@ -3370,7 +3380,7 @@ async function renderStorageUse() {
   $("hands-use").textContent = `Hand database: ${plural(storedHandCount(), "hand")}` + (est?.usage ? `, about ${(est.usage / 1024 / 1024).toFixed(1)} MB` : "") + ".";
 }
 function offerImport(text, source) {
-  const status = $("import-status");
+  const status2 = $("import-status");
   pendingImport = null;
   pendingFromCloud = source === "cloud";
   $("import-add").disabled = true;
@@ -3379,24 +3389,24 @@ function offerImport(text, source) {
   try {
     pendingImport = parseBackup(text);
     const newOnes = Object.keys(pendingImport.stats).filter((pid) => !stats[pid]).length;
-    status.textContent = `${plural(Object.keys(pendingImport.stats).length, "player")} in ${from} (${newOnes} not here yet), ${plural(Object.keys(pendingImport.notes).length, "note")}, ${plural(pendingImport.hands.length, "hand")}, ${source === "file" ? "exported" : "backed up"} ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : "at an unknown time"}. Choose Add missing players or Restore all.`;
+    status2.textContent = `${plural(Object.keys(pendingImport.stats).length, "player")} in ${from} (${newOnes} not here yet), ${plural(Object.keys(pendingImport.notes).length, "note")}, ${plural(pendingImport.hands.length, "hand")}, ${source === "file" ? "exported" : "backed up"} ${pendingImport.exportedAt ? new Date(pendingImport.exportedAt).toLocaleString() : "at an unknown time"}. Choose Add missing players or Restore all.`;
     $("import-add").disabled = false;
     $("import-restore").disabled = false;
     if (source === "cloud") $("import-status").closest(".card")?.scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (err) {
-    status.textContent = `Cannot read ${from}: ${err instanceof Error ? err.message : String(err)}`;
+    status2.textContent = `Cannot read ${from}: ${err instanceof Error ? err.message : String(err)}`;
   }
 }
 function wireDataTab() {
   $("export").addEventListener("click", () => void exportBackup());
-  const status = $("import-status");
+  const status2 = $("import-status");
   $("import-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (file) offerImport(await file.text(), "file");
   });
   const run2 = async (fn) => {
     if (!pendingImport) return;
-    status.textContent = await fn(pendingImport);
+    status2.textContent = await fn(pendingImport);
     if (pendingFromCloud) cloudRestored();
     await reloadTables();
     await loadAll();
